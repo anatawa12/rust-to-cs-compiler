@@ -3,8 +3,15 @@ using r2CsRuntime;
 namespace VrcGetVpm;
 
 // futures-util StreamExt / TryStreamExt. StreamExt::next is t_Stream.m_Next itself.
+// The adapters process one item at a time like Rust; the concurrent ones run on TaskSet.
 public static partial class StreamExt
 {
+    extension<T>(crt_FuturesCore.mod_Stream.t_Stream<T> self)
+    {
+        public crt_FuturesCore.mod_Stream.t_Stream<U> m_FilterMap<U>(Func<T, RustTask<crt_Core.mod_Option.s_Option<U>>> f) =>
+            new FilterMapStream<T, U>(self, f);
+    }
+
     extension<T, E>(crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self)
     {
         public async RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>> m_TryNext() =>
@@ -20,5 +27,141 @@ public static partial class StreamExt
                 },
                 _ => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_None.instance),
             };
+
+        // errors pass through
+        public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_TryFilterMap<U>(
+            Func<T, RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>>> f) =>
+            new FilterMapStream<crt_Core.mod_Result.s_Result<T, E>, crt_Core.mod_Result.s_Result<U, E>>(self, async item => item.Value switch
+            {
+                crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value } => (await f(value)).Value switch
+                {
+                    crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>.v_Ok { f_0: var mapped } => mapped.Value switch
+                    {
+                        crt_Core.mod_Option.s_Option<U>.v_Some { f_0: var u } =>
+                            crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Ok.ctor(u)),
+                        _ => crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_None.instance,
+                    },
+                    crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>.v_Err { f_0: var error } =>
+                        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
+                    _ => throw new InvalidOperationException(),
+                },
+                crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error } =>
+                    crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
+                _ => throw new InvalidOperationException(),
+            });
+
+        public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) =>
+            new FilterMapStream<crt_Core.mod_Result.s_Result<T, E>, crt_Core.mod_Result.s_Result<U, E>>(self, item =>
+                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(item.m_Map(f))));
+
+        // Runs f for the items concurrently, at most limit at once (None or 0: no limit), while reading
+        // the stream. Returns the first Err of the stream or of f, cancelling the running ones.
+        public async RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>> m_TryForEachConcurrent(
+            crt_Core.mod_Option.s_Option<nuint> limit, Func<T, RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>> f)
+        {
+            var max = limit.Value is crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
+            var set = new TaskSet();
+            RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>>? next = null;
+            var exhausted = false;
+            ulong running = 0;
+            try
+            {
+                while (true)
+                {
+                    if (!exhausted && next == null && running < max) set.Add(next = self.m_Next());
+
+                    var completed = await set.NextCompleted();
+                    if (completed == null) return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok.ctor(default);
+                    completed.ThrowIfFailed();
+
+                    if (completed == next)
+                    {
+                        var item = await next;
+                        next = null;
+                        switch (item.Value)
+                        {
+                            case crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: var result }:
+                                switch (result.Value)
+                                {
+                                    case crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value }:
+                                        set.Add(f(value));
+                                        running++;
+                                        break;
+                                    case crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error }:
+                                        return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err.ctor(error);
+                                }
+                                break;
+                            default:
+                                exhausted = true;
+                                break;
+                        }
+                    }
+                    else
+                    {
+                        running--;
+                        var result = await (RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>)completed;
+                        if (result.Value is crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err) return result;
+                    }
+                }
+            }
+            finally
+            {
+                set.CancelAll();
+            }
+        }
+    }
+
+    private sealed class FilterMapStream<T, U>(crt_FuturesCore.mod_Stream.t_Stream<T> inner, Func<T, RustTask<crt_Core.mod_Option.s_Option<U>>> f)
+        : crt_FuturesCore.mod_Stream.t_Stream<U>
+    {
+        public async RustTask<crt_Core.mod_Option.s_Option<U>> m_Next()
+        {
+            while ((await inner.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item })
+            {
+                var mapped = await f(item);
+                if (mapped.Value is crt_Core.mod_Option.s_Option<U>.v_Some) return mapped;
+            }
+            return crt_Core.mod_Option.s_Option<U>.v_None.instance;
+        }
+    }
+}
+
+public static partial class crt_FuturesUtil
+{
+    public static partial class mod_Stream
+    {
+        public static partial class mod_FuturesUnordered
+        {
+            // The futures start on the first m_Next after they are pushed, as Rust polls them then.
+            // The C# type has the output type as the second type parameter.
+            public sealed class s_FuturesUnordered<P_Fut, P_T> : crt_FuturesCore.mod_Stream.t_Stream<P_T>
+                where P_Fut : RustTask<P_T>
+            {
+                private readonly TaskSet _set = new();
+                private readonly List<P_Fut> _pushed = new();
+
+                public static s_FuturesUnordered<P_Fut, P_T> m_New() => new();
+
+                public static s_FuturesUnordered<P_Fut, P_T> m_FromIter(IEnumerator<P_Fut> futures)
+                {
+                    var result = m_New();
+                    while (futures.MoveNext()) result.m_Push(futures.Current);
+                    return result;
+                }
+
+                public void m_Push(P_Fut future) => _pushed.Add(future);
+
+                public nuint m_Len() => (nuint)(_set.Count + _pushed.Count);
+                public bool m_IsEmpty() => m_Len() == 0;
+
+                public async RustTask<crt_Core.mod_Option.s_Option<P_T>> m_Next()
+                {
+                    foreach (var future in _pushed) _set.Add(future);
+                    _pushed.Clear();
+                    if (await _set.NextCompleted() is not { } completed) return crt_Core.mod_Option.s_Option<P_T>.v_None.instance;
+                    return crt_Core.mod_Option.s_Option<P_T>.v_Some.ctor(await (P_Fut)completed);
+                }
+            }
+        }
     }
 }

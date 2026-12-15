@@ -16,7 +16,7 @@ namespace r2CsRuntime;
 /// </remarks>
 /// <typeparam name="TResult"></typeparam>
 [AsyncMethodBuilder(typeof(RustTaskBuilder<>))]
-public class RustTask<TResult>
+public class RustTask<TResult> : IRustTaskHandle
 {
     internal TaskState State;
     internal IAsyncStateMachine? StateMachine { get; set; }
@@ -48,10 +48,32 @@ public class RustTask<TResult>
     {
         if (IsCompleted) return; // Nothing to do if completed or canceled
         if (StateMachine == null) throw new InvalidOperationException("Task is not initialized");
+        if (State == TaskState.Created)
+        {
+            // never started: nothing to stop
+            State = TaskState.Cancelled;
+            StateMachine = null;
+            RunCallOnCompleted();
+            return;
+        }
         State = TaskState.Cancelled;
         _awaitingTaskAwaiter?.Cancel();
         if (StateMachine != null) throw new InvalidOperationException("Task does not cancelled");
         RunCallOnCompleted();
+    }
+
+    bool IRustTaskHandle.IsCompleted => IsCompleted;
+
+    void IRustTaskHandle.Start(Action onCompleted)
+    {
+        var awaiter = GetAwaiter();
+        if (awaiter.IsCompleted) onCompleted();
+        else awaiter.OnCompleted(onCompleted);
+    }
+
+    void IRustTaskHandle.ThrowIfFailed()
+    {
+        if (State is TaskState.Failed or TaskState.Cancelled) GetResult();
     }
 
     private Action? _onCompleted;
@@ -140,6 +162,100 @@ public class RustTask<TResult>
     }
 }
 
+// A RustTask without its result type, for TaskSet
+public interface IRustTaskHandle
+{
+    bool IsCompleted { get; }
+
+    // Starts the task if not yet, and calls onCompleted once it completes (now if completed)
+    void Start(Action onCompleted);
+
+    void Cancel();
+
+    // Rethrows the exception (or cancellation) the task completed with
+    void ThrowIfFailed();
+}
+
+// Runs tasks concurrently and gives them in the order they complete: the core of
+// FuturesUnordered, join_all, try_for_each_concurrent and others.
+// A task starts when added. Like dropping the futures in Rust, CancelAll stops the remaining ones;
+// the combinators call it when they return early, fail, or are cancelled.
+public sealed class TaskSet
+{
+    private readonly HashSet<IRustTaskHandle> _running = new(ReferenceEqualityComparer.Instance);
+    private readonly Queue<IRustTaskHandle> _completed = new();
+    private WakeUp? _waiting;
+
+    public int Count => _running.Count + _completed.Count;
+
+    public void Add(IRustTaskHandle task)
+    {
+        _running.Add(task);
+        task.Start(() =>
+        {
+            _running.Remove(task);
+            _completed.Enqueue(task);
+            var waiting = _waiting;
+            _waiting = null;
+            waiting?.Wake();
+        });
+    }
+
+    // The next completed task, or null if no task is left
+    public async RustTask<IRustTaskHandle?> NextCompleted()
+    {
+        while (_completed.Count == 0)
+        {
+            if (_running.Count == 0) return null;
+            await (_waiting = new WakeUp());
+        }
+        return _completed.Dequeue();
+    }
+
+    public void CancelAll()
+    {
+        foreach (var task in _running.ToArray()) task.Cancel();
+        _completed.Clear();
+    }
+
+    private sealed class ReferenceEqualityComparer : IEqualityComparer<IRustTaskHandle>
+    {
+        public static readonly ReferenceEqualityComparer Instance = new();
+        public bool Equals(IRustTaskHandle? x, IRustTaskHandle? y) => ReferenceEquals(x, y);
+        public int GetHashCode(IRustTaskHandle obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+
+    // Awaited until Wake is called; Cancel resumes it with the cancellation
+    private sealed class WakeUp : IRustAwaiter
+    {
+        private Action? _continuation;
+        private bool _cancelled;
+
+        public WakeUp GetAwaiter() => this;
+        public bool IsCompleted => false;
+
+        public void GetResult()
+        {
+            if (_cancelled) throw RustCancellationException.Instance;
+        }
+
+        public void OnCompleted(Action continuation) => _continuation = continuation;
+
+        public void Wake()
+        {
+            var continuation = _continuation;
+            _continuation = null;
+            continuation?.Invoke();
+        }
+
+        public void Cancel()
+        {
+            _cancelled = true;
+            Wake();
+        }
+    }
+}
+
 // This interface must not be implemented.
 public interface INeverImplemented
 {
@@ -203,7 +319,9 @@ public static class RustTask
 {
     public static RustTask<T> New<T>(Func<RustTask<T>> closure) => closure();
 
-    public static RustTask<crt_Core.mod_Result.s_Result<(T1, T2), TE>> TryJoin<T1, T2, TE>(RustTask<crt_Core.mod_Result.s_Result<T1, TE>> t1, RustTask<crt_Core.mod_Result.s_Result<T2, TE>> t2) => throw null;
+    // try_join! macro
+    public static RustTask<crt_Core.mod_Result.s_Result<(T1, T2), TE>> TryJoin<T1, T2, TE>(RustTask<crt_Core.mod_Result.s_Result<T1, TE>> t1, RustTask<crt_Core.mod_Result.s_Result<T2, TE>> t2) =>
+        crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<T1, TE, T2>(t1, t2);
 
     public static async RustTask<T> FromTaskWithCancellationToken<T>(Func<CancellationToken, Task<T>> action)
     {
