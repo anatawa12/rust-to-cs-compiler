@@ -294,16 +294,6 @@ public static class crt_FuturesUtil
     }
 }
 
-public static class crt_Sha2
-{
-    public class s_Sha256
-    {
-        public static s_Sha256 m_Default() => throw null;
-
-        //public m_Finalize()
-    }
-}
-
 public static class crt_SerdePathToError
 {
     public class s_Error<T>
@@ -313,38 +303,6 @@ public static class crt_SerdePathToError
     }
 }
 
-
-public static partial class crt_Url
-{
-    public partial class s_Url
-    {
-        public string m_ToString() => throw null;
-    }
-}
-
-public static partial class crt_Either
-{
-    [Union]
-    public class s_Either<L, R>
-    {
-        private object _value;
-        public object Value => _value;
-
-        public s_Either(v_Left vakue) => _value = vakue;
-        public class v_Left
-        {
-            public required L f_0;
-            public static s_Either<L, R> ctor(L value) => new v_Left { f_0 = value };
-        }
-        
-        public s_Either(v_Right vakue) => _value = vakue;
-        public class v_Right
-        {
-            public required R f_0;
-            public static s_Either<L, R> ctor(R value) => new v_Right { f_0 = value };
-        }
-    }
-}
 
 public static partial class crt_Tokio
 {
@@ -402,16 +360,6 @@ public static partial class crt_AsyncZip
     }
 }
 
-public static partial class crt_Uuid
-{
-    public class s_Uuid
-    {
-        public static s_Uuid m_NewV4() => new s_Uuid();
-    }
-}
-
-public struct Int128 {}
-public struct UInt128 {}
 
 public static partial class RustExt
 {
@@ -428,13 +376,6 @@ public static partial class RustExt
 
 
 
-    public static IEnumerable<(string name, string value)> m_QueryPairs(this Uri self)
-    { 
-        var query = HttpUtility.ParseQueryString(self.Query);
-        return query.Keys
-            .OfType<string>()
-            .Select(k => (k, query[k]));
-    }
 
 
 
@@ -478,32 +419,6 @@ public static partial class ResultExt
     }
 }
 
-
-
-public static class UrlExt
-{
-    extension(System.Uri self)
-    {
-        public string m_Scheme() => self.Scheme;
-        public crt_Alloc.mod_String.s_String m_ToString() => ((crt_Alloc.mod_String.s_String)self.ToString());
-        public RustStr m_AsStr() => ((crt_Alloc.mod_String.s_String)self.ToString()).m_AsStr();
-        public string m_Host() => throw null; // Check return type
-        public string m_Path() => self.AbsolutePath;
-        public Uri m_ToOwned() => self;
-        public Uri m_Clone() => self;
-
-        public static crt_Core.mod_Result.s_Result<Uri, crt_Alloc.mod_String.s_String> m_Parse(RustStr url) => throw null;
-        public static crt_Core.mod_Result.s_Result<Uri, FromStrErr> m_FromStr(RustStr url) => throw null;
-    }
-
-    public struct FromStrErr : crt_Core.mod_Fmt.t_Display
-    {
-        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0)
-        {
-            throw new NotImplementedException();
-        }
-    }
-}
 
 
 public static class FutureExt
@@ -551,30 +466,6 @@ public static class FuturesIoExt
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_WriteAll(Slice<byte> data) => throw null;
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_Flush() => throw null;
     }
-}
-
-public static class byteArray
-{
-    public static crt_Core.mod_Result.s_Result<byte[], ValueTuple> m_FromHex(string hex) => throw null;
-    public static crt_Core.mod_Result.s_Result<byte[], ValueTuple> m_FromHex(RustStr hex) => throw null;
-}
-
-public class Logging
-{
-    public static void trace(string msg) {}
-    public static void trace(RustStr msg) {}
-    public static void trace(crt_Alloc.mod_String.s_String msg) {}
-    public static void debug(string msg) {}
-    public static void debug(crt_Alloc.mod_String.s_String msg) {}
-    public static void info(string msg) {}
-    public static void info(RustStr msg) {}
-    public static void info(crt_Alloc.mod_String.s_String msg) {}
-    public static void warn(string msg) {}
-    public static void warn(RustStr msg) {}
-    public static void warn(crt_Alloc.mod_String.s_String msg) {}
-    public static void error(string msg) {}
-    public static void error(RustStr msg) {}
-    public static void error(crt_Alloc.mod_String.s_String msg) {}
 }
 
 public class Asserts
