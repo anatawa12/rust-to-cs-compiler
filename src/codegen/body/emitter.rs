@@ -844,8 +844,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             generic_args: args,
                             args_map: None,
                         } => {
-                            let mut path = self
-                                .rust_type_to_cs_options(&self_ty, CsTypeOption::static_access());
+                            let mut path = self.static_access_cs(&self_ty);
                             path.push('.');
                             path.push_str(&function_name);
                             path = generic_args(
@@ -1023,6 +1022,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             let callee_type =
                                 self.constructable_name_cs(&Constructable::new(def, generic_args));
                             return code!(callee_type, ".ctor(", join(args_codes, ", "), ")");
+                        }
+                        // `System.Uri.ToString()` decodes the escaped characters
+                        _ if let eir::Path::BuiltinItem(eir::BuiltinItem::DisplayStr) =
+                            path_expr.path()
+                            && let [arg] = &call_expr.arg_list().args().collect::<Vec<_>>()[..]
+                            && let Some(ty) = self.eir_sem.type_of_expr_opt(arg)
+                            && self.is_url(&ty.adjusted()) =>
+                        {
+                            return code!("(", self.emit_expr_str_ast(arg), ").AbsoluteUri");
                         }
                         _ if let eir::Path::BuiltinItem(builtin) = path_expr.path()
                             && let Some(resolved) = self.resolve_builtin_function(builtin) =>
@@ -1760,6 +1768,32 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             .collect()
     }
 
+    fn is_url(&self, ty: &Type<'db>) -> bool {
+        let mut ty = ty.clone();
+        while let Some((inner, _)) = ty.as_reference() {
+            ty = inner;
+        }
+        ty.as_adt().is_some() && ty.as_adt() == self.cg.lang_items.Url().map(Into::into)
+    }
+
+    /// The C# expression to access the static members (trait functions without `self`) of the
+    /// type.
+    ///
+    /// An array type `[T; N]` is `byte[]` in C#, which cannot be followed by `.`, and loses `N`:
+    /// its static members are the (extension) members of `r2CsRuntime.ArrayType<T>`, a struct
+    /// value holding `N`.
+    fn static_access_cs(&self, ty: &Type<'db>) -> String {
+        if let Some((element, len)) = ty.as_array(self.db) {
+            let element = self.rust_type_to_cs(&element);
+            format!("new r2CsRuntime.ArrayType<{element}>({len})")
+        } else if ty.as_array_unsized(self.db).is_some() {
+            tracing::error!("static access to an array type without a known length: {ty:?}");
+            "r2cs_unsupported_array_type_without_length".to_string()
+        } else {
+            self.rust_type_to_cs_options(ty, CsTypeOption::static_access())
+        }
+    }
+
     /// The number of leading arguments of `mem::replace` / `take` / `swap` that are places to
     /// replace, passed by C# `ref`.
     fn mem_place_args(&self, f: hir::Function) -> usize {
@@ -1808,8 +1842,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 generic_args: generics,
                 args_map,
             } => {
-                let mut path =
-                    self.rust_type_to_cs_options(&self_ty, CsTypeOption::static_access());
+                let mut path = self.static_access_cs(&self_ty);
                 path.push('.');
                 path.push_str(&function_name);
                 path = generic_args(

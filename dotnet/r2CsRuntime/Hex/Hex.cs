@@ -1,0 +1,65 @@
+#nullable enable
+using System;
+using r2CsRuntime;
+using static r2CsRuntime.Helpers;
+
+namespace VrcGetVpm;
+
+// hex crate
+public static class crt_Hex
+{
+    public sealed class s_FromHexError : crt_Core.mod_Fmt.t_Display
+    {
+        private readonly string _message;
+        private s_FromHexError(string message) => _message = message;
+
+        public static s_FromHexError InvalidHexCharacter(char c, int index) =>
+            new($"Invalid character {c} at position {index}");
+        public static readonly s_FromHexError OddLength = new("Odd number of digits");
+        public static readonly s_FromHexError InvalidStringLength = new("Invalid string length");
+
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(
+            crt_Core.mod_Fmt.s_Formatter p_0) =>
+            p_0.m_WriteStr(((crt_Alloc.mod_String.s_String)_message).m_AsStr());
+
+        public override string ToString() => _message;
+    }
+
+    // decodes exactly `length` bytes, like `<[u8; N] as FromHex>::from_hex`
+    internal static crt_Core.mod_Result.s_Result<byte[], s_FromHexError> Decode(ReadOnlySpan<byte> hex, nuint? length)
+    {
+        if (hex.Length % 2 != 0)
+            return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Err.ctor(s_FromHexError.OddLength);
+        if (length is { } n && (nuint)hex.Length != n * 2)
+            return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Err.ctor(s_FromHexError.InvalidStringLength);
+
+        var result = new byte[hex.Length / 2];
+        for (var i = 0; i < hex.Length; i++)
+        {
+            var value = Digit(hex[i]);
+            if (value < 0)
+                return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Err.ctor(
+                    s_FromHexError.InvalidHexCharacter((char)hex[i], i));
+            result[i / 2] |= (byte)(i % 2 == 0 ? value << 4 : value);
+        }
+        return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Ok.ctor(result);
+    }
+
+    private static int Digit(byte c) => c switch
+    {
+        >= (byte)'0' and <= (byte)'9' => c - '0',
+        >= (byte)'a' and <= (byte)'f' => c - 'a' + 10,
+        >= (byte)'A' and <= (byte)'F' => c - 'A' + 10,
+        _ => -1,
+    };
+}
+
+public static class HexArrayExt
+{
+    // `impl<const N: usize> FromHex for [u8; N]`
+    extension(ArrayType<byte> self)
+    {
+        public crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError> m_FromHex(RustStr hex) =>
+            crt_Hex.Decode(hex.Inner, self.Length);
+    }
+}

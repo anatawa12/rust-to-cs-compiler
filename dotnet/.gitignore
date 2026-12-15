@@ -10,6 +10,7 @@
 [Oo]bj/
 [Ee]xt/
 [Ll]og/
+!r2CsRuntime/Log/
 [Ll]ogs/
 
 # .NET Core

@@ -1,0 +1,64 @@
+using VrcGetVpm;
+using static r2CsRuntime.Helpers;
+
+namespace r2CsRuntime.Tests;
+
+public class SmallCratesTest
+{
+    [Fact]
+    public void FromHexChecksLength()
+    {
+        var ok = new ArrayType<byte>(2).m_FromHex(Str("0aFf"u8));
+        Assert.True(ok.Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError>.v_Ok { f_0: [0x0a, 0xff] });
+        Assert.True(new ArrayType<byte>(3).m_FromHex(Str("0aff"u8)).m_IsErr());
+        Assert.True(new ArrayType<byte>(1).m_FromHex(Str("0aff"u8)).m_IsErr());
+        Assert.True(new ArrayType<byte>(2).m_FromHex(Str("0afg"u8)).m_IsErr());
+        Assert.True(new ArrayType<byte>(2).m_FromHex(Str("0af"u8)).m_IsErr());
+    }
+
+    [Fact]
+    public void UuidIsLowercaseHyphenated()
+    {
+        var text = crt_Uuid.s_Uuid.m_NewV4().ToString();
+        Assert.Matches("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", text);
+        Assert.NotEqual(text, crt_Uuid.s_Uuid.m_NewV4().ToString());
+    }
+
+    [Theory]
+    [InlineData("https://Example.COM", "https://example.com/")]
+    [InlineData("https://example.com/a b?q=a b", "https://example.com/a%20b?q=a%20b")]
+    [InlineData("vcc://vpm/addRepo?url=https%3A%2F%2Fexample.com%2Findex.json&headers[]=a:b",
+        "vcc://vpm/addRepo?url=https%3A%2F%2Fexample.com%2Findex.json&headers[]=a:b")]
+    [InlineData("/relative/path", null)]
+    [InlineData("C:\\Users\\a", null)]
+    [InlineData("not a url", null)]
+    public void UrlParse(string input, string? expected)
+    {
+        var result = System.Uri.m_Parse(Str(System.Text.Encoding.UTF8.GetBytes(input)));
+        if (expected == null)
+        {
+            Assert.True(result.m_IsErr());
+        }
+        else
+        {
+            Assert.True(result.Value is crt_Core.mod_Result.s_Result<System.Uri, crt_Url.s_ParseError>.v_Ok ok
+                        && ok.f_0.m_AsStr().ToString() == expected);
+        }
+    }
+
+    [Fact]
+    public void LoggingGoesToLogger()
+    {
+        var logs = new List<(Logging.Level, string)>();
+        Logging.Logger = (level, message) => logs.Add((level, message));
+        try
+        {
+            Logging.warn(Format("hello"));
+        }
+        finally
+        {
+            Logging.Logger = null;
+        }
+        Assert.Equal([(Logging.Level.Warn, "hello")], logs);
+    }
+}

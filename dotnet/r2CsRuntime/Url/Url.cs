@@ -1,0 +1,67 @@
+#nullable enable
+using System;
+using r2CsRuntime;
+
+namespace VrcGetVpm;
+
+// url crate: `url::Url` is `System.Uri` (see `ty.rs`).
+// The string form is `AbsoluteUri`, which differs from the url crate in a few points:
+// unreserved characters escaped in the input (`%7E`) are decoded, IDN hosts are kept in Unicode,
+// and `\` is an error instead of `/`.
+public static class crt_Url
+{
+    public sealed class s_ParseError : crt_Core.mod_Fmt.t_Display
+    {
+        private readonly string _message;
+        internal s_ParseError(string message) => _message = message;
+
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(
+            crt_Core.mod_Fmt.s_Formatter p_0) =>
+            p_0.m_WriteStr(((crt_Alloc.mod_String.s_String)_message).m_AsStr());
+
+        public crt_Alloc.mod_String.s_String m_ToString() => (crt_Alloc.mod_String.s_String)_message;
+        public override string ToString() => _message;
+    }
+
+    internal static crt_Core.mod_Result.s_Result<Uri, s_ParseError> Parse(string input)
+    {
+        // `Uri` takes a path without scheme (`/a`, `C:\a`) as a file path; the url crate does not
+        if (!HasScheme(input) || !Uri.TryCreate(input, UriKind.Absolute, out var uri))
+            return crt_Core.mod_Result.s_Result<Uri, s_ParseError>.v_Err.ctor(new s_ParseError("invalid URL"));
+        return crt_Core.mod_Result.s_Result<Uri, s_ParseError>.v_Ok.ctor(uri);
+    }
+
+    // scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":", and not a drive letter
+    private static bool HasScheme(string input)
+    {
+        var colon = input.IndexOf(':');
+        if (colon < 2 || !IsAsciiLetter(input[0])) return false;
+        for (var i = 1; i < colon; i++)
+        {
+            var c = input[i];
+            if (!(IsAsciiLetter(c) || c is >= '0' and <= '9' or '+' or '-' or '.')) return false;
+        }
+        return true;
+    }
+
+    private static bool IsAsciiLetter(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+}
+
+public static class UrlExt
+{
+    extension(Uri self)
+    {
+        public static crt_Core.mod_Result.s_Result<Uri, crt_Url.s_ParseError> m_Parse(RustStr input) =>
+            crt_Url.Parse(input.ToString());
+
+        // `impl FromStr for Url`
+        public static crt_Core.mod_Result.s_Result<Uri, crt_Url.s_ParseError> m_FromStr(RustStr input) =>
+            crt_Url.Parse(input.ToString());
+
+        public RustStr m_AsStr() => ((crt_Alloc.mod_String.s_String)self.AbsoluteUri).m_AsStr();
+        public crt_Alloc.mod_String.s_String m_ToString() => (crt_Alloc.mod_String.s_String)self.AbsoluteUri;
+        public RustStr m_Scheme() => ((crt_Alloc.mod_String.s_String)self.Scheme).m_AsStr();
+        public Uri m_ToOwned() => self;
+        public Uri m_Clone() => self;
+    }
+}

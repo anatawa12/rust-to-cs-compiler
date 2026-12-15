@@ -60,6 +60,7 @@ public partial class crt_Std
             public s_Display(s_Path inner) => _inner = inner;
 
             public crt_Alloc.mod_String.s_String m_ToString() => _inner.f_inner.m_ToStringLossy().m_ToOwned();
+            public override string ToString() => _inner.f_inner.m_ToStringLossy().ToString();
 
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) =>
                 p_0.m_WriteStr(_inner.f_inner.m_ToStringLossy());
