@@ -148,6 +148,7 @@ our_lang_items! {
     cfg = core::cfg as Macro;
     Send = core::marker::Send as Trait;
     Into = core::convert::Into as Trait;
+    From = core::convert::From as Trait;
     Display = core::fmt::Display as Trait;
     Allocator = core::alloc::Allocator as Trait;
 
@@ -226,6 +227,10 @@ lang_item_wrapper! {
         Ord: Trait,
 
         Option: Enum,
+        OptionSome: EnumVariant,
+        OptionNone: EnumVariant,
+        ResultOk: EnumVariant,
+        ResultErr: EnumVariant,
 
         Debug: Trait,
         Hash: Trait,

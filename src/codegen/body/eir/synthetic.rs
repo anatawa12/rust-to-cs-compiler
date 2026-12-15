@@ -75,15 +75,17 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
     }
 
     /// An expression of the path, such as a function or a unit variant.
+    ///
+    /// The type may be omitted for a callee, whose type is not used.
     pub fn path_expr(
         &self,
         resolution: hir::PathResolution<'db>,
         generics: Option<Vec<hir::Type<'db>>>,
-        ty: hir::Type<'db>,
+        ty: Option<hir::Type<'db>>,
     ) -> Expr {
         Expr::PathExpr(new_eir_node!(PathExpr {
             path: self.path(resolution, generics),
-            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+            node_info: NodeInfo::Synthetic(self.typed(ty)),
         }))
     }
 

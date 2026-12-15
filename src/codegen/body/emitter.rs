@@ -576,6 +576,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     EmittedExprInfo::non_diverging()
                 }
             }
+            eir::Expr::PathExpr(_) | eir::Expr::Literal(_) => {
+                // `x;` is a statement in Rust, but C# allows only calls, assignments etc.
+                let s = self.emit_expr_str_ast_inner(expr, true);
+                out.w("_ = ").w(s).wln(";");
+                EmittedExprInfo::non_diverging()
+            }
             _ => {
                 // Generic expression: emit as expression statement
                 let s = self.emit_expr_str_ast_inner(expr, true);
@@ -1508,7 +1514,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
                 let mut out = Code::new();
 
-                out.w("(").w(scrutinee).wln(") switch {");
+                // parenthesized as a whole: `x switch { .. }.m()` would apply `.m()` to an arm
+                out.w("((").w(scrutinee).wln(") switch {");
                 out.indent();
 
                 for arm in arms.arms() {
@@ -1527,7 +1534,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 out.dedent();
 
-                out.w("}");
+                out.w("})");
 
                 out
             }

@@ -121,6 +121,7 @@ mod block_expr;
 mod expand_macro_like_functions;
 mod implicit_returns;
 mod match_or_pattern_definition;
+mod try_to_match;
 
 pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     macro_rules! accept {
@@ -129,6 +130,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
         };
     }
 
+    accept!(try_to_match::TryToMatch);
     accept!(implicit_returns::ImplicitReturns);
     accept!(expand_macro_like_functions::ExpandMacroLikeFunctions);
     accept!(block_expr::ExpandBlockExpr);

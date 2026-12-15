@@ -1,0 +1,153 @@
+use crate::codegen::body::eir::*;
+use crate::codegen::simple_extensions::*;
+use hir::sym;
+use std::convert::Infallible;
+use std::ops::ControlFlow;
+
+def_transformer!(
+    /// This transformer lowers `expr?` on `Result` and `Option` to `match` and `return`:
+    ///
+    /// ```text
+    /// match expr { Ok(val) => val, Err(err) => return Err(From::from(err)) }
+    /// match expr { Some(val) => val, None => return None }
+    /// ```
+    ///
+    /// `From::from` is omitted when the error types are the same.
+    /// `?` on other types, or outside a function body, is kept as is.
+    pub struct TryToMatch;
+);
+
+/// The return type of the innermost function, closure or async block, for `return`.
+struct TryToMatchImpl<'a, 'db> {
+    transformer: &'a TryToMatch<'a, 'db>,
+    returning: Vec<hir::Type<'db>>,
+}
+
+impl MutatingEirVisitor for TryToMatch<'_, '_> {
+    type Break = Infallible;
+
+    fn visit_fn(&mut self, f: &mut Fn) -> ControlFlow<Self::Break> {
+        let Some(def) = self.eir_sem.to_def(&*f) else {
+            return ControlFlow::Continue(());
+        };
+        let returning = (def.async_ret_type(self.db)).unwrap_or_else(|| def.ret_ty(self.db));
+        f.accept_children_mut(&mut TryToMatchImpl {
+            transformer: self,
+            returning: vec![returning],
+        })
+    }
+}
+
+impl<'db> MutatingEirVisitor for TryToMatchImpl<'_, 'db> {
+    type Break = Infallible;
+
+    fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
+        let returning = self.returning_of(expr);
+        let pushed = returning.is_some();
+        self.returning.extend(returning);
+        expr.accept_children_mut(self)?;
+        if pushed {
+            self.returning.pop();
+        }
+
+        if let Expr::TryExpr(_) = expr
+            && let Some(lowered) = self.lower_try(expr)
+        {
+            *expr = lowered;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+impl<'db> TryToMatchImpl<'_, 'db> {
+    /// The return type inside the expression, if it introduces a new body for `return`.
+    fn returning_of(&self, expr: &Expr) -> Option<hir::Type<'db>> {
+        let t = self.transformer;
+        match expr {
+            Expr::ClosureExpr(_) => {
+                // the FnOnce::Output projection may stay unnormalized: ask the closure signature
+                let ty = t.eir_sem.type_of_expr_opt(expr)?.original;
+                Some(ty.as_callable(t.db)?.return_type())
+            }
+            Expr::BlockExpr(block) if matches!(block.modifier(), Some(BlockModifier::Async)) => t
+                .eir_sem
+                .type_of_expr_opt(expr)?
+                .adjusted()
+                .future_output(t.db),
+            _ => None,
+        }
+    }
+
+    fn lower_try(&self, expr: &Expr) -> Option<Expr> {
+        let t = self.transformer;
+        let db = t.db;
+        let lang = t.lang_items;
+        let Expr::TryExpr(try_expr) = expr else {
+            return None;
+        };
+        let returning = self.returning.last()?;
+        let output_ty = t.eir_sem.type_of_expr_opt(expr)?.original;
+        let scrutinee_ty = t.eir_sem.type_of_expr_opt(try_expr.expr())?.original;
+        let (adt, args) = scrutinee_ty.as_adt_with_args()?;
+        let origin = match expr.node_info() {
+            NodeInfo::Ast(ast) => Some(syntax::AstNode::syntax(&ast).clone()),
+            _ => None,
+        };
+        let b = SyntheticBuilder::new(&t.eir_sem, origin);
+        let variant =
+            |v: hir::EnumVariant| hir::PathResolution::Def(hir::ModuleDef::EnumVariant(v));
+
+        let (ok_variant, err_variant, err_pat, err_value) =
+            if Some(adt) == lang.Result().map(Into::into) {
+                let err_ty = args.into_iter().nth(1)??;
+                let (returning_adt, returning_args) = returning.as_adt_with_args()?;
+                if Some(returning_adt) != lang.Result().map(Into::into) {
+                    return None;
+                }
+                let returning_err_ty = returning_args.into_iter().nth(1)??;
+
+                let (err_pat, err) = b.binding_pat("err", err_ty.clone());
+                let mut err_value = b.binding_expr(err);
+                // the return type may have unnormalized projections such as `Self::Err`:
+                // compare in C# as `Into::into` omission does
+                if err_ty != returning_err_ty
+                    && t.rust_type_to_cs(&err_ty) != t.rust_type_to_cs(&returning_err_ty)
+                {
+                    let from = lang.From()?.function(db, sym::from)?;
+                    let from = b.path_expr(
+                        hir::PathResolution::Def(hir::ModuleDef::Function(from)),
+                        Some(vec![returning_err_ty.clone(), err_ty]),
+                        None,
+                    );
+                    err_value = b.call(from, vec![err_value], returning_err_ty);
+                }
+                let err_variant = lang.ResultErr()?;
+                let err_value = b.call(
+                    b.path_expr(variant(err_variant), None, None),
+                    vec![err_value],
+                    returning.clone(),
+                );
+                (lang.ResultOk()?, err_variant, vec![err_pat], err_value)
+            } else if Some(adt) == lang.Option().map(Into::into) {
+                let none = lang.OptionNone()?;
+                let err_value = b.path_expr(variant(none), None, Some(returning.clone()));
+                (lang.OptionSome()?, none, vec![], err_value)
+            } else {
+                return None;
+            };
+
+        let (val_pat, val) = b.binding_pat("val", output_ty.clone());
+        let ok_arm = b.match_arm(
+            b.tuple_struct_pat(variant(ok_variant), vec![val_pat], scrutinee_ty.clone()),
+            b.binding_expr(val),
+        );
+        let err_pat = if err_pat.is_empty() {
+            b.path_pat(variant(err_variant), scrutinee_ty.clone())
+        } else {
+            b.tuple_struct_pat(variant(err_variant), err_pat, scrutinee_ty.clone())
+        };
+        let err_arm = b.match_arm(err_pat, b.return_expr(Some(err_value)));
+
+        Some(b.match_expr(try_expr.expr().clone(), vec![ok_arm, err_arm], output_ty))
+    }
+}
