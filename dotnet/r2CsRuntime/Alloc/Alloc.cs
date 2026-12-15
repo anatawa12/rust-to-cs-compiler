@@ -8,8 +8,14 @@ public static partial class crt_Alloc
     {
         public static class mod_VecDeque
         {
-            public class s_VecDeque<T> : IEnumerable<T>
+            public class s_VecDeque<T> : IEnumerable<T>,
+                crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<T>, s_VecDeque<T>.Statics, T>
             {
+                public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<T>, Statics, T>.Statics
+                {
+                    public s_VecDeque<T> m_FromIter(IEnumerator<T> iterator) => s_VecDeque<T>.m_FromIter(iterator);
+                }
+
                 private T[] _buffer = Array.Empty<T>();
                 private int _head;
                 private int _count;

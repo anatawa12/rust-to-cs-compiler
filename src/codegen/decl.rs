@@ -417,7 +417,9 @@ impl<'db> CodeGenerator<'db> {
         let params = f.params_without_self(db);
         let params = params.iter().enumerate().map(|(i, param)| {
             let cs_ty = if let Some((generics, krate)) = instanciate {
-                self.rust_type_to_cs(&param.ty().instantiate(generics).with_owner(krate))
+                (self.instantiated_special_param_cs(param.ty(), generics, krate)).unwrap_or_else(
+                    || self.rust_type_to_cs(&param.ty().instantiate(generics).with_owner(krate)),
+                )
             } else {
                 self.rust_type_to_cs(param.ty())
             };

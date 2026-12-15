@@ -112,11 +112,10 @@ impl<K, V> HashMap<K, V> {
     pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
         self.map.extend(iterable)
     }
+}
 
-    /// `FromIterator::from_iter`. An inherent method because excore has no `FromIterator`;
-    /// `collect()` is converted to a call to this, always with an iterator.
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_iter(iterable: impl IntoIterator<Item = (K, V)>) -> HashMap<K, V> {
+impl<K, V> FromIterator<(K, V)> for HashMap<K, V> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> HashMap<K, V> {
         HashMap {
             map: IndexMap::from_iter(iterable),
         }

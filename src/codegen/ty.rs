@@ -367,52 +367,15 @@ impl<'db> CodeGenerator<'db> {
             })
         {
             match self.special_type_param(&target_ty) {
-                SpecialImplBounds::Func(output, parameters) => {
-                    if output.is_unit() {
-                        self.special_types.borrow_mut().insert(
-                            param,
-                            Box::new(move |this| {
-                                generic_args(
-                                    "global::System.Action".to_string(),
-                                    parameters.iter().map(|x| this.rust_type_to_cs(x)),
-                                )
-                            }),
-                        );
-                    } else {
-                        let mut types = parameters;
-                        types.push(output);
-
-                        self.special_types.borrow_mut().insert(
-                            param,
-                            Box::new(move |this| {
-                                generic_args(
-                                    "global::System.Func".to_string(),
-                                    types.iter().map(|x| this.rust_type_to_cs(x)),
-                                )
-                            }),
-                        );
-                    }
-                }
-                SpecialImplBounds::Iterator(output)
-                | SpecialImplBounds::ArgOnlyIntoIterator(output) => {
+                bounds @ (SpecialImplBounds::Func(..)
+                | SpecialImplBounds::Iterator(_)
+                | SpecialImplBounds::ArgOnlyIntoIterator(_)
+                | SpecialImplBounds::Future(_)) => {
                     self.special_types.borrow_mut().insert(
                         param,
                         Box::new(move |this| {
-                            generic_args(
-                                "System.Collections.Generic.IEnumerator".to_string(),
-                                [this.rust_type_to_cs(&output)],
-                            )
-                        }),
-                    );
-                }
-                SpecialImplBounds::Future(output) => {
-                    self.special_types.borrow_mut().insert(
-                        param,
-                        Box::new(move |this| {
-                            generic_args(
-                                "r2CsRuntime.RustTask".to_string(),
-                                [this.rust_type_to_cs(&output)],
-                            )
+                            (this.special_bounds_cs(&bounds, |ty| this.rust_type_to_cs(ty)))
+                                .expect("delegate-like bounds")
                         }),
                     );
                 }
@@ -478,6 +441,53 @@ impl<'db> CodeGenerator<'db> {
         }
 
         constraints
+    }
+}
+
+impl<'db> CodeGenerator<'db> {
+    /// The C# type of a type parameter with delegate-like bounds (Fn*, Iterator, Future, ...),
+    /// with `map` rendering the types in the bounds. None for the other bounds.
+    fn special_bounds_cs(
+        &self,
+        bounds: &SpecialImplBounds<'db>,
+        map: impl Fn(&Type<'db>) -> String,
+    ) -> Option<String> {
+        Some(match bounds {
+            SpecialImplBounds::Func(output, parameters) if output.is_unit() => generic_args(
+                "global::System.Action".to_string(),
+                parameters.iter().map(&map),
+            ),
+            SpecialImplBounds::Func(output, parameters) => generic_args(
+                "global::System.Func".to_string(),
+                parameters.iter().chain([output]).map(&map),
+            ),
+            SpecialImplBounds::Iterator(item) | SpecialImplBounds::ArgOnlyIntoIterator(item) => {
+                generic_args(
+                    "System.Collections.Generic.IEnumerator".to_string(),
+                    [map(item)],
+                )
+            }
+            SpecialImplBounds::Future(output) => {
+                generic_args("r2CsRuntime.RustTask".to_string(), [map(output)])
+            }
+            SpecialImplBounds::ArgOnlyTrait(_) | SpecialImplBounds::None => return None,
+        })
+    }
+
+    /// The C# type of a parameter declared as `ty` in a signature instantiated with `generics`
+    /// (a trait method emitted for an impl), when it is a type parameter with delegate-like bounds.
+    /// The registered replacement would render the bounds uninstantiated (e.g. the trait's `T`).
+    pub fn instantiated_special_param_cs(
+        &self,
+        ty: &Type<'db>,
+        generics: &[Type<'db>],
+        owner: hir::GenericDef,
+    ) -> Option<String> {
+        let ty = ty.as_reference().map(|x| x.0).unwrap_or_else(|| ty.clone());
+        ty.as_type_param(self.db)?;
+        self.special_bounds_cs(&self.special_type_param(&ty), |bound_ty| {
+            self.rust_type_to_cs(&bound_ty.instantiate(generics).with_owner(owner))
+        })
     }
 }
 

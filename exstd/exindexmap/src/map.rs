@@ -225,19 +225,18 @@ impl<K, V> IndexMap<K, V> {
         self.entries.into_iter().map(|b| b.value)
     }
 
-    /// `FromIterator::from_iter`. An inherent method because excore has no `FromIterator`;
-    /// `collect()` is converted to a call to this, always with an iterator.
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_iter(iterable: impl IntoIterator<Item = (K, V)>) -> IndexMap<K, V> {
-        let mut map = IndexMap::new();
-        map.extend(iterable);
-        map
-    }
-
     pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
         for (key, value) in iterable {
             self.insert(key, value);
         }
+    }
+}
+
+impl<K, V> FromIterator<(K, V)> for IndexMap<K, V> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> IndexMap<K, V> {
+        let mut map = IndexMap::new();
+        map.extend(iterable);
+        map
     }
 }
 

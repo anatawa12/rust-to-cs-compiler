@@ -8,6 +8,7 @@ pub mod error;
 pub mod fmt;
 pub mod hash;
 pub mod io;
+pub mod iter;
 pub mod marker;
 pub mod option;
 pub mod result;
