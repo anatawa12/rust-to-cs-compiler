@@ -197,3 +197,11 @@ public static class TraitHelper
         public Dummy m_Clone() => this;
     }
 }
+
+/// `Display` for builtin types that are formatted through a `Formatter` (e.g. `value.fmt(f)` in a Display impl).
+/// `format!` arguments are interpolated directly and do not come here.
+public static class BuiltinDisplayExt
+{
+    public static crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong self, crt_Core.mod_Fmt.s_Formatter f) =>
+        f.m_WriteStr(Helpers.Str(System.Text.Encoding.UTF8.GetBytes(self.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+}

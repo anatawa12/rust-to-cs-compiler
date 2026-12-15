@@ -69,3 +69,15 @@ public class StdStubsTest
         Assert.Equal("100ns", new Time.s_Duration(TimeSpan.FromTicks(1)).DebugStr().m_AsStr().ToString());
     }
 }
+
+public class BuiltinDisplayTest
+{
+    private sealed class Show(ulong value) : crt_Core.mod_Fmt.t_Display
+    {
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter f) => value.DisplayFmt(f);
+    }
+
+    [Fact]
+    public void UlongDisplay() =>
+        Assert.Equal("18446744073709551615", new Show(ulong.MaxValue).m_ToString().m_AsStr().ToString());
+}
