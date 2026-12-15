@@ -159,6 +159,19 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         }))
     }
 
+    /// A statement `let pat = init else { else_block };`.
+    pub fn let_else_stmt(&self, pat: Pat, initializer: Expr, else_block: BlockExpr) -> Stmt {
+        Stmt::LetStmt(new_eir_node!(LetStmt {
+            pat,
+            initializer: Some(initializer),
+            let_else: Some(new_eir_node!(LetElse {
+                block_expr: else_block,
+                node_info: NodeInfo::None,
+            })),
+            node_info: NodeInfo::None,
+        }))
+    }
+
     /// A statement `expr;`.
     pub fn expr_stmt(&self, expr: Expr) -> Stmt {
         Stmt::ExprStmt(new_eir_node!(ExprStmt {
@@ -169,11 +182,58 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
 
     /// A block `{ statements; tail }`.
     pub fn block_expr(&self, statements: Vec<Stmt>, tail_expr: Option<Expr>) -> Expr {
-        Expr::BlockExpr(new_eir_node!(BlockExpr {
+        Expr::BlockExpr(self.block(statements, tail_expr))
+    }
+
+    /// A block `{ statements; tail }` as [`BlockExpr`].
+    pub fn block(&self, statements: Vec<Stmt>, tail_expr: Option<Expr>) -> BlockExpr {
+        new_eir_node!(BlockExpr {
             modifier: None,
             statements: statements.into(),
             tail_expr,
             node_info: NodeInfo::None,
+        })
+    }
+
+    /// An unlabeled `break` expression without value.
+    pub fn break_expr(&self) -> Expr {
+        Expr::BreakExpr(new_eir_node!(BreakExpr {
+            expr: None,
+            lifetime: None,
+            node_info: NodeInfo::Synthetic(self.typed(None)),
+        }))
+    }
+
+    /// A `label: loop { body }` expression of the type.
+    pub fn loop_expr(
+        &self,
+        label: Option<Label>,
+        loop_body: BlockExpr,
+        ty: hir::Type<'db>,
+    ) -> Expr {
+        Expr::LoopExpr(new_eir_node!(LoopExpr {
+            label,
+            loop_body,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// A `!expr` expression of the type.
+    pub fn not_expr(&self, expr: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::PrefixExpr(new_eir_node!(PrefixExpr {
+            op_kind: UnaryOp::Not,
+            expr,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// An `if condition { then_branch }` expression without `else`, of the type `()`.
+    pub fn if_expr(&self, condition: Expr, then_branch: BlockExpr, unit: hir::Type<'db>) -> Expr {
+        Expr::IfExpr(new_eir_node!(IfExpr {
+            condition,
+            then_branch,
+            else_branch: None,
+            node_info: NodeInfo::Synthetic(self.typed(Some(unit))),
         }))
     }
 

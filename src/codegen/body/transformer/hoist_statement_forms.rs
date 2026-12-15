@@ -2,7 +2,6 @@ use crate::codegen::body::eir::*;
 use crate::codegen::body::transformer::needs_statement_form;
 use crate::codegen::body::{Binding, EirSemantics};
 use std::convert::Infallible;
-use std::mem::take;
 use std::ops::ControlFlow;
 
 def_transformer!(
@@ -20,11 +19,15 @@ def_transformer!(
     ///
     /// `ExpandBlockExpr` then makes the `let`s statements.
     ///
-    /// To keep the evaluation order and the shape of the rest of the expression, it is hoisted
-    /// only when everything evaluated before it in the statement has no side effects (or is
-    /// hoisted). Others, and those in conditionally evaluated places (the right of `&&`, the
-    /// arms of a `match`, `while` conditions), are kept: a `return` in them is emitted as an
-    /// exception.
+    /// To keep the evaluation order, the expressions evaluated before it in the statement are
+    /// hoisted too, unless they have no side effects. They are hoisted as a whole child of the
+    /// expressions on the way to it (a field, an argument or an operand), and a borrowed place
+    /// such as the receiver of `get().v.push(x?)` keeps its place and hoists only its parts.
+    ///
+    /// Nothing is hoisted from inside `&&`, `||`, `if` and `match` in expressions, even from the
+    /// parts evaluated first, to keep the shape of the conditions; a `return` in them is emitted
+    /// as an exception. `while` whose condition has something to hoist is made a `loop` with a
+    /// `let .. else { break }` or `if !c { break }` at the start of the body.
     pub struct HoistStatementForms;
 );
 
@@ -48,6 +51,12 @@ impl MutatingEirVisitor for HoistStatementForms<'_, '_> {
                     *body = b.block_expr(hoisted, Some(inner));
                 }
             }
+            Expr::WhileExpr(while_expr) => {
+                let condition = &mut while_expr.as_mut().condition;
+                if contains_statement_form(condition) {
+                    self.while_to_loop(expr);
+                }
+            }
             _ => {}
         }
         ControlFlow::Continue(())
@@ -62,6 +71,53 @@ impl MutatingEirVisitor for HoistStatementForms<'_, '_> {
 }
 
 impl<'db> HoistStatementForms<'_, 'db> {
+    /// `'l: while let pat = e { body }` → `'l: loop { let pat = e else { break }; body }`, and
+    /// `'l: while c { body }` → `'l: loop { if !c { break } body }`, to hoist from the condition
+    /// as from a statement.
+    fn while_to_loop(&self, expr: &mut Expr) {
+        let Expr::WhileExpr(while_expr) = &*expr else {
+            unreachable!()
+        };
+        let bool_ty = (self.eir_sem.type_of_expr_opt(while_expr.condition())).map(|i| i.original);
+        let Some(ty) = self
+            .eir_sem
+            .type_of_expr_opt(expr)
+            .map(|info| info.original)
+        else {
+            return;
+        };
+        if bool_ty.is_none() && !matches!(while_expr.condition(), Expr::LetExpr(_)) {
+            return;
+        }
+        let origin = match expr.node_info() {
+            NodeInfo::Ast(ast) => Some(syntax::AstNode::syntax(&ast).clone()),
+            _ => None,
+        };
+        let b = SyntheticBuilder::new(&self.eir_sem, origin);
+        let Expr::WhileExpr(while_expr) = take_expr(expr) else {
+            unreachable!()
+        };
+        let while_expr = while_expr.into_inner();
+        let break_block = b.block(vec![], Some(b.break_expr()));
+        let mut guard = match while_expr.condition {
+            Expr::LetExpr(let_expr) => {
+                let let_expr = let_expr.into_inner();
+                b.let_else_stmt(let_expr.pat, let_expr.expr, break_block)
+            }
+            condition => {
+                let condition = b.not_expr(condition, bool_ty.unwrap());
+                b.expr_stmt(b.if_expr(condition, break_block, ty.clone()))
+            }
+        };
+        let mut body = while_expr.loop_body;
+        let mut statements = self.hoist_in_stmt(&mut guard);
+        statements.push(guard);
+        statements.extend(super::take_eir(&mut body.as_mut().statements).into_vec());
+        body.as_mut().statements = statements.into();
+
+        *expr = b.loop_expr(while_expr.label, body, ty);
+    }
+
     fn hoist_in_block(&self, statements: &mut ChildrenContainer<Stmt>, tail: &mut Option<Expr>) {
         let mut result = Vec::new();
         for mut stmt in super::take_eir(statements).into_vec() {
@@ -106,7 +162,6 @@ impl<'db> HoistStatementForms<'_, 'db> {
         let mut hoister = Hoister {
             sem: &self.eir_sem,
             db: self.db,
-            barrier: false,
             hoisted: vec![],
         };
         if is_top {
@@ -128,8 +183,6 @@ impl<'db> HoistStatementForms<'_, 'db> {
 struct Hoister<'a, 'db> {
     sem: &'a EirSemantics<'db>,
     db: &'db dyn hir::db::HirDatabase,
-    /// Something with side effects is evaluated: nothing after it can be hoisted.
-    barrier: bool,
     hoisted: Vec<Stmt>,
 }
 
@@ -163,96 +216,66 @@ impl<'db> Hoister<'_, 'db> {
         }
     }
 
-    /// Visits the expression in the evaluation order.
+    /// Hoists the expressions that need the statement form in the unconditionally evaluated
+    /// part of the expression. Children evaluated before such an expression are hoisted too
+    /// unless they have no side effects, to keep the evaluation order.
     fn walk(&mut self, expr: &mut Expr) {
-        if self.barrier {
-            return;
-        }
-        if matches!(
-            expr,
-            Expr::MatchExpr(_) | Expr::IfExpr(_) | Expr::BlockExpr(_)
-        ) && needs_statement_form(expr)
-        {
+        if is_statement_form(expr) {
             self.hoist(expr);
             return;
         }
+        let mut children = ordered_children(expr);
+        let Some(last) = children
+            .iter_mut()
+            .rposition(|c| contains_statement_form(c))
+        else {
+            return;
+        };
+        let mut children = children.drain(..=last);
+        let last = children.next_back().unwrap();
+        for child in children {
+            self.spill(child);
+        }
+        self.walk(last);
+    }
 
+    /// Hoists the value of the expression if it may have side effects.
+    fn spill(&mut self, expr: &mut Expr) {
+        if self.is_pure(expr) {
+            return;
+        }
+        if self.is_autoref(expr) {
+            // borrowed: hoisting the value would copy it, so hoist the parts of the place
+            self.spill_place(expr)
+        } else {
+            self.hoist(expr)
+        }
+    }
+
+    /// Hoists the parts of the place expression that may have side effects.
+    fn spill_place(&mut self, expr: &mut Expr) {
         match expr {
-            Expr::CallExpr(call) => {
-                let call = call.as_mut();
-                self.walk(&mut call.expr);
-                for arg in call.arg_list.as_mut().args.as_mut() {
-                    self.walk(arg);
-                }
-            }
-            Expr::RecordExpr(record) => {
-                let list = record.as_mut().record_expr_field_list.as_mut();
-                for field in list.fields.as_mut() {
-                    self.walk(&mut field.as_mut().expr);
-                }
-                if let Some(spread) = &mut list.spread {
-                    self.walk(spread);
-                }
-            }
-            Expr::BinExpr(bin_expr) => match bin_expr.op_kind() {
-                BinaryOp::LogicOp(_) => {
-                    // the right is evaluated conditionally
-                    self.walk(&mut bin_expr.as_mut().lhs);
-                    self.barrier = true;
-                }
-                BinaryOp::Assignment { .. } => self.barrier = true,
-                _ => {
-                    let bin_expr = bin_expr.as_mut();
-                    self.walk(&mut bin_expr.lhs);
-                    self.walk(&mut bin_expr.rhs);
-                }
-            },
+            Expr::PathExpr(_) => {}
+            Expr::FieldExpr(field) => self.spill_place(&mut field.as_mut().expr),
             Expr::IndexExpr(index) => {
                 let index = index.as_mut();
-                self.walk(&mut index.base);
-                self.walk(&mut index.index);
+                self.spill_place(&mut index.base);
+                self.spill(&mut index.index);
             }
-            Expr::AwaitExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::CastExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::FieldExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::PrefixExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::RefExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::LetExpr(e) => self.walk(&mut e.as_mut().expr),
-            Expr::TupleExpr(e) => e
-                .as_mut()
-                .fields
-                .as_mut()
-                .iter_mut()
-                .for_each(|e| self.walk(e)),
-            Expr::ArrayElementListExpr(e) => {
-                (e.as_mut().elements.as_mut().iter_mut()).for_each(|e| self.walk(e))
+            Expr::PrefixExpr(prefix) if prefix.op_kind() == UnaryOp::Deref => {
+                self.spill(&mut prefix.as_mut().expr)
             }
-            Expr::VecListExpr(e) => {
-                (e.as_mut().elements.as_mut().iter_mut()).for_each(|e| self.walk(e))
-            }
-            Expr::RangeExpr(range) => {
-                let range = range.as_mut();
-                if let Some(start) = &mut range.start {
-                    self.walk(start);
-                }
-                if let Some(end) = &mut range.end {
-                    self.walk(end);
-                }
-            }
-            // conditional: only the first evaluated part
-            Expr::MatchExpr(match_expr) => self.walk(&mut match_expr.as_mut().expr),
-            Expr::IfExpr(if_expr) => self.walk(&mut if_expr.as_mut().condition),
-            _ => {}
-        }
-
-        if !self.is_pure(expr) {
-            self.barrier = true;
+            // a temporary value
+            _ => self.hoist(expr),
         }
     }
 
     fn hoist(&mut self, expr: &mut Expr) {
         let Some(info) = self.sem.type_of_expr_opt(expr) else {
-            self.barrier = true;
+            tracing::error!(
+                "hoisting an expression without type: {}",
+                expr.syntax_text()
+            );
             return;
         };
         let origin = match expr.node_info() {
@@ -301,6 +324,71 @@ impl<'db> Hoister<'_, 'db> {
         self.sem.type_of_expr_opt(expr).is_some_and(|info| {
             !info.original.is_reference() && info.adjusted.is_some_and(|ty| ty.is_reference())
         })
+    }
+}
+
+fn is_statement_form(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::MatchExpr(_) | Expr::IfExpr(_) | Expr::BlockExpr(_)
+    ) && needs_statement_form(expr)
+}
+
+/// Whether [`Hoister::walk`] hoists something in the expression.
+fn contains_statement_form(expr: &mut Expr) -> bool {
+    is_statement_form(expr)
+        || ordered_children(expr)
+            .into_iter()
+            .any(contains_statement_form)
+}
+
+/// The children of the expression in the evaluation order, where the statement forms in them
+/// may be hoisted.
+///
+/// Empty for expressions with conditionally evaluated parts (`&&`, `||`, `if` and `match`), even
+/// for the parts evaluated first, to keep the shape of conditions; for assignments, whose place is
+/// evaluated after the value; and for those not handled.
+fn ordered_children(expr: &mut Expr) -> Vec<&mut Expr> {
+    match expr {
+        Expr::CallExpr(call) => {
+            let call = call.as_mut();
+            std::iter::once(&mut call.expr)
+                .chain(call.arg_list.as_mut().args.as_mut().iter_mut())
+                .collect()
+        }
+        Expr::RecordExpr(record) => {
+            let list = record.as_mut().record_expr_field_list.as_mut();
+            let spread = list.spread.as_mut();
+            (list.fields.as_mut().iter_mut())
+                .map(|field| &mut field.as_mut().expr)
+                .chain(spread)
+                .collect()
+        }
+        Expr::BinExpr(bin_expr) => match bin_expr.op_kind() {
+            BinaryOp::LogicOp(_) | BinaryOp::Assignment { .. } => vec![],
+            _ => {
+                let bin_expr = bin_expr.as_mut();
+                vec![&mut bin_expr.lhs, &mut bin_expr.rhs]
+            }
+        },
+        Expr::IndexExpr(index) => {
+            let index = index.as_mut();
+            vec![&mut index.base, &mut index.index]
+        }
+        Expr::AwaitExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::CastExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::FieldExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::PrefixExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::RefExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::LetExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::TupleExpr(e) => e.as_mut().fields.as_mut().iter_mut().collect(),
+        Expr::ArrayElementListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),
+        Expr::VecListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),
+        Expr::RangeExpr(range) => {
+            let range = range.as_mut();
+            range.start.iter_mut().chain(range.end.iter_mut()).collect()
+        }
+        _ => vec![],
     }
 }
 

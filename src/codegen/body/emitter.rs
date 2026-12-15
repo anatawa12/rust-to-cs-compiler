@@ -466,7 +466,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 self.emit_simple_block_as_stmt(out, body, option.non_last());
                 out.dedent();
                 out.wln("}");
-                EmittedExprInfo::diverging()
+                // a loop with `break` has a type other than `!`
+                let diverging = (self.eir_sem.type_of_expr_opt(expr))
+                    .is_none_or(|info| info.original.is_never());
+                if diverging {
+                    EmittedExprInfo::diverging()
+                } else {
+                    EmittedExprInfo::non_diverging()
+                }
             }
             eir::Expr::WhileExpr(while_expr) => {
                 let label = while_expr.label();
