@@ -12,10 +12,10 @@ git fetch -q origin wip-files
 index=$(mktemp -u)
 trap 'rm -f "$index"' EXIT
 export GIT_INDEX_FILE="$index"
-git read-tree origin/wip-files
+# the tree is exactly the files listed here: a file removed from the list is removed from wip-files
+git read-tree --empty
 git add -f \
   dotnet/r2CsRuntime/ManuallyImplemented.cs \
-  dotnet/r2CsNative/ManualImpl.cs \
   dotnet/r2CsNative/ManualImpl_SimpleJsonCompat.cs \
   dotnet/r2CsNative/SimpleJson.cs \
   sync-wip.sh
