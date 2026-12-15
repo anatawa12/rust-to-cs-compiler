@@ -452,35 +452,10 @@ public static partial class RustExt
     public static void Deconstruct<K, V>(this KeyValuePair<K, V> self, out K k, out V v) => (k, v) = (self.Key, self.Value);
     //public static string m_AsRef(this string self) => self;
 
-    public static System.Collections.Generic.IEnumerator<T> m_Iter<T>(this IEnumerable<T> self) => new EnumerableIterator<T>(self);
-    public static System.Collections.Generic.IEnumerator<T> m_IntoIter<T>(this IEnumerable<T> self) => new EnumerableIterator<T>(self);
-    private class EnumerableIterator<T>(IEnumerable<T> self) : System.Collections.Generic.IEnumerator<T>
-    {
-        public crt_Core.mod_Option.s_Option<T> m_Next() => throw null;
-        public bool MoveNext()
-        {
-            throw new NotImplementedException();
-        }
-
-        public void Reset()
-        {
-            throw new NotImplementedException();
-        }
-
-        public T Current { get; }
-
-        object? IEnumerator.Current => Current;
-
-        public void Dispose()
-        {
-            throw new NotImplementedException();
-        }
-    }
 
     public static T m_ToOwned<T>(this T self) => self; // TODO? do actually this good
 
 
-    public static System.Collections.Generic.IEnumerator<T> m_IntoIter<T>(this crt_Core.mod_Option.s_Option<T> self) => throw null;
 
     public static crt_Core.mod_Result.s_Result<global::System.ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong v, crt_Core.mod_Fmt.s_Formatter formatter) => throw null;
 
@@ -495,7 +470,6 @@ public static partial class RustExt
             .Select(k => (k, query[k]));
     }
 
-    public static IEnumerator<T> GetEnumerator<T>(this System.Collections.Generic.IEnumerator<T> iterator) => iterator;
 
 
 #if SERDE_MANUAL
@@ -528,19 +502,7 @@ public static class ListExt
 
 public static partial class ResultExt
 {
-    extension<T, E>(crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E> self)
-    {
-        public static crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E> m_FromIter(
-            System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<T, E>> iterator) =>
-            throw null;
-    }
 
-    extension<K, V, E>(crt_Core.mod_Result.s_Result<crt_Indexmap.mod_Map.s_IndexMap<K, V>, E> self)
-    {
-        public static crt_Core.mod_Result.s_Result<crt_Indexmap.mod_Map.s_IndexMap<K, V>, E> m_FromIter(
-            System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<(K, V), E>> iterator) =>
-            throw null;
-    }
 
     
 
@@ -549,92 +511,8 @@ public static partial class ResultExt
         public crt_Core.mod_Result.s_Result<T, crt_Core.mod_Io.mod_Error.s_Error> m_ErrMapped() => throw null;
     }
 }
-public static class ResultExt1 {
-    extension<K, V, E>(crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E> self)
-    {
-        public static crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E> m_FromIter(
-            System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<(K, V), E>> iterator) =>
-            throw null;
-    }
-}
 
 
-public static class IteratorExt {
-    extension<T>(System.Collections.Generic.IEnumerator<T> self)
-    {
-        public (nuint, crt_Core.mod_Option.s_Option<nuint>) m_SizeHint() =>
-            (0, crt_Core.mod_Option.s_Option<nuint>.v_None.instance);
-        
-        public System.Collections.Generic.IEnumerator<T> m_Filter(Func<T, bool> filter) => throw null;
-        public crt_Core.mod_Option.s_Option<T> m_Find(Func<T, bool> filter) => throw null;
-        public crt_Core.mod_Option.s_Option<nuint> m_Position(Func<T, bool> filter) => throw null;
-        public System.Collections.Generic.IEnumerator<T> m_IntoIter() => self;
-        public System.Collections.Generic.IEnumerator<T> m_Copied() => throw null;
-        public System.Collections.Generic.IEnumerator<T> m_Cloned() => throw null;
-        public System.Collections.Generic.IEnumerator<T> m_Chain(System.Collections.Generic.IEnumerator<T> other) => self;
-        public System.Collections.Generic.IEnumerator<T> m_Chain(System.Collections.Generic.IEnumerable<T> other) => self;
-        public System.Collections.Generic.IEnumerator<R> m_FlatMap<R>(Func<T, System.Collections.Generic.IEnumerator<R>> map) => throw null;
-        public System.Collections.Generic.IEnumerator<R> m_FlatMap<R>(Func<T, System.Collections.Generic.IEnumerable<R>> map) => throw null;
-        public System.Collections.Generic.IEnumerator<R> m_FilterMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> map) => throw null;
-        public System.Collections.Generic.IEnumerator<R> m_Map<R>(Func<T, R> map)
-        {
-            using var inner = self;
-            while (inner.MoveNext()) yield return map(inner.Current);
-        }
-        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<T>> m_IntoGroupMapBy<K>(Func<T, K> map) => throw null;
-
-        
-        public bool m_Any(Func<T, bool> map) => throw null;
-        public bool m_All(Func<T, bool> map) => throw null;
-        public crt_Core.mod_Option.s_Option<T> m_MaxByKey<K>(Func<T, K> keySelector) where K : IComparable<K> => throw null;
-
-        public crt_Core.mod_Option.s_Option<T> m_Reduce(Func<T, T, T> reducer)
-        {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
-            var cursor = self.Current;
-            while (self.MoveNext())
-                cursor = reducer(cursor, self.Current);
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(cursor);
-        }
-
-        public crt_Core.mod_Option.s_Option<T> m_Next() => self.MoveNext()
-            ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(self.Current)
-            : crt_Core.mod_Option.s_Option<T>.v_None.instance;
-
-        public crt_Core.mod_Option.s_Option<T> m_Last()
-        {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
-            var value = self.Current;
-            while (self.MoveNext()) value = self.Current;
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(value);
-        }
-    }
-
-    extension<T>(System.Collections.Generic.IEnumerator<System.Collections.Generic.IEnumerator<T>> self)
-    {
-        public System.Collections.Generic.IEnumerator<T> m_Flatten() => throw null;
-    }
-
-    extension<T>(System.Collections.Generic.IEnumerator<System.Collections.Generic.IEnumerable<T>> self)
-    {
-        public System.Collections.Generic.IEnumerator<T> m_Flatten() => throw null;
-    }
-
-    extension<T, E>(System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<T, E>> self)
-    {
-        public System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> map) => throw null;
-    }
-
-    extension<T, E>(System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>> self)
-    {
-        public System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<T, E>> m_FlattenOk() => throw null;
-    }
-
-    extension<K, V>(System.Collections.Generic.IEnumerator<(K, V)> self)
-    {
-        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap() => throw null;
-    }
-}
 
 public static class UrlExt
 {
