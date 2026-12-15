@@ -70,17 +70,5 @@ public partial class crt_Std
             public s_PathBuf m_Joined(RustStr path) => m_Joined(s_Path.m_New(path));
             public s_Path m_IntoBoxedPath() => this.m_Deref();
         }
-
-        public partial class s_Components
-        {
-            public void Dispose()
-            {
-            }
-
-            public s_Component Current => f_current;
-
-            public void Reset() => throw new NotSupportedException();
-            object? IEnumerator.Current => Current;
-        }
     }
 }

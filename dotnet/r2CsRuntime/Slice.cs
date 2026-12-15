@@ -136,37 +136,39 @@ public partial struct Slice<T> : IEnumerable<T>
         return true;
     }
 
+    // like Rust's splitn: at most maxCount pieces, the last one holds the rest
     public IEnumerator<Slice<T>> m_Splitn(nuint maxCount, Func<T, bool> func)
     {
+        if (maxCount == 0) yield break;
         int before = 0;
-        nuint count = 0;
-        for (int i = 0; i < Length; i++)
+        nuint count = 1;
+        for (int i = 0; i < Length && count < maxCount; i++)
         {
             if (func(this[i]))
             {
                 yield return Index(Range<nuint>.NewRange((nuint)before, (nuint)i));
                 before = i + 1;
                 count++;
-                if (count >= maxCount - 1) break;
             }
         }
         yield return Index(Range<nuint>.NewRangeFrom((nuint)before));
     }
-    
+
+    // like Rust's rsplitn: pieces from the end, the last one holds the rest
     public IEnumerator<Slice<T>> m_Rsplitn(nuint maxCount, Func<T, bool> func)
     {
-        int before = Length - 1;
-        nuint count = 0;
-        for (int i = Length - 1; i >= 0; i--)
+        if (maxCount == 0) yield break;
+        int end = Length;
+        nuint count = 1;
+        for (int i = Length - 1; i >= 0 && count < maxCount; i--)
         {
             if (func(this[i]))
             {
-                yield return Index(Range<nuint>.NewRange((nuint)(i + 1), (nuint)before));
-                before = i;
+                yield return Index(Range<nuint>.NewRange((nuint)(i + 1), (nuint)end));
+                end = i;
                 count++;
-                if (count >= maxCount - 1) break;
             }
         }
-        yield return Index(Range<nuint>.NewRangeTo((nuint)before));
+        yield return Index(Range<nuint>.NewRangeTo((nuint)end));
     }
 }

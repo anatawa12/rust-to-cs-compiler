@@ -583,7 +583,8 @@ impl<'a> Components<'a> {
         let component = rsplit.next();
         let remaining = rsplit.next();
         let extra = remaining.map(|_| 1).unwrap_or(0); // if there is remaining, there is sep_byte.
-        let comp = remaining.or(component).unwrap();
+        // the first piece is the component: the one before (splitn) / after (rsplitn) the separator
+        let comp = component.unwrap();
         (comp.len() + extra, self.parse_single_component(comp))
     }
 
@@ -593,7 +594,8 @@ impl<'a> Components<'a> {
         let component = rsplit.next();
         let remaining = rsplit.next();
         let extra = remaining.map(|_| 1).unwrap_or(0); // if there is remaining, there is sep_byte.
-        let comp = remaining.or(component).unwrap();
+        // the first piece is the component: the one before (splitn) / after (rsplitn) the separator
+        let comp = component.unwrap();
         (comp.len() + extra, self.parse_single_component(comp))
     }
 
@@ -650,7 +652,6 @@ impl<'a> Components<'a> {
 }
 
 impl Components<'_> {
-    #[cfg_attr(r2cs, r2cs_name_override = "MoveNext")]
     fn move_next(&mut self) -> bool {
         loop {
             match self.state {

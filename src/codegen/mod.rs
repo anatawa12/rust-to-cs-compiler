@@ -504,6 +504,13 @@ impl<'db> CodeGenerator<'db> {
             let item_cs = self.rust_type_to_cs(&item.ty(db));
             out.wln(fcode!("public System.Collections.Generic.IEnumerator<{item_cs}> GetEnumerator() => this.m_IntoIter();"));
             out.wln("System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.m_IntoIter();");
+        } else if let Some(trait_ref) = impl_.trait_ref(db)
+            && Some(trait_ref.trait_()) == self.lang_items.Iterator()
+            && let Some(next) = (impl_.items(db).iter())
+                .filter_map(|x| x.as_function())
+                .find(|x| x.name(db).as_str() == "next")
+        {
+            self.emit_iterator_bridge(out, impl_, next);
         }
 
         if let Some(trait_ref) = impl_.trait_ref(db)
@@ -536,6 +543,42 @@ impl<'db> CodeGenerator<'db> {
             out.dedent();
             out.wln(fcode!("}}"));
         }
+    }
+
+    /// Iterator is mapped to IEnumerator: bridge `MoveNext`/`Current` to the transpiled `m_Next`.
+    fn emit_iterator_bridge(&self, out: &mut Code, impl_: Impl, next: hir::Function) {
+        let db = self.db;
+        let self_ty = impl_.self_ty(db);
+        // `impl<F, T> Iterator for X<F>` with `Item` depending on `T`: the C# class has no `T`
+        let self_args = self_ty.type_arguments().collect::<Vec<_>>();
+        if let Some(param) = (hir::GenericDef::Impl(impl_)
+            .type_or_const_params(db)
+            .into_iter())
+        .find(|param| !self_args.contains(&param.ty(db)))
+        {
+            out.wln(fcode!(
+                "#error Iterator bridge: impl type parameter {} is not a type parameter of the class",
+                param.name(db).as_str()
+            ));
+            return;
+        }
+
+        let option_cs = self.rust_type_to_cs(&next.ret_ty(db));
+        let item_cs = (next.ret_ty(db).type_arguments().next())
+            .map(|item| self.rust_type_to_cs(&item))
+            .expect("Iterator::next must return Option<Item>");
+        out.wln(fcode!("private {item_cs} r2cs_current = default!;"));
+        out.wln("public bool MoveNext()");
+        out.wln("{");
+        out.wln(fcode!(
+            "    if (this.m_Next() is {option_cs}.v_Some {{ f_0: var r2cs_value }}) {{ this.r2cs_current = r2cs_value; return true; }}"
+        ));
+        out.wln("    return false;");
+        out.wln("}");
+        out.wln(fcode!("public {item_cs} Current => this.r2cs_current;"));
+        out.wln("object? System.Collections.IEnumerator.Current => this.Current;");
+        out.wln("public void Reset() => throw new System.NotSupportedException();");
+        out.wln("public void Dispose() { }");
     }
 
     #[tracing::instrument(skip_all, fields(f = %f.debug_display(self.db), trait = %trait_ref.trait_().debug_display(self.db)))]
