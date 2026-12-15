@@ -49,7 +49,6 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 以下は WIP のため作業ブランチでは追跡しない (`.git/info/exclude` で除外)。`wip-files` ブランチで管理している。
 
 - `dotnet/r2CsRuntime/ManuallyImplemented.cs`
-- `dotnet/r2CsNative/ManualImpl.cs`
 - `dotnet/r2CsNative/ManualImpl_SimpleJsonCompat.cs`
 - `dotnet/r2CsNative/SimpleJson.cs`
 - `sync-wip.sh`
