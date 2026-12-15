@@ -22,6 +22,7 @@ mod children;
 mod macro_expansion;
 mod node_info;
 mod nodes;
+mod synthetic;
 
 use crate::codegen::body::EirSemantics;
 use crate::codegen::output;
@@ -48,6 +49,7 @@ pub(super) use children::ChildrenContainer;
 use itertools::Either;
 pub use node_info::*;
 pub use nodes::*;
+pub use synthetic::SyntheticBuilder;
 
 pub struct LowerToEirCtx<'g, 'db> {
     pub eir_sem: &'g EirSemantics<'db>,
@@ -71,6 +73,7 @@ pub trait EirNode {
     fn syntax_text(&self) -> impl Display {
         match self.node_info() {
             NodeInfo::Ast(ast) => Either::Left(ast::AstNode::syntax(&ast).text()),
+            NodeInfo::Synthetic(_) => Either::Right("synthetic"),
             NodeInfo::None => Either::Right("no-syntax"),
         }
     }
@@ -196,7 +199,7 @@ impl HasAttrs for Expr {
     fn attrs(&self) -> impl Iterator<Item = ast::Attr> {
         match self.node_info() {
             NodeInfo::Ast(ast) => Some(ast.attrs()).into_iter().flatten(),
-            NodeInfo::None => None.into_iter().flatten(),
+            NodeInfo::Synthetic(_) | NodeInfo::None => None.into_iter().flatten(),
         }
     }
 }
@@ -205,7 +208,7 @@ impl HasAttrs for MatchArm {
     fn attrs(&self) -> impl Iterator<Item = ast::Attr> {
         match self.node_info() {
             NodeInfo::Ast(ast) => Some(ast.attrs()).into_iter().flatten(),
-            NodeInfo::None => None.into_iter().flatten(),
+            NodeInfo::Synthetic(_) | NodeInfo::None => None.into_iter().flatten(),
         }
     }
 }
@@ -214,7 +217,7 @@ impl HasAttrs for RecordExprField {
     fn attrs(&self) -> impl Iterator<Item = ast::Attr> {
         match self.node_info() {
             NodeInfo::Ast(ast) => Some(ast.attrs()).into_iter().flatten(),
-            NodeInfo::None => None.into_iter().flatten(),
+            NodeInfo::Synthetic(_) | NodeInfo::None => None.into_iter().flatten(),
         }
     }
 }

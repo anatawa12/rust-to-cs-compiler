@@ -1,0 +1,153 @@
+//! Builders of synthetic EIR nodes.
+//!
+//! A synthetic node has no AST node. Its semantic information (type, path resolution, binding)
+//! is registered in the synthetic table of [`EirSemantics`] when the node is built, so that code
+//! reading the EIR queries it the same way as AST-backed nodes.
+
+use super::*;
+use crate::codegen::body::{SyntheticInfo, SyntheticResolution};
+
+pub struct SyntheticBuilder<'s, 'db> {
+    sem: &'s EirSemantics<'db>,
+    /// The syntax the built nodes come from, used for locations in diagnostics.
+    origin: Option<syntax::SyntaxNode>,
+}
+
+impl<'s, 'db> SyntheticBuilder<'s, 'db> {
+    pub fn new(sem: &'s EirSemantics<'db>, origin: Option<syntax::SyntaxNode>) -> Self {
+        Self { sem, origin }
+    }
+
+    fn register(&self, info: SyntheticInfo<'db>) -> SyntheticId {
+        self.sem.new_synthetic(SyntheticInfo {
+            origin: self.origin.clone(),
+            ..info
+        })
+    }
+
+    fn typed(&self, ty: Option<hir::Type<'db>>) -> SyntheticId {
+        self.register(SyntheticInfo {
+            ty,
+            ..Default::default()
+        })
+    }
+
+    /// A pattern `name` that binds a new local variable of the type.
+    ///
+    /// The returned id identifies the binding: pass it to [`Self::binding_expr`] to refer it.
+    pub fn binding_pat(&self, name: &str, ty: hir::Type<'db>) -> (Pat, SyntheticId) {
+        let id = self.register(SyntheticInfo {
+            ty: Some(ty),
+            binding_name: Some(name.to_string()),
+            ..Default::default()
+        });
+        let pat = Pat::IdentPat(new_eir_node!(IdentPat {
+            name: syntax::ast::make::name(name),
+            pat: None,
+            node_info: NodeInfo::Synthetic(id),
+        }));
+        (pat, id)
+    }
+
+    /// An expression that refers the binding made by [`Self::binding_pat`].
+    pub fn binding_expr(&self, binding: SyntheticId) -> Expr {
+        let ty = self.sem.synthetic(binding).ty;
+        let path = self.register(SyntheticInfo {
+            resolution: Some(SyntheticResolution::Binding(binding)),
+            ..Default::default()
+        });
+        Expr::PathExpr(new_eir_node!(PathExpr {
+            path: Path::Synthetic(path),
+            node_info: NodeInfo::Synthetic(self.typed(ty)),
+        }))
+    }
+
+    /// A path resolved to the item, with the generic arguments if any.
+    pub fn path(
+        &self,
+        resolution: hir::PathResolution<'db>,
+        generics: Option<Vec<hir::Type<'db>>>,
+    ) -> Path {
+        Path::Synthetic(self.register(SyntheticInfo {
+            resolution: Some(SyntheticResolution::Path(resolution, generics)),
+            ..Default::default()
+        }))
+    }
+
+    /// An expression of the path, such as a function or a unit variant.
+    pub fn path_expr(
+        &self,
+        resolution: hir::PathResolution<'db>,
+        generics: Option<Vec<hir::Type<'db>>>,
+        ty: hir::Type<'db>,
+    ) -> Expr {
+        Expr::PathExpr(new_eir_node!(PathExpr {
+            path: self.path(resolution, generics),
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// A pattern of the path, such as a unit variant.
+    pub fn path_pat(&self, resolution: hir::PathResolution<'db>, ty: hir::Type<'db>) -> Pat {
+        Pat::PathPat(new_eir_node!(PathPat {
+            path: self.path(resolution, None),
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// A tuple struct (or tuple variant) pattern such as `Some(pat)`.
+    pub fn tuple_struct_pat(
+        &self,
+        resolution: hir::PathResolution<'db>,
+        fields: Vec<Pat>,
+        ty: hir::Type<'db>,
+    ) -> Pat {
+        Pat::TupleStructPat(new_eir_node!(TupleStructPat {
+            path: self.path(resolution, None),
+            fields: fields.into(),
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// A call expression `callee(args...)` of the type.
+    pub fn call(&self, callee: Expr, args: Vec<Expr>, ty: hir::Type<'db>) -> Expr {
+        Expr::CallExpr(new_eir_node!(CallExpr {
+            expr: callee,
+            arg_list: new_eir_node!(ArgList {
+                args: args.into(),
+                node_info: NodeInfo::None,
+            }),
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// A `return expr` expression.
+    pub fn return_expr(&self, expr: Option<Expr>) -> Expr {
+        Expr::ReturnExpr(new_eir_node!(ReturnExpr {
+            expr,
+            node_info: NodeInfo::Synthetic(self.typed(None)),
+        }))
+    }
+
+    /// A match arm `pat => expr` without guard.
+    pub fn match_arm(&self, pat: Pat, expr: Expr) -> MatchArm {
+        new_eir_node!(MatchArm {
+            pat,
+            guard: None,
+            expr,
+            node_info: NodeInfo::None,
+        })
+    }
+
+    /// A `match expr { arms... }` expression of the type.
+    pub fn match_expr(&self, expr: Expr, arms: Vec<MatchArm>, ty: hir::Type<'db>) -> Expr {
+        Expr::MatchExpr(new_eir_node!(MatchExpr {
+            expr,
+            match_arm_list: new_eir_node!(MatchArmList {
+                arms: arms.into(),
+                node_info: NodeInfo::None,
+            }),
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+}

@@ -46,3 +46,17 @@ EIR の意味情報 (型、パスの解決、ローカル変数) は、すべて
 - `type_of_expr` / `type_of_pat` / `resolve_path` / `location` などは、この表も見る。
   そのため、emitter や transformer の既存の処理は、合成ノードもそのまま扱える。
 - ローカル変数は `hir::Local` を作れないので、emitter は `Binding = Local | Synthetic` で名前を管理する。
+- 合成ノードは `src/codegen/body/eir/synthetic.rs` の `SyntheticBuilder` で作る。作るときに表へ登録する。
+- `eir::Path::Synthetic(SyntheticId)` は、作るときに解決済みのパス。解決結果 (`PathResolution` と
+  ジェネリック引数、または合成ローカル変数) は表にある。
+  - ジェネリック引数は `GenericSubstitution` (外から作れない) ではなく `Option<Vec<Type>>` で持つ。
+    `resolve_path_with_subst` の戻り値もこれに揃えた。
+- 既存の特殊なパスの扱い:
+  - `Path::ScopedName` (`format!("{name}")` の暗黙のキャプチャ) は、解決のたびにスコープの名前を
+    全部たどっていた。マクロを EIR にするときに一度だけ解決して `Path::Synthetic` にした。
+  - `Path::IdentPat` は残す。「この宣言パターンが作る変数」を指すパスで、`to_def` で `hir::Local` を
+    正確に取るだけなので、嘘の構文ノードではない。合成ローカル変数は、これと並ぶ `Path::Synthetic` で指す。
+  - `CallExpr` などの node_info にマクロ式を入れている所 (`assert!`、`log` 系など) と
+    `Path::MethodCall` は、今回は変えない。
+- 合成の `return` 式は今のところ型を持たない (never 型を作る API がない)。
+  `is_divergent` で必要になったら `ra_internal` に never 型を作る関数を足す。

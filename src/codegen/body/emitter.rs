@@ -3,7 +3,7 @@
 use super::super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::eir;
 use crate::codegen::body::eir::EirNode;
-use crate::codegen::body::semantics::EirSemantics;
+use crate::codegen::body::semantics::{Binding, EirSemantics};
 use crate::codegen::constructable::{Constructable, ConstructableDef};
 use crate::codegen::decl::CsFunctionType;
 use crate::codegen::function_resolution::{ArgSource, ResolvedFunction};
@@ -11,7 +11,7 @@ use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::CsTypeOption;
 use eir::{ArithOp, BinaryOp, LogicOp, RangeOp, UnaryOp};
 use hir::db::HirDatabase;
-use hir::{HasCrate, Local, ModuleDef, PathResolution, StructKind, Type, sym};
+use hir::{HasCrate, ModuleDef, PathResolution, StructKind, Type, sym};
 use itertools::Either;
 use ra_internal::*;
 use std::cell::RefCell;
@@ -25,8 +25,8 @@ mod derive;
 /// Generates C# for the body of a single function.
 pub struct EirEmitter<'g, 'db> {
     cg: &'g CodeGenerator<'db>,
-    /// Mapping from Local to the C# local name allocated for it.
-    locals: RefCell<HashMap<Local<'db>, String>>,
+    /// Mapping from a binding to the C# local name allocated for it.
+    locals: RefCell<HashMap<Binding<'db>, String>>,
     /// Counter per original Rust name for uniqueness.
     name_counts: RefCell<HashMap<String, usize>>,
     cs_type: CsFunctionType,
@@ -130,28 +130,29 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         ty.as_type_param(self.db).is_some() || ty.as_assoc_of_type_param(self.db).is_some()
     }
 
-    fn alloc_binding_ast(&self, local: &Local<'db>) -> String {
-        let rust_name = local.name(self.db).as_str().to_string();
+    fn alloc_binding(&self, binding: Binding<'db>) -> String {
+        let rust_name = self.eir_sem.binding_name(binding);
         let mut name_counts = self.name_counts.borrow_mut();
         let count = name_counts.entry(rust_name.clone()).or_insert(0);
         let cs_name = names::local_name(&rust_name, *count);
         *count += 1;
-        self.add_local(*local, cs_name.clone());
+        self.add_local(binding, cs_name.clone());
         cs_name
     }
 
-    fn binding_name_ast(&self, local: Local) -> String {
-        if let Some(local) = self.locals.borrow().get(&local) {
-            return local.clone();
+    fn binding_name(&self, binding: Binding<'db>) -> String {
+        if let Some(name) = self.locals.borrow().get(&binding) {
+            return name.clone();
         }
 
-        if let Either::Left(pat) = local.primary_source(self.db).source.value
+        if let Binding::Local(local) = binding
+            && let Either::Left(pat) = local.primary_source(self.db).source.value
             && let Some(new_local) = self.eir_sem.to_def(&pat)
             && local != new_local
         {
-            self.binding_name_ast(new_local)
+            self.binding_name(Binding::Local(new_local))
         } else {
-            format!("/* unbound {:?} */unknown", local)
+            format!("/* unbound {:?} */unknown", binding)
         }
     }
 
@@ -167,8 +168,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         names::camel(&l.text()[1..]) + "_c"
     }
 
-    fn add_local(&self, local: Local<'db>, name: String) {
-        self.locals.borrow_mut().insert(local, name);
+    fn add_local(&self, binding: Binding<'db>, name: String) {
+        self.locals.borrow_mut().insert(binding, name);
     }
 
     fn add_deferred(&self, deferred: impl Into<ItemInBody>) {
@@ -253,17 +254,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
                 CsFunctionType::TraitDefaultImpl => {
-                    self.add_local(self.eir_sem.to_def(self_param).unwrap(), "self".into());
+                    self.add_local(
+                        Binding::Local(self.eir_sem.to_def(self_param).unwrap()),
+                        "self".into(),
+                    );
                 }
                 _ => {
-                    self.add_local(self.eir_sem.to_def(self_param).unwrap(), "this".into());
+                    self.add_local(
+                        Binding::Local(self.eir_sem.to_def(self_param).unwrap()),
+                        "this".into(),
+                    );
                 }
             }
         }
         for param in params.params() {
             match param.pat() {
-                eir::Pat::IdentPat(ident) if let Some(local) = self.eir_sem.to_def(ident) => {
-                    self.alloc_binding_ast(&local);
+                eir::Pat::IdentPat(ident) if let Some(binding) = self.eir_sem.binding_of(ident) => {
+                    self.alloc_binding(binding);
                 }
                 _ => {
                     // TODO
@@ -608,19 +615,19 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     /// If the pattern is a plain binding of a fn pointer, fn item or closure, the binding and its
     /// C# delegate type.
-    fn callable_binding(&self, pat: &eir::Pat) -> Option<(Local<'db>, String)> {
+    fn callable_binding(&self, pat: &eir::Pat) -> Option<(Binding<'db>, String)> {
         let eir::Pat::IdentPat(ident) = pat else {
             return None;
         };
         if ident.pat().is_some() || self.eir_sem.resolve_bind_pat_to_const(ident).is_some() {
             return None;
         }
-        let local = self.eir_sem.to_def(ident)?;
-        let ty = local.ty(self.db);
+        let binding = self.eir_sem.binding_of(ident)?;
+        let ty = self.eir_sem.binding_ty(binding);
         if !(ty.is_fn() || ty.is_closure()) {
             return None;
         }
-        Some((local, self.rust_type_to_cs(&ty)))
+        Some((binding, self.rust_type_to_cs(&ty)))
     }
 
     fn is_cs_supported_decl(&self, pat: &eir::Pat) -> bool {
@@ -670,10 +677,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if let Some(init) = initializer {
                         let init_str = self.emit_expr_str_ast(init);
                         if else_branch.is_none()
-                            && let Some((local, cs_type)) = self.callable_binding(pat)
+                            && let Some((binding, cs_type)) = self.callable_binding(pat)
                         {
                             // `var f = (x) => ...;` cannot be typed by C#: write the delegate type
-                            let cs_name = self.alloc_binding_ast(&local);
+                            let cs_name = self.alloc_binding(binding);
                             out.wln(code!(cs_type, " ", cs_name, " = ", init_str, ";"));
                         } else if let Some(else_branch) = else_branch {
                             self.emit_let_stmt(out, pat, init_str, |this, out| {
@@ -688,8 +695,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     } else {
                         let bindings = self.collect_bindings_in_pat_ast(pat);
                         for b in &bindings {
-                            let cs_type = self.rust_type_to_cs(&b.ty(self.db));
-                            let cs_name = self.alloc_binding_ast(b);
+                            let cs_type = self.rust_type_to_cs(&self.eir_sem.binding_ty(*b));
+                            let cs_name = self.alloc_binding(*b);
                             out.wln(format!("{} {};", cs_type, cs_name));
                         }
                     }
@@ -784,6 +791,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     _ => literal,
                 }
             }
+            eir::Expr::PathExpr(path)
+                if let eir::Path::Synthetic(_) = path.path()
+                    && let Some(binding) = self.eir_sem.resolve_path_binding(path.path()) =>
+            {
+                self.binding_name(binding).into()
+            }
             eir::Expr::PathExpr(path) => match self.eir_sem.resolve_path_with_subst(path.path()) {
                 None => {
                     eprintln!(
@@ -793,7 +806,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     fcode!("/* {} */", path.syntax_text())
                 }
                 Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), args)) => {
-                    let args = args.map(|x| x.all_types(self.db)).unwrap_or_default();
+                    let args = args.unwrap_or_default();
                     match self.resolve_function(f, args) {
                         // simple: path simply represents static or module functions
                         ResolvedFunction::Static {
@@ -914,7 +927,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     eprintln!("ImplSelf at {}", self.eir_sem.location(expr));
                     "(ImplSelf)".into()
                 }
-                Some((hir::PathResolution::Local(local), _)) => self.binding_name_ast(local).into(),
+                Some((hir::PathResolution::Local(local), _)) => {
+                    self.binding_name(Binding::Local(local)).into()
+                }
                 Some((hir::PathResolution::Def(hir::ModuleDef::Const(const_)), _)) => {
                     self.const_path_cs(const_).into()
                 }
@@ -988,16 +1003,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             return self.emit_call_expr(resolved, args_codes);
                         }
                         Some((PathResolution::Def(ModuleDef::Function(f)), subst)) => {
-                            let generics = subst
-                                .map(|args| args.all_types(self.db))
-                                .unwrap_or_else(|| {
-                                    // this is builtin derive. all except for Hash::hash implementation
-                                    if *f.name(self.db).symbol() == sym::hash {
-                                        vec![hir::Type::error(self.db, f.krate(self.db))]
-                                    } else {
-                                        vec![]
-                                    }
-                                });
+                            let generics = subst.unwrap_or_else(|| {
+                                // this is builtin derive. all except for Hash::hash implementation
+                                if *f.name(self.db).symbol() == sym::hash {
+                                    vec![hir::Type::error(self.db, f.krate(self.db))]
+                                } else {
+                                    vec![]
+                                }
+                            });
                             let into_iter_args = self.into_iterator_args(f, call_expr);
                             let args_codes = args_codes.enumerate().map(|(i, code)| {
                                 if into_iter_args.contains(&i) {
@@ -1358,13 +1371,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let params: Vec<String> = (param_names.clone())
                     .map(|(i, p)| {
                         if let eir::Pat::IdentPat(ident_pat) = p.pat()
-                            && let Some(local) = self.eir_sem.to_def(ident_pat)
+                            && let Some(binding) = self.eir_sem.binding_of(ident_pat)
                         {
                             if p.with_ty() {
-                                let t = self.rust_type_to_cs(&local.ty(self.db));
-                                format!("{t} {}", self.alloc_binding_ast(&local))
+                                let t = self.rust_type_to_cs(&self.eir_sem.binding_ty(binding));
+                                format!("{t} {}", self.alloc_binding(binding))
                             } else {
-                                self.alloc_binding_ast(&local)
+                                self.alloc_binding(binding)
                             }
                         } else {
                             format!("__cp{}", i)
@@ -1375,7 +1388,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let mut body_block = Code::new();
                 for (i, p) in param_names.clone() {
                     if let eir::Pat::IdentPat(ident_pat) = p.pat()
-                        && let Some(_) = self.eir_sem.to_def(ident_pat)
+                        && let Some(_) = self.eir_sem.binding_of(ident_pat)
                     {
                     } else {
                         self.emit_let_stmt(
@@ -1914,8 +1927,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Pat::IdentPat(ident_pat) => {
-                let local = self.eir_sem.to_def(ident_pat).unwrap();
-                let cs_local_name = self.alloc_binding_ast(&local);
+                let binding = self.eir_sem.binding_of(ident_pat).unwrap();
+                let cs_local_name = self.alloc_binding(binding);
                 if let Some(sub) = ident_pat.pat() {
                     code!(self.emit_pattern_ast(sub), " ", cs_local_name)
                 } else {
@@ -2232,16 +2245,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     /// Collect all binding IDs in a pattern.
-    fn collect_bindings_in_pat_ast(&self, pat: &eir::Pat) -> Vec<Local<'db>> {
+    fn collect_bindings_in_pat_ast(&self, pat: &eir::Pat) -> Vec<Binding<'db>> {
         let mut result = Vec::new();
         self.collect_bindings_recursive_ast(pat, &mut result);
         result
     }
 
-    fn collect_bindings_recursive_ast(&self, pat: &eir::Pat, result: &mut Vec<Local<'db>>) {
+    fn collect_bindings_recursive_ast(&self, pat: &eir::Pat, result: &mut Vec<Binding<'db>>) {
         match pat {
-            eir::Pat::IdentPat(ident_pat) if let Some(local) = self.eir_sem.to_def(ident_pat) => {
-                result.push(local);
+            eir::Pat::IdentPat(ident_pat)
+                if let Some(binding) = self.eir_sem.binding_of(ident_pat) =>
+            {
+                result.push(binding);
                 if let Some(sub) = ident_pat.pat() {
                     self.collect_bindings_recursive_ast(sub, result);
                 }

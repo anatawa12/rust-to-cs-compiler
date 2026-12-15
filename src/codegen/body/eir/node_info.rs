@@ -8,9 +8,19 @@ pub trait ExprInfoCast<T, M> {
     fn cast(&self) -> T;
 }
 
+/// Identifies a synthetic EIR node: a node made by a transformer that has no AST node, but has
+/// semantic information (type, path resolution, binding) registered in [`EirSemantics`].
+///
+/// [`EirSemantics`]: crate::codegen::body::EirSemantics
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct SyntheticId(pub(in crate::codegen::body) u32);
+
 #[derive(Clone)]
 pub enum NodeInfo<T> {
     Ast(T),
+    /// The node is made by a transformer and its semantics are in the synthetic table.
+    Synthetic(SyntheticId),
+    /// The node has no semantic information.
     None,
 }
 
@@ -61,6 +71,7 @@ mod node_info_cast {
         fn cast_impl(&self) -> NodeInfo<T> {
             match self {
                 NodeInfo::Ast(ast) => NodeInfo::Ast(T::from(ast.clone())),
+                NodeInfo::Synthetic(id) => NodeInfo::Synthetic(*id),
                 NodeInfo::None => NodeInfo::None,
             }
         }
@@ -70,6 +81,7 @@ mod node_info_cast {
         fn cast_impl(&self) -> NodeInfo<T> {
             match self {
                 NodeInfo::Ast(ast) => match *ast {},
+                NodeInfo::Synthetic(id) => NodeInfo::Synthetic(*id),
                 NodeInfo::None => NodeInfo::None,
             }
         }
@@ -79,6 +91,7 @@ mod node_info_cast {
         fn cast_impl(&self) -> NodeInfo<ast::NameOrNameRef> {
             match self {
                 NodeInfo::Ast(ast) => NodeInfo::Ast(ast::NameOrNameRef::NameRef(ast.clone())),
+                NodeInfo::Synthetic(id) => NodeInfo::Synthetic(*id),
                 NodeInfo::None => NodeInfo::None,
             }
         }
@@ -88,6 +101,7 @@ mod node_info_cast {
         fn cast_impl(&self) -> NodeInfo<ast::NameOrNameRef> {
             match self {
                 NodeInfo::Ast(ast) => NodeInfo::Ast(ast::NameOrNameRef::Name(ast.clone())),
+                NodeInfo::Synthetic(id) => NodeInfo::Synthetic(*id),
                 NodeInfo::None => NodeInfo::None,
             }
         }

@@ -539,10 +539,9 @@ pub enum Path {
     MethodCall(ast::MethodCallExpr),
     IdentPat(ast::IdentPat),
     BuiltinItem(BuiltinItem),
-    ScopedName {
-        scope: syntax::SyntaxNode,
-        name: String,
-    },
+    /// A path made without AST path: resolved when made, and the resolution is in the synthetic
+    /// table of `EirSemantics`.
+    Synthetic(SyntheticId),
 }
 
 impl LowerToEir for ast::Path {
@@ -564,7 +563,7 @@ impl EirNode for Path {
                 NodeInfo::Ast(AnySyntax(syntax::AstNode::syntax(ident).clone()))
             }
             Path::BuiltinItem(_) => NodeInfo::None,
-            Path::ScopedName { .. } => NodeInfo::None,
+            Path::Synthetic(id) => NodeInfo::Synthetic(*id),
         }
     }
 

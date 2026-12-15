@@ -1,5 +1,5 @@
 use crate::codegen::body::eir::LowerToEirCtx;
-use crate::codegen::body::{EirSemantics, eir};
+use crate::codegen::body::{EirSemantics, SyntheticInfo, SyntheticResolution, eir};
 use crate::codegen::item_exclusion;
 use ide_db::FxHashMap;
 use itertools::{Either, Itertools};
@@ -722,11 +722,16 @@ fn emit_format_args_to_string(
                 let expr = match var {
                     Either::Left(i) => exprs[i as usize].clone(),
                     Either::Right(name) => named_exprs.get(name).cloned().unwrap_or_else(|| {
+                        // implicit capture `{name}`: resolve the name in the scope of the macro call
+                        let resolution =
+                            ctx.eir_sem.resolve_name_in_scope(macro_call.syntax(), name);
+                        let path = ctx.eir_sem.new_synthetic(SyntheticInfo {
+                            origin: Some(macro_call.syntax().clone()),
+                            resolution: resolution.map(|r| SyntheticResolution::Path(r, None)),
+                            ..Default::default()
+                        });
                         From::from(new_eir_node!(eir::PathExpr {
-                            path: eir::Path::ScopedName {
-                                scope: macro_call.syntax().clone(),
-                                name: name.to_string(),
-                            },
+                            path: eir::Path::Synthetic(path),
                             node_info: eir::NodeInfo::None,
                         }))
                     }),
