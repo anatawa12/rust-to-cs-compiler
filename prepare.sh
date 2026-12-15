@@ -11,7 +11,7 @@ prepare_patched() {
   rm -rf "patched/$ap_name-$version"
   mkdir -p "patched/$ap_name-$version" || exit 1
   curl -sL "https://static.crates.io/crates/$ap_name/$ap_name-$version.crate" \
-    | tar x -C "patched/$ap_name-$version" --strip-components=1
+    | tar xz -C "patched/$ap_name-$version" --strip-components=1
 
   while [ $# != 0 ]; do
     echo "applying $1: $2"
