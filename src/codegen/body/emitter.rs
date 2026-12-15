@@ -117,6 +117,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
+    /// Whether the expression (references removed) is of a type parameter or its associated
+    /// type, whose comparison cannot be written with C# operators.
+    fn is_generic_operand(&self, expr: &eir::Expr) -> bool {
+        let info = self.eir_sem.type_of_expr(expr);
+        let mut ty = info.adjusted.unwrap_or(info.original);
+        while let Some((inner, _)) = ty.as_reference() {
+            ty = inner;
+        }
+        ty.as_type_param(self.db).is_some() || ty.as_assoc_of_type_param(self.db).is_some()
+    }
+
     fn alloc_binding_ast(&self, local: &Local<'db>) -> String {
         let rust_name = local.name(self.db).as_str().to_string();
         let mut name_counts = self.name_counts.borrow_mut();
@@ -983,6 +994,35 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::BinExpr(bin_expr) => {
                 let lhs_code = self.emit_expr_str_ast(bin_expr.lhs());
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
+                // C# operators cannot be used on type parameters, so call the trait methods.
+                if let BinaryOp::CmpOp(cmp) = bin_expr.op_kind()
+                    && self.is_generic_operand(&bin_expr.lhs())
+                {
+                    use eir::{CmpOp, Ordering};
+                    let call = match cmp {
+                        CmpOp::Eq { negated } => {
+                            let call = code!(lhs_code, ".m_Eq(", rhs_code, ")");
+                            if negated { code!("!", call) } else { call }
+                        }
+                        CmpOp::Ord { ordering, strict } => {
+                            let check = match (ordering, strict) {
+                                (Ordering::Less, true) => "m_IsLt",
+                                (Ordering::Less, false) => "m_IsLe",
+                                (Ordering::Greater, true) => "m_IsGt",
+                                (Ordering::Greater, false) => "m_IsGe",
+                            };
+                            code!(
+                                lhs_code,
+                                ".m_PartialCmp(",
+                                rhs_code,
+                                ").m_IsSomeAnd(x => x.",
+                                check,
+                                "())"
+                            )
+                        }
+                    };
+                    return if statement { call } else { code!("(", call, ")") };
+                }
                 let op_str = match bin_expr.op_kind() {
                     BinaryOp::ArithOp(ArithOp::Add) => "+",
                     BinaryOp::ArithOp(ArithOp::Mul) => "*",
