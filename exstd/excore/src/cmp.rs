@@ -16,7 +16,7 @@ where
 
 pub trait Ord: Eq + PartialOrd<Self> {}
 
-#[derive(Copy)]
+#[derive(Copy, PartialEq, Eq)]
 pub enum Ordering {
     Less,
     Equal,

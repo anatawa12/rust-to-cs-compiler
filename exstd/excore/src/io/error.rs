@@ -22,14 +22,17 @@ impl std::fmt::Display for Error {
     }
 }
 
-#[derive(Copy)]
+#[derive(Copy, PartialEq, Eq)]
 pub enum ErrorKind {
+    NotFound,
+    PermissionDenied,
+    AlreadyExists,
+    IsADirectory,
     Interrupted,
     InvalidInput,
     InvalidData,
     UnexpectedEof,
-    NotFound,
-    AlreadyExists,
+    Other,
 }
 
 impl Clone for ErrorKind {

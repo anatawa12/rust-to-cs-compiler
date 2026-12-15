@@ -7,6 +7,13 @@ namespace r2CsRuntime;
 /// <summary>
 /// The type represents Future in Rust.
 /// </summary>
+/// <remarks>
+/// A RustTask is not thread-safe: it starts when awaited first and runs continuations inline.
+/// The code that awaits .NET tasks (FromTaskWithCancellationToken) needs a SynchronizationContext
+/// that runs posted continuations on one thread, the one driving the root task.
+/// VPAI runs the root task blocking on the main thread with such a context (SyncedTask).
+/// Without it a continuation runs on a thread pool thread, racing with the thread driving the task.
+/// </remarks>
 /// <typeparam name="TResult"></typeparam>
 [AsyncMethodBuilder(typeof(RustTaskBuilder<>))]
 public class RustTask<TResult>
