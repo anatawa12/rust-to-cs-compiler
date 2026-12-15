@@ -634,6 +634,10 @@ public static class DictionaryExt
 
 public static class HashSetExt
 {
+    extension<T>(HashSet<T>)
+    {
+        public static HashSet<T> m_Default() => new();
+    }
     extension(HashSet<string> self)
     {
         public string DebugStr() => throw null;

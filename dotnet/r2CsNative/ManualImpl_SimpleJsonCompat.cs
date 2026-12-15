@@ -58,6 +58,8 @@ public partial class crt_VrcGetVpm
                     _path = path;
                 }
 
+                public static s_JsonValue m_Default() => new(null, RootPath);
+
                 public s_JsonValue m_Clone() => new(new JsonParser(JsonWriter.Write(_json)).Parse(JsonType.Any), _path);
 
                 private string ObjectType =>
