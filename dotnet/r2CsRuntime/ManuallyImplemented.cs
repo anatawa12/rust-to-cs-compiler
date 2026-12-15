@@ -226,7 +226,7 @@ public static class crt_FuturesUtil
 
         public static class mod_Copy
         {
-            public static RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_Copy<Src, Dst>(Src src, Dst dst) => throw null;
+            public static RustTask<crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Io.mod_Error.s_Error>> m_Copy<Src, Dst>(Src src, Dst dst) => throw null;
         }
 
         public static partial class mod_BufReader
@@ -542,8 +542,8 @@ public static class FuturesIoExt
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
     {
-        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> data) => throw null;
-        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToString(crt_Alloc.mod_String.s_String data) => throw null; // TODO
+        public RustTask<crt_Core.mod_Result.s_Result<nuint, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> data) => throw null;
+        public RustTask<crt_Core.mod_Result.s_Result<nuint, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToString(crt_Alloc.mod_String.s_String data) => throw null; // TODO
     }
     
     extension(crt_FuturesIo.mod_IfStd.t_AsyncWrite self)
