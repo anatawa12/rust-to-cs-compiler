@@ -606,6 +606,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         }
     }
 
+    /// If the pattern is a plain binding of a fn pointer, fn item or closure, the binding and its
+    /// C# delegate type.
+    fn callable_binding(&self, pat: &eir::Pat) -> Option<(Local<'db>, String)> {
+        let eir::Pat::IdentPat(ident) = pat else {
+            return None;
+        };
+        if ident.pat().is_some() || self.eir_sem.resolve_bind_pat_to_const(ident).is_some() {
+            return None;
+        }
+        let local = self.eir_sem.to_def(ident)?;
+        let ty = local.ty(self.db);
+        if !(ty.is_fn() || ty.is_closure()) {
+            return None;
+        }
+        Some((local, self.rust_type_to_cs(&ty)))
+    }
+
     fn is_cs_supported_decl(&self, pat: &eir::Pat) -> bool {
         if let eir::Pat::IdentPat(_) = pat {
             return true;
@@ -652,7 +669,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
                     if let Some(init) = initializer {
                         let init_str = self.emit_expr_str_ast(init);
-                        if let Some(else_branch) = else_branch {
+                        if else_branch.is_none()
+                            && let Some((local, cs_type)) = self.callable_binding(pat)
+                        {
+                            // `var f = (x) => ...;` cannot be typed by C#: write the delegate type
+                            let cs_name = self.alloc_binding_ast(&local);
+                            out.wln(code!(cs_type, " ", cs_name, " = ", init_str, ";"));
+                        } else if let Some(else_branch) = else_branch {
                             self.emit_let_stmt(out, pat, init_str, |this, out| {
                                 out.wln("{").indent();
                                 this.emit_simple_block_as_stmt(out, else_branch, option.non_last());
@@ -1370,6 +1393,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     // arbitary type
                     self.cg.lang_items.Result().unwrap().ty(self.db)
                 };
+                // the FnOnce::Output projection may stay unnormalized: ask the closure signature
+                let output_is_unit = (self.eir_sem.type_of_expr_opt(expr))
+                    .and_then(|t| t.original().as_callable(self.db))
+                    .map(|c| c.return_type().is_unit())
+                    .unwrap_or_else(|| output.is_unit());
                 let _scope = self.new_ctx(CodeContext {
                     is_async: false, // TODO
                     returning: output,
@@ -1382,6 +1410,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         &mut body_block,
                         block.statements(),
                         block.tail_expr(),
+                        ExprGenOption::default(),
+                    );
+                    code!(
+                        "(",
+                        join(params, ", "),
+                        ") => {\n",
+                        indent,
+                        body_block,
+                        dedent,
+                        "}"
+                    )
+                } else if output_is_unit {
+                    // `() => (a += x)` is not a valid statement lambda: emit the body as a statement
+                    self.emit_block_contents(
+                        &mut body_block,
+                        [],
+                        Some(closure.body()),
                         ExprGenOption::default(),
                     );
                     code!(
