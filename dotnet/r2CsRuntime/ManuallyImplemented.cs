@@ -123,41 +123,6 @@ public static class crt_SerdeJson
 }
 
 
-public static class crt_SerdePathToError
-{
-    public class s_Error<T>
-    {
-        public T m_Inner() => throw null;
-        public T m_IntoInner() => throw null;
-    }
-}
-
-
-public static partial class RustExt
-{
-
-
-    public static void Deconstruct<K, V>(this KeyValuePair<K, V> self, out K k, out V v) => (k, v) = (self.Key, self.Value);
-    //public static string m_AsRef(this string self) => self;
-
-
-    public static T m_ToOwned<T>(this T self) => self; // TODO? do actually this good
-
-
-
-
-
-
-
-
-
-#if SERDE_MANUAL
-    public static string m_ToString(this crt_SerdeCore.mod_De.t_Expected expected) => throw null;
-#endif
-}
-
-
-
 public static class HashSetDebugExt
 {
     extension<T>(crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<T> self)
@@ -178,14 +143,3 @@ public static class ListExt
         public string DebugStr() => throw null;
     }
 }
-
-public class Asserts
-{
-    public static void assert(bool cond, Func<string> msg) {}
-    public static void assert(bool cond, Func<RustStr> msg) {}
-    public static void assert(bool cond, Func<crt_Alloc.mod_String.s_String> msg) {}
-}
-
-
-
-
