@@ -45,6 +45,14 @@ public static class crt_Hex
         return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Ok.ctor(result);
     }
 
+    // hex::encode: lower case
+    public static crt_Alloc.mod_String.s_String m_Encode(Slice<byte> data)
+    {
+        var builder = new System.Text.StringBuilder(data.Length * 2);
+        foreach (var b in data.AsSpan()) builder.Append(b.ToString("x2"));
+        return (crt_Alloc.mod_String.s_String)builder.ToString();
+    }
+
     private static int Digit(byte c) => c switch
     {
         >= (byte)'0' and <= (byte)'9' => c - '0',

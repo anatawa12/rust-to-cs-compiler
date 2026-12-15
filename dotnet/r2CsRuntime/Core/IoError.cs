@@ -21,12 +21,14 @@ namespace VrcGetVpm
                         IoErrorException e => e.Error,
                         FileNotFoundException or DirectoryNotFoundException => New(s_ErrorKind.v_NotFound.instance, exception.Message),
                         UnauthorizedAccessException => New(s_ErrorKind.v_PermissionDenied.instance, exception.Message),
+                        // broken zip or compressed data
+                        InvalidDataException => New(s_ErrorKind.v_InvalidData.instance, exception.Message),
                         PathTooLongException or ArgumentException or NotSupportedException => New(s_ErrorKind.v_InvalidInput.instance, exception.Message),
                         _ => New(s_ErrorKind.v_Other.instance, exception.Message),
                     };
 
                     public static bool IsIoException(Exception exception) => exception is IoErrorException
-                        or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+                        or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException;
                 }
             }
         }

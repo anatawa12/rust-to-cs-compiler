@@ -39,7 +39,7 @@ public partial class crt_VrcGetVpm
 
             public abstract class TokioIo : t_IoTrait<s_DirEntry, s_ReadDir, s_File>
             {
-                private string Resolve(s_Path path) =>
+                internal string Resolve(s_Path path) =>
                     PathString(IoTasks.Unwrap(((t_TokioIoTraitImpl)this).m_Resolve(path)));
 
                 // Resolves the path here and runs the blocking operation on the thread pool
