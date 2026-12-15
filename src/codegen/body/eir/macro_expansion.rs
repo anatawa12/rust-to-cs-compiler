@@ -132,10 +132,12 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                     let mut args = Vec::new();
                     args.push(self.lower(first_expr));
 
-                    while parser.take_token(T![,])
-                        && let Some(next_expr) = parser.next_expr()
-                    {
+                    // the `,` after the first element is already taken by the condition above
+                    while let Some(next_expr) = parser.next_expr() {
                         args.push(self.lower(next_expr));
+                        if !parser.take_token(T![,]) {
+                            break;
+                        }
                     }
 
                     From::from(new_eir_node!(eir::VecListExpr {
