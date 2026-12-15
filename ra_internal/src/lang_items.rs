@@ -149,6 +149,7 @@ our_lang_items! {
     Send = core::marker::Send as Trait;
     Into = core::convert::Into as Trait;
     Display = core::fmt::Display as Trait;
+    Allocator = core::alloc::Allocator as Trait;
 
     // alloc
     Vec = alloc::vec::Vec as Struct;

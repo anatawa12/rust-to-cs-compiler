@@ -127,6 +127,7 @@ pub trait TypeParamExt {
     ) -> Either<Vec<(hir::Trait, Vec<hir::Type<'db>>)>, hir::Type<'db>>;
     fn is_self(&self, db: &dyn HirDatabase) -> bool;
     /// Returns true if the type parameter is removed in C# code
+    fn is_allocator(&self, db: &dyn HirDatabase) -> bool;
     fn is_ignored(&self, db: &dyn HirDatabase) -> bool;
 }
 
@@ -285,9 +286,21 @@ impl TypeParamExt for hir::TypeParam {
         self.is_implicit(db) && self.name(db) == sym::Self_
     }
 
+    /// The allocator parameter (`A: Allocator`) of collections like `Vec<T, A>`.
+    /// Since Rust 1.100 it is stable, so `is_unstable` no longer excludes it.
+    fn is_allocator(&self, db: &dyn HirDatabase) -> bool {
+        let Some(allocator) = LangItems::new(db, self.module(db).krate(db)).Allocator() else {
+            return false;
+        };
+        self.trait_bounds_with_args(db)
+            .iter()
+            .any(|&(trait_, _)| trait_ == allocator)
+    }
+
     fn is_ignored(&self, db: &dyn HirDatabase) -> bool {
         self.is_self(db)
             || self.is_unstable(db)
+            || self.is_allocator(db)
             || self
                 .default(db)
                 .and_then(|x| x.as_adt())
