@@ -393,7 +393,8 @@ impl<'db> CodeGenerator<'db> {
                         );
                     }
                 }
-                SpecialImplBounds::Iterator(output) => {
+                SpecialImplBounds::Iterator(output)
+                | SpecialImplBounds::ArgOnlyIntoIterator(output) => {
                     self.special_types.borrow_mut().insert(
                         param,
                         Box::new(move |this| {
@@ -485,6 +486,8 @@ enum SpecialImplBounds<'db> {
     Func(Type<'db>, Vec<Type<'db>>),
     Future(Type<'db>),
     Iterator(Type<'db>),
+    /// IntoIterator bound used only in parameters: held as its iterator, the caller calls `into_iter`
+    ArgOnlyIntoIterator(Type<'db>),
     ArgOnlyTrait(Type<'db>),
 }
 
@@ -565,11 +568,32 @@ impl<'db> CodeGenerator<'db> {
                 })
             // TODO: consider generic params
             {
+                if Some(trait_) == lang_items.IntoIterator()
+                    && let Some(item_alias) = (trait_.items(db).into_iter())
+                        .filter_map(|x| x.as_type_alias())
+                        .find(|x| x.name(db).as_str() == "Item")
+                {
+                    let item = args[0]
+                        .normalize_trait_assoc_type(db, &args[1..], item_alias)
+                        .expect("No Item for IntoIterator");
+                    return SpecialImplBounds::ArgOnlyIntoIterator(item);
+                }
                 return SpecialImplBounds::ArgOnlyTrait(instance.clone());
             }
         }
 
         SpecialImplBounds::None
+    }
+
+    /// Whether a parameter declared as `ty` is an IntoIterator held as its iterator in C#,
+    /// so the caller has to call `into_iter` on the argument.
+    pub fn is_arg_only_into_iterator(&self, ty: &hir::Type<'db>) -> bool {
+        let ty = ty.as_reference().map(|x| x.0).unwrap_or_else(|| ty.clone());
+        ty.as_type_param(self.db).is_some()
+            && matches!(
+                self.special_type_param(&ty),
+                SpecialImplBounds::ArgOnlyIntoIterator(_)
+            )
     }
 
     pub fn trait_itf_cs(&self, t: Trait) -> String {

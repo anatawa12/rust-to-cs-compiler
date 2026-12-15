@@ -71,11 +71,9 @@ impl<T> HashSet<T> {
     /// `FromIterator::from_iter`. An inherent method because excore has no `FromIterator`;
     /// `collect()` is converted to a call to this, always with an iterator.
     #[allow(clippy::should_implement_trait)]
-    pub fn from_iter(mut iter: impl Iterator<Item = T>) -> HashSet<T> {
+    pub fn from_iter(iterable: impl IntoIterator<Item = T>) -> HashSet<T> {
         let mut set = HashSet::new();
-        while let Some(value) = iter.next() {
-            set.insert(value);
-        }
+        set.extend(iterable);
         set
     }
 }

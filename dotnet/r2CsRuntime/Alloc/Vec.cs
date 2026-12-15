@@ -118,7 +118,6 @@ public static partial class crt_Alloc
                 return result;
             }
 
-            public void m_Extend(IEnumerable<P_T> iterator) => m_Extend(iterator.GetEnumerator());
             public void m_Extend(IEnumerator<P_T> iterator)
             {
                 using var iteratorInner = iterator;

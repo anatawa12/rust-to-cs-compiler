@@ -24,14 +24,6 @@ public static partial class crt_Alloc
                     return result;
                 }
 
-                public static s_VecDeque<T> m_FromIter(IEnumerable<T> iterator)
-                {
-                    var result = m_New();
-                    foreach (var item in iterator)
-                        result.m_PushBack(item);
-                    return result;
-                }
-
                 private int m_PhysicalIndex(int index)
                 {
                     return (_head + index) % _buffer.Length;

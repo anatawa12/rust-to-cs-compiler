@@ -13,25 +13,12 @@ public static partial class crt_Std
             public static partial class mod_Map
             {
                 public static partial P_V m_DefaultValue<P_V>() => TraitHelper.Default<P_V>();
-
-                public partial class s_HashMap<P_K, P_V>
-                {
-                    // `HashMap::from_iter` called with an `IntoIterator` (e.g. an array); `collect()` uses the
-                    // `IEnumerator` overload generated from Rust.
-                    public static s_HashMap<P_K, P_V> m_FromIter(IEnumerable<(P_K, P_V)> iterable) =>
-                        m_FromIter(iterable.GetEnumerator());
-                }
             }
 
             public static partial class mod_Set
             {
                 public partial class s_HashSet<P_T>
                 {
-                    // `HashSet::from_iter` called with an `IntoIterator` (e.g. an array); `collect()` uses the
-                    // `IEnumerator` overload generated from Rust.
-                    public static s_HashSet<P_T> m_FromIter(IEnumerable<P_T> iterable) =>
-                        m_FromIter(iterable.GetEnumerator());
-
                     public partial IEnumerator<P_T> m_Drain()
                     {
                         var values = new List<P_T>();

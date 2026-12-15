@@ -59,7 +59,7 @@ public class HashMapTest
     [Fact]
     public void HashSetOperations()
     {
-        var set = Set.s_HashSet<RustStr>.m_FromIter(new[] { Str("a"u8), Str("b"u8), Str("a"u8) });
+        var set = Set.s_HashSet<RustStr>.m_FromIter(new[] { Str("a"u8), Str("b"u8), Str("a"u8) }.m_IntoIter()); // the caller calls into_iter
         Assert.Equal(2u, (uint)set.m_Len());
         Assert.True(set.m_Contains(Str("b"u8)));
         Assert.False(set.m_Insert(Str("b"u8)));

@@ -998,6 +998,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                         vec![]
                                     }
                                 });
+                            let into_iter_args = self.into_iterator_args(f, call_expr);
+                            let args_codes = args_codes.enumerate().map(|(i, code)| {
+                                if into_iter_args.contains(&i) {
+                                    code!("(", code, ").m_IntoIter()")
+                                } else {
+                                    code
+                                }
+                            });
                             let resolved = self.resolve_function(f, generics);
                             return self.emit_call_expr(resolved, args_codes);
                         }
@@ -1664,6 +1672,28 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::LiteralKind::ByteString(_) => "/* byte string */ new byte[] {}".into(),
             eir::LiteralKind::CString(_) => "/* cstring */ \"\"".into(),
         }
+    }
+
+    /// Indices of the arguments passed to IntoIterator parameters that C# holds as an iterator
+    /// (`IEnumerator`). Rust's IntoIterator has only `into_iter`, so the caller calls it instead.
+    fn into_iterator_args(&self, f: hir::Function, call_expr: &eir::CallExpr) -> Vec<usize> {
+        let db = self.db;
+        let self_offset = usize::from(f.has_self_param(db));
+        let iterator = self.lang_items.Iterator();
+        let args = call_expr.arg_list().args().into_iter().collect::<Vec<_>>();
+        (f.params_without_self(db).iter().enumerate())
+            .filter(|(_, param)| self.cg.is_arg_only_into_iterator(param.ty()))
+            .map(|(i, _)| i + self_offset)
+            .filter(|&i| {
+                // an iterator, or an IntoIterator parameter of ours, already is the iterator
+                let Some(ty) = (args.get(i)).and_then(|a| self.eir_sem.type_of_expr_opt(a)) else {
+                    return true;
+                };
+                let ty = ty.adjusted();
+                !(iterator.is_some_and(|iterator| ty.impls_trait(db, iterator, &[]))
+                    || self.cg.is_arg_only_into_iterator(&ty))
+            })
+            .collect()
     }
 
     fn emit_call_expr(
