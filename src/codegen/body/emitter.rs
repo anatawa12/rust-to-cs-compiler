@@ -134,6 +134,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         ty.as_type_param(self.db).is_some() || ty.as_assoc_of_type_param(self.db).is_some()
     }
 
+    /// `==` on an array type `[T; N]` (a C# array) would compare the references.
+    fn is_array_operand(&self, expr: &eir::Expr) -> bool {
+        let info = self.eir_sem.type_of_expr(expr);
+        let mut ty = info.adjusted.unwrap_or(info.original);
+        while let Some((inner, _)) = ty.as_reference() {
+            ty = inner;
+        }
+        ty.as_array(self.db).is_some()
+    }
+
     fn alloc_binding(&self, binding: Binding<'db>) -> String {
         let rust_name = self.eir_sem.binding_name(binding);
         let mut name_counts = self.name_counts.borrow_mut();
@@ -1104,9 +1114,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::BinExpr(bin_expr) => {
                 let lhs_code = self.emit_expr_str_ast(bin_expr.lhs());
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
-                // C# operators cannot be used on type parameters, so call the trait methods.
+                // C# operators cannot be used on type parameters, and compare the references of
+                // arrays, so call the trait methods.
                 if let BinaryOp::CmpOp(cmp) = bin_expr.op_kind()
-                    && self.is_generic_operand(&bin_expr.lhs())
+                    && (self.is_generic_operand(&bin_expr.lhs())
+                        || matches!(cmp, eir::CmpOp::Eq { .. })
+                            && self.is_array_operand(&bin_expr.lhs()))
                 {
                     use eir::{CmpOp, Ordering};
                     let call = match cmp {
