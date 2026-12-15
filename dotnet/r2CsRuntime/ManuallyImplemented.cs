@@ -70,72 +70,6 @@ public static partial class crt_Std
         }
     }
 
-    public static partial class mod_Collections
-    {
-        public static partial class mod_Hash
-        {
-            public static partial class mod_Set
-            {
-                public partial class s_HashSet<T>
-                {
-                    public static HashSet<T> m_New() => new();
-
-                    public static HashSet<T> m_FromIter(T[] strings)
-                    {
-                        throw new NotImplementedException();
-                    }
-                }
-            }
-
-            public static partial class mod_Map
-            {
-                public partial class s_HashMap<K, V>
-                {
-                    public static Dictionary<K, V> m_New() => new();
-                }
-
-                [Union]
-                public partial class s_Entry<K, V>
-                {
-                    private object _value;
-                    public object Value => this._value;
-
-                    public V m_OrDefault() => throw null;
-
-                    public s_Entry(v_Occupied value) => _value = value;
-                    public class v_Occupied
-                    {
-                        public required s_OccupiedEntry<K, V> f_0;
-                    }
-
-                    public s_Entry(v_Vacant value) => _value = value;
-                    public class v_Vacant
-                    {
-                        public required s_VacantEntry<K, V> f_0;
-                    }
-                }
-
-                public partial class s_OccupiedEntry<K, V>
-                {
-                    private Dictionary<K, V> _inner;
-                    private K key;
-                    private V value;
-
-                    public V m_GetMut() => value;
-                    public V m_Get() => value;
-                    public void m_Insert(V ctor) => this._inner[key] = ctor;
-                }
-
-                public partial class s_VacantEntry<K, V>
-                {
-                    private Dictionary<K, V> _inner;
-                    private K key;
-
-                    public void m_Insert(V ctor) => this._inner.Add(key, ctor);
-                }
-            }
-        }
-    }
 
     public static partial class mod_Time
     {
@@ -563,68 +497,19 @@ public static partial class RustExt
 
     public static IEnumerator<T> GetEnumerator<T>(this System.Collections.Generic.IEnumerator<T> iterator) => iterator;
 
-    public static bool m_Insert<T>(this HashSet<T> self, T value) => self.Add(value);
-    public static bool m_Contains<T>(this HashSet<T> self, T value) => self.Contains(value);
 
 #if SERDE_MANUAL
     public static string m_ToString(this crt_SerdeCore.mod_De.t_Expected expected) => throw null;
 #endif
 }
 
-public static class DictionaryExt
-{
-    extension<K, V>(Dictionary<K, V> self)
-    {
-        public static Dictionary<K, V> m_New() => new();
-        public static Dictionary<K, V> m_Default() => new();
-        public static Dictionary<K, V> m_FromIter(System.Collections.Generic.IEnumerator<(K, V)> iterator) => throw null;
-        public bool m_ContainsKey(K key) => self.ContainsKey(key);
-        public System.Collections.Generic.IEnumerator<(K, V)> m_IntoIter() => throw null;
-        public System.Collections.Generic.IEnumerator<(K, V)> m_IterMut() => throw null;
-        public bool m_IsEmpty() => self.Count == 0;
-        public void m_Remove(K key) => self.Remove(key);
-        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_Entry<K, V> m_Entry(K key) => throw null;
-        public void m_Insert(K key, V value) => throw null;
-        public System.Collections.Generic.IEnumerator<V> m_IntoValues() => throw null;
-        public crt_Core.mod_Option.s_Option<KeyValuePair<K, V>> m_GetKeyValue(K key) => throw null;
-        public Dictionary<K, V> m_Clone() => throw null;
-        public crt_Core.mod_Option.s_Option<V> m_Get(K key) =>
-            self.TryGetValue(key, out var value)
-                ? crt_Core.mod_Option.s_Option<V>.v_Some.ctor(value)
-                : crt_Core.mod_Option.s_Option<V>.v_None.instance;
 
-        public crt_Core.mod_Option.s_Option<V> m_GetMut(K key) => self.m_Get(key);
-        public System.Collections.Generic.IEnumerator<V> m_Values() => throw null;
-        public V Index(K key) => self[key];
-    }
-}
 
-public static class HashSetExt
+public static class HashSetDebugExt
 {
-    extension<T>(HashSet<T>)
-    {
-        public static HashSet<T> m_Default() => new();
-    }
-    extension(HashSet<string> self)
+    extension<T>(crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<T> self)
     {
         public string DebugStr() => throw null;
-    }
-    extension(HashSet<RustStr> self)
-    {
-        public string DebugStr() => throw null;
-    }
-    extension<T>(HashSet<T> self)
-    {
-        public static HashSet<T> m_New() => new HashSet<T>();
-        public static HashSet<T> m_FromIter(IEnumerable<T> iterator) => throw null;
-        public static HashSet<T> m_FromIter(IEnumerator<T> iterator) => throw null;
-
-        public IEnumerator<T> m_Drain() => throw null;
-
-        public bool m_Remove(T item) => self.Remove(item);
-
-        public bool m_IsEmpty() => self.Count == 0;
-        public HashSet<T> m_Clone() => new HashSet<T>(self);
     }
 }
 
@@ -665,9 +550,9 @@ public static partial class ResultExt
     }
 }
 public static class ResultExt1 {
-    extension<K, V, E>(crt_Core.mod_Result.s_Result<Dictionary<K, V>, E> self)
+    extension<K, V, E>(crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E> self)
     {
-        public static crt_Core.mod_Result.s_Result<Dictionary<K, V>, E> m_FromIter(
+        public static crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E> m_FromIter(
             System.Collections.Generic.IEnumerator<crt_Core.mod_Result.s_Result<(K, V), E>> iterator) =>
             throw null;
     }
@@ -696,7 +581,7 @@ public static class IteratorExt {
             using var inner = self;
             while (inner.MoveNext()) yield return map(inner.Current);
         }
-        public Dictionary<K, crt_Alloc.mod_Vec.s_Vec<T>> m_IntoGroupMapBy<K>(Func<T, K> map) => throw null;
+        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<T>> m_IntoGroupMapBy<K>(Func<T, K> map) => throw null;
 
         
         public bool m_Any(Func<T, bool> map) => throw null;
@@ -747,7 +632,7 @@ public static class IteratorExt {
 
     extension<K, V>(System.Collections.Generic.IEnumerator<(K, V)> self)
     {
-        public Dictionary<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap() => throw null;
+        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap() => throw null;
     }
 }
 
