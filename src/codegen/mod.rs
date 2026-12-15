@@ -420,6 +420,7 @@ impl<'db> CodeGenerator<'db> {
                     | "SerializeMap"
                     | "SerializeStruct"
                     | "SerializeStructVariant"
+                    | "Hasher"
             )
         {
             // implement inherited default methods

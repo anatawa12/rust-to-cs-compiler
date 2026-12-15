@@ -67,3 +67,10 @@ impl excore::fmt::Write for String {
         Ok(())
     }
 }
+
+impl excore::hash::Hash for String {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        // same as Hash for str, which is hand-written in C#
+        state.write_str(self.as_str())
+    }
+}

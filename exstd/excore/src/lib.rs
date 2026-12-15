@@ -6,6 +6,7 @@ pub mod convert;
 pub mod default;
 pub mod error;
 pub mod fmt;
+pub mod hash;
 pub mod io;
 pub mod marker;
 pub mod option;

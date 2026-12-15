@@ -214,22 +214,6 @@ public static class NonZeroExt
 
 public static partial class crt_Core
 {
-    public static class mod_Hash
-    {
-        public interface t_Hash
-        {
-            public void m_Hash(crt_Core.mod_Hash.t_Hasher l_state_0);
-
-            public interface Statics
-            {
-            }
-        }
-
-        public interface t_Hasher
-        {
-        }
-    }
-
     public static class mod_Sync
     {
         public static class mod_Atomic

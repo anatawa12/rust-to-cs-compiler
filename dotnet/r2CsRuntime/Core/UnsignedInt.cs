@@ -54,6 +54,11 @@ public static class UShortExt
 
 public static class ULongExt
 {
+    extension(ulong self)
+    {
+        public ulong m_WrappingMul(ulong rhs) => unchecked(self * rhs);
+    }
+
     extension(ulong)
     {
         public static ulong c_MAX => ulong.MaxValue;
