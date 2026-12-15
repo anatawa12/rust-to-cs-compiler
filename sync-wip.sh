@@ -16,8 +16,6 @@ export GIT_INDEX_FILE="$index"
 git read-tree --empty
 git add -f \
   dotnet/r2CsRuntime/ManuallyImplemented.cs \
-  dotnet/r2CsNative/ManualImpl_SimpleJsonCompat.cs \
-  dotnet/r2CsNative/SimpleJson.cs \
   sync-wip.sh
 tree=$(git write-tree)
 unset GIT_INDEX_FILE
