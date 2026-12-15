@@ -11,36 +11,6 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-public static partial class crt_Std
-{
-    public static class mod_Io
-    {
-        public interface t_Write
-        {
-        }
-
-        [Union]
-        public class s_SeekFrom
-        {
-            private object _value;
-            public object Value => _value;
-
-            public s_SeekFrom(v_Start value) => _value = value;
-            public class v_Start
-            {
-                public required ulong f_0;
-                public static s_SeekFrom ctor(ulong f_0) => new v_Start { f_0 = f_0 };
-            }
-        }
-    }
-
-
-
-
-}
-
-
-
 public static class crt_SerdeJson
 {
     public static class mod_Map
@@ -163,45 +133,6 @@ public static class crt_SerdePathToError
 }
 
 
-public static partial class crt_AsyncZip
-{
-    public static partial class mod_Base
-    {
-        public static partial class mod_Read
-        {
-            public static partial class mod_Seek
-            {
-                public class s_ZipFileReader<T>
-                    where T: crt_FuturesIo.mod_IfStd.t_AsyncRead
-                {
-                    public static RustTask<crt_Core.mod_Result.s_Result<s_ZipFileReader<T>, s_ZipError>> m_New(T vale) => throw null;
-                }
-
-                public class s_ZipError
-                {
-                    
-                }
-            }
-
-            public static partial class mod_Io
-            {
-                public static partial class mod_Entry
-                {
-                    public class s_ZipEntryReader<T, E>
-                    {
-                        
-                    }
-
-                    public class s_WithoutEntry
-                    {
-                    }
-                }
-            }
-        }
-    }
-}
-
-
 public static partial class RustExt
 {
 
@@ -245,30 +176,6 @@ public static class ListExt
     where T : crt_Core.mod_Fmt.t_Debug
     {
         public string DebugStr() => throw null;
-    }
-}
-
-public static partial class ResultExt
-{
-
-
-    
-
-    extension<T>(crt_Core.mod_Result.s_Result<T, crt_AsyncZip.mod_Base.mod_Read.mod_Seek.s_ZipError> self)
-    {
-        public crt_Core.mod_Result.s_Result<T, crt_Core.mod_Io.mod_Error.s_Error> m_ErrMapped() => throw null;
-    }
-}
-
-
-
-
-
-public static partial class FuturesIoExt
-{
-    extension(crt_FuturesIo.mod_IfStd.t_AsyncSeek self)
-    {
-        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_Seek(crt_Std.mod_Io.s_SeekFrom path) => throw null;
     }
 }
 
