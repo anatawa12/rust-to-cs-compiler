@@ -411,38 +411,6 @@ public static class crt_SerdePathToError
     }
 }
 
-public static partial class crt_Indexmap
-{
-    public static partial class mod_Map
-    {
-        public class s_IndexMap<K, V> : System.Collections.Generic.IEnumerable<KeyValuePair<K, V>>
-        {
-            public static s_IndexMap<K, V> m_New() => new();
-            public s_IndexMap<K, V> m_Clone() => new();
-
-            public void m_Insert(K k, V value) => throw null!;
-
-            public System.Collections.Generic.IEnumerator<KeyValuePair<K, V>> m_IntoIter() => throw null;
-            public System.Collections.Generic.IEnumerator<KeyValuePair<K, V>> m_Iter() => throw null;
-            public System.Collections.Generic.IEnumerator<V> m_Values() => throw null;
-            public crt_Core.mod_Option.s_Option<KeyValuePair<K, V>> m_GetKeyValue(K key) => throw null;
-            public crt_Core.mod_Option.s_Option<V> m_Get(K key) => throw null;
-
-            public bool m_ContainsKey(K toRemove0) => throw null;
-
-            public IEnumerator<KeyValuePair<K, V>> GetEnumerator() => throw new NotImplementedException();
-            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-            public bool m_IsEmpty() => throw null;
-            public static s_IndexMap<K, V> m_Default() => new s_IndexMap<K, V>();
-            public IEnumerator<K> m_Keys() => throw null;
-
-            public void m_ShiftRemove(K key) => throw null;
-
-            public static s_IndexMap<K, V> m_FromIter(IEnumerator<(K, V)> mChain) => throw null;
-        }
-    }
-}
 
 public static partial class crt_Url
 {
@@ -594,7 +562,6 @@ public static partial class RustExt
     }
 
     public static IEnumerator<T> GetEnumerator<T>(this System.Collections.Generic.IEnumerator<T> iterator) => iterator;
-    public static IEnumerator<KeyValuePair<K, V>> GetEnumerator<K, V>(this crt_Indexmap.mod_Map.s_IndexMap<K, V> self) => self.m_IntoIter();
 
     public static bool m_Insert<T>(this HashSet<T> self, T value) => self.Add(value);
     public static bool m_Contains<T>(this HashSet<T> self, T value) => self.Contains(value);
@@ -724,7 +691,11 @@ public static class IteratorExt {
         public System.Collections.Generic.IEnumerator<R> m_FlatMap<R>(Func<T, System.Collections.Generic.IEnumerator<R>> map) => throw null;
         public System.Collections.Generic.IEnumerator<R> m_FlatMap<R>(Func<T, System.Collections.Generic.IEnumerable<R>> map) => throw null;
         public System.Collections.Generic.IEnumerator<R> m_FilterMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> map) => throw null;
-        public System.Collections.Generic.IEnumerator<R> m_Map<R>(Func<T, R> map) => throw null;
+        public System.Collections.Generic.IEnumerator<R> m_Map<R>(Func<T, R> map)
+        {
+            using var inner = self;
+            while (inner.MoveNext()) yield return map(inner.Current);
+        }
         public Dictionary<K, crt_Alloc.mod_Vec.s_Vec<T>> m_IntoGroupMapBy<K>(Func<T, K> map) => throw null;
 
         
