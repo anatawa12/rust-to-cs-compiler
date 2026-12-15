@@ -166,6 +166,7 @@ impl<'db> HoistStatementForms<'_, 'db> {
         };
         if is_top {
             hoister.top(expr);
+            self.hoist_in_arms(expr);
         } else {
             hoister.walk(expr);
         }
@@ -177,6 +178,44 @@ impl<'db> HoistStatementForms<'_, 'db> {
             result.push(stmt);
         }
         result
+    }
+}
+
+impl HoistStatementForms<'_, '_> {
+    /// Hoists in the arms of a `match` at a position handled as a statement (a C# switch
+    /// statement) to the arms, making them blocks:
+    /// `A => Ok(f(x?))` → `A => { let tmp = ..; Ok(f(tmp)) }`.
+    /// Arms that are blocks are handled as blocks.
+    fn hoist_in_arms(&self, expr: &mut Expr) {
+        match expr {
+            Expr::MatchExpr(match_expr) => {
+                let arms = match_expr.as_mut().match_arm_list.as_mut();
+                for arm in arms.arms.as_mut().iter_mut() {
+                    let arm_expr = &mut arm.as_mut().expr;
+                    if matches!(arm_expr, Expr::BlockExpr(_)) {
+                        continue;
+                    }
+                    let hoisted = self.hoist_in_top(arm_expr);
+                    if !hoisted.is_empty() {
+                        let b = SyntheticBuilder::new(&self.eir_sem, None);
+                        let inner = take_expr(arm_expr);
+                        *arm_expr = b.block_expr(hoisted, Some(inner));
+                    }
+                }
+            }
+            // the same positions as `Hoister::top`
+            Expr::ReturnExpr(return_expr) => {
+                if let Some(value) = &mut return_expr.as_mut().expr {
+                    self.hoist_in_arms(value)
+                }
+            }
+            Expr::BinExpr(bin_expr)
+                if bin_expr.op_kind() == (BinaryOp::Assignment { op: None }) =>
+            {
+                self.hoist_in_arms(&mut bin_expr.as_mut().rhs)
+            }
+            _ => {}
+        }
     }
 }
 
