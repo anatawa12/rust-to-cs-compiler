@@ -545,18 +545,6 @@ public struct UInt128 {}
 
 public static partial class RustExt
 {
-    public static void m_Hash(this bool self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this byte self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this ushort self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this uint self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this ulong self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this sbyte self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this short self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this int self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this long self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this char self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this string self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
-    public static void m_Hash(this System.ValueTuple self, global::VrcGetVpm.crt_Core.mod_Hash.t_Hasher hasher) => throw null;
 
 
     public static void Deconstruct<K, V>(this KeyValuePair<K, V> self, out K k, out V v) => (k, v) = (self.Key, self.Value);
@@ -908,9 +896,4 @@ public static class FuturesUnorderedExt
     {
         public RustTask<crt_Core.mod_Option.s_Option<T>> m_Next() => throw null;
     }
-}
-
-public static class HashHelper
-{
-    public static int HashCode(crt_Core.mod_Hash.t_Hash hash) => throw null;
 }
