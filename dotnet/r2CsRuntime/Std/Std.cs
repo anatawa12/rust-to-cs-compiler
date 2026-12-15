@@ -39,6 +39,7 @@ public partial class crt_Std
             public s_PathBuf m_Join(mod_Ffi.mod_OsStr.s_OsStr component) => m_Join(m_New(component));
             public s_PathBuf m_WithExtension(RustStr zipSha256) => throw null;
             public s_Path m_AsRef() => this;
+            public s_Path m_Clone() => this; // immutable
             public static s_Path m_From(s_PathBuf path) => m_New(path.m_IntoOsString().m_Deref());
             public s_Display m_Display() => new s_Display(this);
            

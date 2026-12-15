@@ -185,28 +185,33 @@ impl<'db> CodeGenerator<'db> {
                 .find(|x| x.name(db) == f.name(db))
                 .unwrap();
 
+            let generics = (trait_ref.generic_types(db).flatten())
+                .chain(
+                    generic_types(&GenericDef::from(base_method).params0(db))
+                        .map(|x| x.ty(db).with_owner(impl_)),
+                )
+                .collect::<Vec<_>>();
             self.emit_function_signature(
                 out,
                 base_method,
                 "",
                 cs_type,
-                Some((
-                    &(trait_ref.generic_types(db).flatten())
-                        .chain(
-                            generic_types(&GenericDef::from(base_method).params0(db))
-                                .map(|x| x.ty(db).with_owner(impl_)),
-                        )
-                        .collect::<Vec<_>>(),
-                    impl_.into(),
-                )),
+                Some((&generics, impl_.into())),
             );
 
             out.wln("");
             out.open_brace();
-            // Try to generate a real body using BodyGen
-            let eir_fn = self.eir_sem.eir_node(f).unwrap();
             let mut emitter = EirEmitter::new(self, is_async, cs_type);
-            emitter.emit_function_body(eir_fn, out);
+            if !emitter.emit_builtin_derive_body(
+                impl_,
+                trait_ref.trait_(),
+                base_method,
+                &generics,
+                out,
+            ) {
+                let eir_fn = self.eir_sem.eir_node(f).unwrap();
+                emitter.emit_function_body(eir_fn, out);
+            }
             out.close_brace();
 
             self.deferred(out, emitter.deferred(), f.module(self.db));

@@ -24,14 +24,6 @@ public static partial class RustExt
             > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
         };
 
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this nuint self, nuint other) =>
-        0 switch
-        {
-            _ when self < other => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
-            _ when self > other => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
-            _ => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
-        };
-
     public static nuint m_SaturatingSub(this nuint self, nuint other) => self < other ? 0 : self - other;
 }
 

@@ -20,6 +20,8 @@ use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign};
 use std::sync::atomic::AtomicUsize;
 use syntax::ast;
 
+mod derive;
+
 /// Generates C# for the body of a single function.
 pub struct EirEmitter<'g, 'db> {
     cg: &'g CodeGenerator<'db>,
@@ -1021,7 +1023,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             )
                         }
                     };
-                    return if statement { call } else { code!("(", call, ")") };
+                    return if statement {
+                        call
+                    } else {
+                        code!("(", call, ")")
+                    };
                 }
                 let op_str = match bin_expr.op_kind() {
                     BinaryOp::ArithOp(ArithOp::Add) => "+",

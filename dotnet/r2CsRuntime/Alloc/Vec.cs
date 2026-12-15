@@ -8,7 +8,7 @@ public static partial class crt_Alloc
 {
     public static partial class mod_Vec
     {
-        public partial class s_Vec<P_T> : IEnumerable<P_T>
+        public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Clone.t_Clone<s_Vec<P_T>>, crt_Core.mod_Cmp.t_PartialEq<s_Vec<P_T>>
         {
             public struct Statics
             {
@@ -184,7 +184,15 @@ public static partial class crt_Alloc
                 length = 0;
             }
 
-            public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(m_AsSlice().AsSpan().ToArray());
+            public bool m_Eq(s_Vec<P_T> other)
+            {
+                if (length != other.length) return false;
+                for (var i = 0; i < length; i++)
+                    if (!TraitHelper.Eq(body[i], other.body[i])) return false;
+                return true;
+            }
+
+            public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().AsSpan().ToArray(), TraitHelper.Clone));
 
             public void m_Truncate(nuint len)
             {

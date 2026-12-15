@@ -1,3 +1,4 @@
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Option<T> {
     Some(T),
     None,
