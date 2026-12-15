@@ -39,15 +39,6 @@ public static partial class crt_Std
 
 }
 
-public static partial class crt_FuturesCore
-{
-    public static partial class mod_Stream
-    {
-        public interface t_TryStream<A_OK, A_Error>
-        {
-        }
-    }
-}
 
 
 public static class crt_SerdeJson
@@ -161,70 +152,6 @@ public static class crt_SerdeJson
     }
 }
 
-public static partial class crt_FuturesUtil
-{
-    public static partial class mod_Io
-    {
-        public static class mod_AllowStd
-        {
-            public class s_AllowStdIo<T>
-            {
-                
-            }
-        }
-
-    }
-
-    public static class mod_Stream
-    {
-        public static class mod_FuturesUnordered
-        {
-            public class s_FuturesUnordered<Unused, T>
-            {
-                public static s_FuturesUnordered<Unused, T> m_New() => new s_FuturesUnordered<Unused, T>();
-
-                public void m_Push(T value)
-                {
-                }
-
-                public static s_FuturesUnordered<Unused, T> m_FromIter(IEnumerator<RustTask<T>> mMap)
-                {
-                    throw new NotImplementedException();
-                }
-            }
-        }
-    }
-
-    public static class mod_Future
-    {
-        public static class mod_JoinAll
-        {
-            public static RustTask<crt_Alloc.mod_Vec.s_Vec<T>> m_JoinAll<T>(IEnumerator<RustTask<T>> _) => throw null;
-        }
-
-        public static class mod_Join
-        {
-            public static RustTask<(T, U)> m_Join<T, U>(RustTask<T> t, RustTask<U> u) => throw null;
-        }
-
-        public static class mod_TryJoin
-        {
-            public static RustTask<crt_Core.mod_Result.s_Result<(T, U), E>> m_TryJoin<T, E, U>(RustTask<crt_Core.mod_Result.s_Result<T, E>> t, RustTask<crt_Core.mod_Result.s_Result<U, E>> u) => throw null;
-        }
-
-        public static class mod_Future_
-        {
-            public class s_Map<T, A>
-            {
-                
-            }
-
-            public class s_Then<T, T1, T2>
-            {
-            }
-        }
-    }
-}
 
 public static class crt_SerdePathToError
 {
@@ -335,30 +262,7 @@ public static partial class ResultExt
 
 
 
-public static class FutureExt
-{
-    extension<T>(RustTask<T> self)
-    {
-        public async RustTask<U> m_Map<U>(Func<T, U> map) => map(await self);
-        public async RustTask<U> m_Then<U>(Func<T, RustTask<U>> map) => await map(await self);
-    }
-}
 
-public static partial class StreamExt
-{
-    extension<T>(crt_FuturesCore.mod_Stream.t_Stream<T> self)
-    {
-        public crt_FuturesCore.mod_Stream.t_Stream<U> m_FilterMap<U>(Func<T, RustTask<crt_Core.mod_Option.s_Option<U>>> f) => throw null;
-    }
-
-    extension<T, E>(crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self)
-    {
-        public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_TryFilterMap<U>(Func<T, RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>>> f) => throw null;
-        public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) => throw null;
-
-        public RustTask<crt_Core.mod_Result.s_Result<U, E>> m_TryForEachConcurrent<U>(crt_Core.mod_Option.s_Option<nuint> limit, Func<T, RustTask<crt_Core.mod_Result.s_Result<U, E>>> f) => throw null;
-    }
-}
 
 public static partial class FuturesIoExt
 {
@@ -377,10 +281,4 @@ public class Asserts
 
 
 
-public static class FuturesUnorderedExt
-{
-    extension<T>(crt_FuturesUtil.mod_Stream.mod_FuturesUnordered.s_FuturesUnordered<RustTask<T>, T> futures)
-    {
-        public RustTask<crt_Core.mod_Option.s_Option<T>> m_Next() => throw null;
-    }
-}
+
