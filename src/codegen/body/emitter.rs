@@ -84,6 +84,9 @@ impl<'g, 'db> std::ops::Deref for EirEmitter<'g, 'db> {
 struct CodeContext<'db> {
     is_async: bool,
     returning: hir::Type<'db>,
+    /// Whether a `return` in expression position is emitted as `throw Returns<R>(..)`, which the
+    /// body has to catch (async bodies don't: `RustTask` takes it as the result).
+    returns_by_exception: bool,
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
@@ -95,6 +98,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             ctx: RefCell::new(CodeContext {
                 is_async,
                 returning: hir::Type::error(cg.db, cg.krate),
+                returns_by_exception: false,
             }),
             match_index: AtomicUsize::new(0),
             deferred: RefCell::new(Vec::new()),
@@ -213,6 +217,43 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         self.ctx.borrow().returning.clone()
     }
 
+    /// The type argument of `ReturnException` for the current body.
+    fn return_exception_type_cs(&self) -> String {
+        let returning = self.returning_type();
+        if returning.is_unit() {
+            "global::System.ValueTuple".into()
+        } else {
+            self.rust_type_to_cs(&returning)
+        }
+    }
+
+    /// Wraps the statements of the current body with `try`/`catch` for `return` in expression
+    /// position, if any. Async bodies are not wrapped: `RustTask` takes the exception as the
+    /// result.
+    fn catch_returns_by_exception(&self, body: Code) -> Code {
+        if !self.ctx.borrow().returns_by_exception || self.is_async() {
+            return body;
+        }
+        let return_stmt = if self.returning_type().is_unit() {
+            "return;\n"
+        } else {
+            "return r2cs_return.Value;\n"
+        };
+        code!(
+            "try {\n",
+            indent,
+            body,
+            dedent,
+            "} catch (r2CsRuntime.ReturnException<",
+            self.return_exception_type_cs(),
+            "> r2cs_return) {\n",
+            indent,
+            return_stmt,
+            dedent,
+            "}\n"
+        )
+    }
+
     fn new_ctx(&self, new: CodeContext<'db>) -> impl Drop {
         struct RestoreCtxScope<'a, 'db> {
             cell: &'a RefCell<CodeContext<'db>>,
@@ -242,6 +283,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             returning: f_def
                 .async_ret_type(self.db)
                 .unwrap_or_else(|| f_def.ret_ty(self.db)),
+            returns_by_exception: false,
         });
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
@@ -274,7 +316,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
         }
         if let Some(body) = f.body() {
-            self.emit_returning_block(out, body);
+            let mut body_code = Code::new();
+            self.emit_returning_block(&mut body_code, body);
+            out.w(self.catch_returns_by_exception(body_code));
         } else {
             out.wln("throw new System.NotImplementedException(\"builtin-derive\");");
         }
@@ -1161,6 +1205,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let _scope = self.new_ctx(CodeContext {
                             is_async: true,
                             returning: return_type,
+                            returns_by_exception: false,
                         });
                         self.emit_returning_block(&mut body_code, block_expr);
                     }
@@ -1391,15 +1436,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     self.cg.lang_items.Result().unwrap().ty(self.db)
                 };
                 // the FnOnce::Output projection may stay unnormalized: ask the closure signature
-                let output_is_unit = (self.eir_sem.type_of_expr_opt(expr))
+                let output = (self.eir_sem.type_of_expr_opt(expr))
                     .and_then(|t| t.original().as_callable(self.db))
-                    .map(|c| c.return_type().is_unit())
-                    .unwrap_or_else(|| output.is_unit());
+                    .map(|c| c.return_type())
+                    .unwrap_or(output);
+                let output_is_unit = output.is_unit();
                 let _scope = self.new_ctx(CodeContext {
                     is_async: false, // TODO
                     returning: output,
+                    returns_by_exception: false,
                 });
 
+                let mut expression_body = None;
                 if let eir::Expr::BlockExpr(block) = closure.body()
                     && block.modifier().is_none()
                 {
@@ -1409,15 +1457,6 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         block.tail_expr(),
                         ExprGenOption::default(),
                     );
-                    code!(
-                        "(",
-                        join(params, ", "),
-                        ") => {\n",
-                        indent,
-                        body_block,
-                        dedent,
-                        "}"
-                    )
                 } else if output_is_unit {
                     // `() => (a += x)` is not a valid statement lambda: emit the body as a statement
                     self.emit_block_contents(
@@ -1426,6 +1465,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         Some(closure.body()),
                         ExprGenOption::default(),
                     );
+                } else {
+                    let body_str = self.emit_expr_str_ast(closure.body());
+                    if body_block.is_empty() && !self.ctx.borrow().returns_by_exception {
+                        expression_body = Some(body_str);
+                    } else {
+                        body_block.w("return ").w(body_str).wln(";");
+                    }
+                }
+                if let Some(body_str) = expression_body {
+                    code!("(", join(params, ", "), ") => ", body_str)
+                } else {
+                    let body_block = self.catch_returns_by_exception(body_block);
                     code!(
                         "(",
                         join(params, ", "),
@@ -1435,24 +1486,6 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         dedent,
                         "}"
                     )
-                } else {
-                    let body_str = self.emit_expr_str_ast(closure.body());
-                    if body_block.is_empty() {
-                        code!("(", join(params, ", "), ") => ", body_str)
-                    } else {
-                        code!(
-                            "(",
-                            join(params, ", "),
-                            ") => {\n",
-                            indent,
-                            body_block,
-                            "return ",
-                            body_str,
-                            ";\n",
-                            dedent,
-                            "}"
-                        )
-                    }
                 }
             }
             eir::Expr::ReturnExpr(return_expr) => {
@@ -1465,9 +1498,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             }))
                             .take()
                     })
-                    .unwrap_or_else(|| "0 /* unit */".into());
+                    .unwrap_or_else(|| "default(global::System.ValueTuple)".into());
+                // C# cannot return from an expression: the body catches it
+                // (see `catch_returns_by_exception`)
+                self.ctx.borrow_mut().returns_by_exception = true;
                 code!(
-                    "/* return-expr */ throw r2CsRuntime.Helpers.Returns<object>(",
+                    "/* return-expr */ throw r2CsRuntime.Helpers.Returns<",
+                    self.return_exception_type_cs(),
+                    ">(",
                     val,
                     ")"
                 )

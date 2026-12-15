@@ -38,6 +38,25 @@ public class RustTaskTest
         Assert.True(awaiter.IsCompleted);
     }
 
+    // `return` in expression position is `throw Returns<R>(..)`; an async body does not catch it
+    // but RustTask takes it as the result.
+    [Fact]
+    public void ReturnByException()
+    {
+        static async RustTask<int> Returns(bool early)
+        {
+            var value = early ? throw Helpers.Returns<int>(1) : 2;
+            return value + 10;
+        }
+
+        var early = Returns(true).GetAwaiter();
+        Assert.True(early.IsCompleted);
+        Assert.Equal(1, early.GetResult());
+        var late = Returns(false).GetAwaiter();
+        Assert.True(late.IsCompleted);
+        Assert.Equal(12, late.GetResult());
+    }
+
     class RustTaskTester
     {
         public bool TestTaskStarted;

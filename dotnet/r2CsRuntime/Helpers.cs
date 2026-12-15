@@ -62,7 +62,7 @@ public static class Helpers
     public static crt_Alloc.mod_Vec.s_Vec<T> NewVec<T>(params T[] contents) => new crt_Alloc.mod_Vec.s_Vec<T>(contents);
 }
 
-internal class ReturnException<T> : Exception
+public sealed class ReturnException<T> : Exception
 {
     public T Value { get; }
 
