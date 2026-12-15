@@ -64,13 +64,6 @@ public static partial class crt_Std
 
 
 
-    public static partial class mod_Env
-    {
-        public static crt_Core.mod_Option.s_Option<string> m_VarOs(RustStr key) =>
-            System.Environment.GetEnvironmentVariable(key.ToString()) is { } env
-                ? crt_Core.mod_Option.s_Option<string>.v_Some.ctor(env)
-                : crt_Core.mod_Option.s_Option<string>.v_None.instance;
-    }
 }
 
 public static class crt_FuturesCore
@@ -432,7 +425,6 @@ public static partial class RustExt
 
 
 
-    public static crt_Core.mod_Result.s_Result<global::System.ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong v, crt_Core.mod_Fmt.s_Formatter formatter) => throw null;
 
 
 
