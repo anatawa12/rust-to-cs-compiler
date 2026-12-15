@@ -154,54 +154,6 @@ public static partial class crt_Std
         }
     }
 
-    public static partial class mod_Sync
-    {
-        public static partial class mod_OnceLock
-        {
-            public class s_OnceLock<T>
-            {
-                private bool _initialized;
-                private T? _value;
-                private object _lock = new object();
-                public static s_OnceLock<T> m_New() => new();
-
-                public crt_Core.mod_Result.s_Result<ValueTuple, T> m_Set(T value)
-                {
-                    lock (_lock)
-                    {
-                        if (_initialized)
-                        {
-                            return crt_Core.mod_Result.s_Result<ValueTuple, T>.v_Err.ctor(value);
-                        }
-                        else
-                        {
-                            _value = value;
-                            _initialized = true;
-                            return crt_Core.mod_Result.s_Result<ValueTuple, T>.v_Ok.ctor(default);
-                        }
-                    }
-                }
-
-                public crt_Core.mod_Option.s_Option<T> m_Take()
-                {
-                    // ReSharper disable InconsistentlySynchronizedField
-                    // in original code m_Take takes &mut self
-                    if (_initialized)
-                    {
-                        var result = crt_Core.mod_Option.s_Option<T>.v_Some.ctor(_value!);
-                        _initialized = false;
-                        _value = default;
-                        return result;
-                    }
-                    else
-                    {
-                        return crt_Core.mod_Option.s_Option<T>.v_None.instance;
-                    }
-                    // ReSharper restore InconsistentlySynchronizedField
-                }
-            }
-        }
-    }
 
     public static partial class mod_Env
     {
@@ -609,8 +561,6 @@ public static partial class RustExt
 
     public static void Deconstruct<K, V>(this KeyValuePair<K, V> self, out K k, out V v) => (k, v) = (self.Key, self.Value);
     //public static string m_AsRef(this string self) => self;
-    public static bool m_IsEmpty<T>(this T[] self) => self.Length == 0;
-    public static bool m_IsEmpty(this string self) => self.Length == 0;
 
     public static System.Collections.Generic.IEnumerator<T> m_Iter<T>(this IEnumerable<T> self) => new EnumerableIterator<T>(self);
     public static System.Collections.Generic.IEnumerator<T> m_IntoIter<T>(this IEnumerable<T> self) => new EnumerableIterator<T>(self);
@@ -640,13 +590,6 @@ public static partial class RustExt
     public static T m_ToOwned<T>(this T self) => self; // TODO? do actually this good
 
 
-    public static crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E> m_Transpose<T, E>(
-        this crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>> self) => self switch
-    {
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_None => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_None.instance),
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value } } => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_Some.ctor(value)),
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error } } => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Err.ctor(error),
-    };
 
     public static System.Collections.Generic.IEnumerator<T> m_IntoIter<T>(this crt_Core.mod_Option.s_Option<T> self) => throw null;
 
@@ -654,23 +597,6 @@ public static partial class RustExt
 
     public static crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix<T>(this Slice<T> self, Slice<T> match) => throw null;
 
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp<C>(this C self, C other) where C : IComparable<C> =>
-        self.CompareTo(other) switch
-        {
-            < 0 => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
-            0 => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
-            > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
-        };
-
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this nuint self, nuint other) =>
-        0 switch
-        {
-            _ when self < other => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
-            _ when self > other => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
-            _ => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
-        };
-
-    public static nuint m_SaturatingSub(this nuint self, nuint other) => self < other ? 0 : self - other;
 
     public static IEnumerable<(string name, string value)> m_QueryPairs(this Uri self)
     { 
@@ -757,7 +683,7 @@ public static class ListExt
     }
 }
 
-public static class ResultExt
+public static partial class ResultExt
 {
     extension<T, E>(crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E> self)
     {
@@ -773,14 +699,6 @@ public static class ResultExt
             throw null;
     }
 
-    extension<T, E>(crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E> self)
-    {
-        public crt_Core.mod_Result.s_Result<T, E> m_Flatten() => self switch
-        {
-            crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E>.v_Ok { f_0: var value } => value,
-            crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E>.v_Err { f_0: var err } => crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(err),
-        };
-    }
     
 
     extension<T>(crt_Core.mod_Result.s_Result<T, crt_AsyncZip.mod_Base.mod_Read.mod_Seek.s_ZipError> self)
@@ -797,32 +715,7 @@ public static class ResultExt1 {
     }
 }
 
-public static class OptionExt
-{
-    extension<T>(crt_Core.mod_Option.s_Option<T> self)
-    where T : struct
-    {
-        public crt_Core.mod_Option.s_Option<T> m_Copied() => self;
-    }
-    
 
-    extension<T>(crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>> self)
-    {
-        public crt_Core.mod_Option.s_Option<T> m_Flatten() => self switch
-        {
-            crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>>.v_Some { f_0: var value } => value,
-            crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>>.v_None => crt_Core.mod_Option.s_Option<T>.v_None.instance,
-        };
-    }
-}
-
-public static class StructExt
-{
-    extension<T>(T self) where T : struct
-    {
-        public static T m_Default() => default(T);
-    }
-}
 
 public static class IteratorExt {
     extension<T>(System.Collections.Generic.IEnumerator<T> self)
@@ -1048,10 +941,6 @@ public class Asserts
     public static void assert(bool cond, Func<crt_Alloc.mod_String.s_String> msg) {}
 }
 
-public class Cfg
-{
-    public static bool IsWindows() => System.Environment.OSVersion.Platform == PlatformID.Win32NT;
-}
 
 public static class SliceExt
 {
