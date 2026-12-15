@@ -62,31 +62,6 @@ public static partial class crt_Std
         }
     }
 
-    public static partial class mod_Path
-    {
-        public partial class s_Path
-        {
-            public bool m_Exists() => throw null;
-        }
-    }
-
-
-    public static partial class mod_Time
-    {
-        public class s_Instant
-        {
-            public static s_Instant m_Now() => throw null;
-
-            public static s_Duration operator-(s_Instant a, s_Instant b) => throw null;
-
-            public s_Duration m_Elapsed() => this - m_Now();
-        }
-
-        public class s_Duration : crt_Core.mod_Fmt.t_Debug
-        {
-            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0) => throw null;
-        }
-    }
 
 
     public static partial class mod_Env
@@ -459,7 +434,6 @@ public static partial class RustExt
 
     public static crt_Core.mod_Result.s_Result<global::System.ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong v, crt_Core.mod_Fmt.s_Formatter formatter) => throw null;
 
-    public static crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix<T>(this Slice<T> self, Slice<T> match) => throw null;
 
 
     public static IEnumerable<(string name, string value)> m_QueryPairs(this Uri self)
@@ -619,14 +593,6 @@ public class Asserts
 }
 
 
-public static class SliceExt
-{
-    extension(Slice<byte>)
-    {
-        public static bool operator ==(Slice<byte> lhs, Slice<byte> rhs) => throw new NotImplementedException();
-        public static bool operator !=(Slice<byte> lhs, Slice<byte> rhs) => !(lhs == rhs);
-    }
-}
 
 public static class FuturesUnorderedExt
 {
