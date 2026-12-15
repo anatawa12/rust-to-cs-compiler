@@ -81,7 +81,7 @@ public partial class crt_VrcGetVpm
             }
         }
 
-        public static partial crt_FuturesCore.mod_Stream.t_Stream<(crt_Std.mod_Path.s_PathBuf, P_IO_DirEntry)> m_WalkDirRelative<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream>(crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream> l_io_0, System.Collections.Generic.IEnumerable<crt_Std.mod_Path.s_PathBuf> l_paths_0)
+        public static partial crt_FuturesCore.mod_Stream.t_Stream<(crt_Std.mod_Path.s_PathBuf, P_IO_DirEntry)> m_WalkDirRelative<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream>(crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream> l_io_0, System.Collections.Generic.IEnumerator<crt_Std.mod_Path.s_PathBuf> l_paths_0)
             where P_IO_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
             where P_IO_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<P_IO_DirEntry, crt_Core.mod_Io.mod_Error.s_Error>>
             where P_IO_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
