@@ -15,20 +15,6 @@ public static partial class crt_Std
                 public static partial P_V m_DefaultValue<P_V>() => TraitHelper.Default<P_V>();
             }
 
-            public static partial class mod_Set
-            {
-                public partial class s_HashSet<P_T>
-                {
-                    public partial IEnumerator<P_T> m_Drain()
-                    {
-                        var values = new List<P_T>();
-                        var keys = f_map.m_Keys();
-                        while (keys.MoveNext()) values.Add(keys.Current);
-                        f_map.m_Clear();
-                        return values.GetEnumerator();
-                    }
-                }
-            }
         }
     }
 }

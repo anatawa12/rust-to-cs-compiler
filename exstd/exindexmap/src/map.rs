@@ -17,8 +17,6 @@ impl<K, V> Bucket<K, V> {
         (self.key, self.value)
     }
 
-    /// `core::mem::replace(&mut self.value, value)`, which the transpiler cannot convert.
-    #[cfg_attr(r2cs, r2cs_native)]
     fn replace_value(&mut self, value: V) -> V {
         core::mem::replace(&mut self.value, value)
     }

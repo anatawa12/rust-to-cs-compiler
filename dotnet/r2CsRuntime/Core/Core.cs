@@ -34,17 +34,15 @@ public static partial class crt_Core
     {
         public sealed partial class s_Option<P_T> : IEnumerable<P_T>
         {
+            // `self` is the place: move the contents out to a new wrapper and leave None
             public s_Option<P_T> m_Take()
             {
-                switch (this.inner)
+                if (this.inner is v_Some some)
                 {
-                    case v_Some some:
-                    {
-                        inner = v_None.instance;
-                        return some;
-                    }
-                    default: return this;
+                    set(v_None.instance);
+                    return some;
                 }
+                return v_None.instance;
             }
             
             public P_T m_GetOrInsertWith(Func<P_T> inner)
@@ -347,14 +345,28 @@ public static partial class crt_Core
         }
     }
 
+    // `&mut place` arguments are passed by C# `ref` (see the emitter): the place itself is replaced
     public static class mod_Mem
     {
-        public static void m_Drop(object drop) => throw null;
-        public static T m_Replace<T>(T slot, T value) => throw null;
+        // other values have nothing to release, or are released by GC like Rust's drop would
+        public static void m_Drop(object value)
+        {
+            if (value is IDisposable disposable) disposable.Dispose();
+        }
 
-        public static T m_Take<T, T_Statics>(T fUserRepos)
-            //where T_Statics : struct, mod_Default.t_Default<T, T_Statics>.Statics 
-            => throw null;
+        public static T m_Replace<T>(ref T dest, T src)
+        {
+            var old = dest;
+            dest = src;
+            return old;
+        }
+
+        public static T m_Take<T, T_Statics>(ref T dest)
+            where T : mod_Default.t_Default<T, T_Statics>
+            where T_Statics : struct, mod_Default.t_Default<T, T_Statics>.Statics
+            => m_Replace(ref dest, default(T_Statics).m_Default());
+
+        public static void m_Swap<T>(ref T x, ref T y) => (x, y) = (y, x);
     }
 }
 

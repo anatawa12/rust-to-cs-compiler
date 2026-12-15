@@ -57,7 +57,6 @@ impl<T> HashSet<T> {
     }
 
     /// Removes all values and returns them.
-    #[cfg_attr(r2cs, r2cs_native)]
     pub fn drain(&mut self) -> impl Iterator<Item = T> {
         core::mem::take(&mut self.map).into_keys()
     }

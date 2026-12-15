@@ -151,6 +151,9 @@ our_lang_items! {
     From = core::convert::From as Trait;
     Display = core::fmt::Display as Trait;
     Allocator = core::alloc::Allocator as Trait;
+    mem_replace = core::mem::replace as Function;
+    mem_take = core::mem::take as Function;
+    mem_swap = core::mem::swap as Function;
 
     // alloc
     Vec = alloc::vec::Vec as Struct;

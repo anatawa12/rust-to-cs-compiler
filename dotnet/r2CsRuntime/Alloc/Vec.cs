@@ -9,11 +9,14 @@ public static partial class crt_Alloc
     public static partial class mod_Vec
     {
         public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Clone.t_Clone<s_Vec<P_T>>, crt_Core.mod_Cmp.t_PartialEq<s_Vec<P_T>>,
-            crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, s_Vec<P_T>.Statics, P_T>
+            crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, s_Vec<P_T>.Statics, P_T>,
+            crt_Core.mod_Default.t_Default<s_Vec<P_T>, s_Vec<P_T>.Statics>
         {
-            public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, Statics, P_T>.Statics
+            public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, Statics, P_T>.Statics,
+                crt_Core.mod_Default.t_Default<s_Vec<P_T>, Statics>.Statics
             {
                 public s_Vec<P_T> m_FromIter(IEnumerator<P_T> iterator) => s_Vec<P_T>.m_FromIter(iterator);
+                public s_Vec<P_T> m_Default() => s_Vec<P_T>.m_Default();
             }
 
             private P_T[] body;

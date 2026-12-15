@@ -374,11 +374,16 @@ impl<'db> CodeGenerator<'db> {
             }
             StructKind::Unit => {
                 out.w("private ").w(cs_name).wln("(){}");
-                out.w("public static ")
-                    .w(cs_type)
-                    .w(" instance = new ")
+                // the value is shared, but for an enum variant a new union wrapper is made on each
+                // access: the wrapper is a place whose contents `set` replaces
+                out.w("private static readonly ")
+                    .w(cs_name)
+                    .w(" r2cs_value = new ")
                     .w(cs_name)
                     .wln("();");
+                out.w("public static ")
+                    .w(cs_type)
+                    .wln(" instance => r2cs_value;");
             }
         }
     }

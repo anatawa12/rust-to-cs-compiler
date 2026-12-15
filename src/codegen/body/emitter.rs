@@ -1039,9 +1039,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 }
                             });
                             let into_iter_args = self.into_iterator_args(f, call_expr);
+                            let place_args = self.mem_place_args(f);
+                            let arg_exprs = call_expr.arg_list().args().collect::<Vec<_>>();
                             let args_codes = args_codes.enumerate().map(|(i, code)| {
                                 if into_iter_args.contains(&i) {
                                     code!("(", code, ").m_IntoIter()")
+                                } else if i < place_args {
+                                    self.emit_mem_place_arg(arg_exprs[i])
                                 } else {
                                     code
                                 }
@@ -1062,6 +1066,31 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     code!("await ", inner_str)
                 } else {
                     code!("(await ", inner_str, ")")
+                }
+            }
+            eir::Expr::BinExpr(bin_expr)
+                if bin_expr.op_kind() == (BinaryOp::Assignment { op: None })
+                    && let eir::Expr::PrefixExpr(deref) = bin_expr.lhs()
+                    && deref.op_kind() == UnaryOp::Deref
+                    && let Some(target) = self.eir_sem.type_of_expr_opt(deref.expr())
+                    && target.original.is_reference() =>
+            {
+                // `*r = v` through a reference: the C# reference is the object, so replace its
+                // contents. Only enums (union wrappers with `set`) can be.
+                let (pointee, _) = target.original.as_reference().unwrap();
+                let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
+                if matches!(pointee.as_adt(), Some(hir::Adt::Enum(_))) {
+                    code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")")
+                } else {
+                    tracing::error!(
+                        "Assignment through a reference to a non-enum is not supported at {}",
+                        self.eir_sem.location(expr)
+                    );
+                    code!(
+                        "r2cs_unsupported_assignment_through_reference(",
+                        rhs_code,
+                        ")"
+                    )
                 }
             }
             eir::Expr::BinExpr(bin_expr) => {
@@ -1729,6 +1758,33 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     || self.cg.is_arg_only_into_iterator(&ty))
             })
             .collect()
+    }
+
+    /// The number of leading arguments of `mem::replace` / `take` / `swap` that are places to
+    /// replace, passed by C# `ref`.
+    fn mem_place_args(&self, f: hir::Function) -> usize {
+        let li = &self.cg.lang_items;
+        if Some(f) == li.mem_swap() {
+            2
+        } else if Some(f) == li.mem_replace() || Some(f) == li.mem_take() {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// `&mut place` → `ref place`. A `&mut` that is not a `&mut place` expression refers an
+    /// object, not a place: replacing through it is not supported.
+    fn emit_mem_place_arg(&self, arg: &eir::Expr) -> Code {
+        if let eir::Expr::RefExpr(ref_expr) = arg {
+            code!("ref ", self.emit_expr_str_ast(ref_expr.expr()))
+        } else {
+            tracing::error!(
+                "mem::replace / take / swap through a reference variable is not supported at {}",
+                self.eir_sem.location(arg)
+            );
+            code!("ref r2cs_unsupported_replace_through_reference")
+        }
     }
 
     fn emit_call_expr(

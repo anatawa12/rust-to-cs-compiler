@@ -24,16 +24,6 @@ public static partial class crt_Indexmap
             _ => throw new NotSupportedException($"Borrow<{typeof(P_Q)}> is not implemented for {k?.GetType()}"),
         };
 
-        public partial class s_Bucket<P_K, P_V>
-        {
-            public partial P_V m_ReplaceValue(P_V value)
-            {
-                var old = f_value;
-                f_value = value;
-                return old;
-            }
-        }
-
         /// hash -> indices of entries
         public partial class s_RawIndex
         {
