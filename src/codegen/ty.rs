@@ -247,9 +247,22 @@ impl<'db> CodeGenerator<'db> {
             }
         } else if ty.is_error() {
             "object /* error type */".to_string()
+        } else if (ty.is_fn() || ty.is_closure())
+            && let Some(callable) = ty.as_callable(db)
+        {
+            // fn pointers, fn items and closures — use Action/Func
+            let mut types = (callable.params().iter())
+                .map(|param| self.rust_type_to_cs(param.ty()))
+                .collect::<Vec<_>>();
+            let output = callable.return_type();
+            if output.is_unit() {
+                generic_args("global::System.Action".to_string(), types)
+            } else {
+                types.push(self.rust_type_to_cs(&output));
+                generic_args("global::System.Func".to_string(), types)
+            }
         } else if ty.is_fn() || ty.is_closure() {
-            // Closure types, fn pointers, etc. — use Action/Func
-            "Action".to_string()
+            "global::System.Delegate /* unknown callable */".to_string()
         } else {
             eprintln!(
                 "Unsupported type: {}: {ty:?}\n",

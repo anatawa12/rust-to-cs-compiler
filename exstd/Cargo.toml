@@ -3,5 +3,6 @@ members = [
     "exalloc",
     "excore",
     "exstd",
+    "exindexmap",
 ]
 resolver = "3"

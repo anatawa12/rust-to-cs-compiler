@@ -96,6 +96,19 @@ public static partial class crt_Alloc
                 }
             }
             
+            public P_T m_SwapRemove(nuint index)
+            {
+                if (index >= m_Len()) throw new PanicException("Index out of range");
+                var result = body[index];
+                body[index] = body[length - 1];
+                body[length - 1] = default!;
+                length -= 1;
+                return result;
+            }
+
+            // elements are passed by value; mutation of value-type elements is not reflected
+            public void m_RetainMut(Func<P_T, bool> cond) => m_Retain(cond);
+
             public P_T m_Remove(nuint index)
             {
                 if (index >= m_Len()) throw new PanicException("Index out of range");

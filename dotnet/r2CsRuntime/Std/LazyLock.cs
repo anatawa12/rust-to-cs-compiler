@@ -6,7 +6,7 @@ public static partial class crt_Std
     {
         public static partial class mod_LazyLock
         {
-            public class s_LazyLock<T, Action>
+            public class s_LazyLock<T, F>
             {
                 private T _value;
 
@@ -15,7 +15,7 @@ public static partial class crt_Std
                     _value = initializer(); // Note: Semantics difference: called on initialize. This is intended difference
                 }
 
-                public static s_LazyLock<T, Action> m_New(Func<T> func) => new(func);
+                public static s_LazyLock<T, F> m_New(Func<T> func) => new(func);
 
                 public T m_Deref() => _value;
             }

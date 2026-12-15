@@ -12,7 +12,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `ra_internal/`: rust-analyzer の内部 API (`hir_ty` など API 境界でない crate) にアクセスしてよい唯一の crate。本体からは直接使わない。
 - `patched/`: `prepare.sh` が生成するパッチ済み `ra_ap_hir`。`Cargo.toml` の `[patch.crates-io]` から参照される。
   パッチはすべて rust-analyzer に upstream 済みまたは upstream 中のもの。ra (`ra_ap_*`) を更新するときは、新しいバージョンに取り込まれたパッチを `prepare.sh` から外す。全部取り込まれていれば `prepare.sh` の呼び出しと `[patch.crates-io]` を削除し、パッチなしに戻す。
-- `exstd/`: C# 側の core / alloc / std を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
+- `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
 - `test_ra_analyze_only/`: rust-analyzer の解析だけを試す別ツール。変換処理には関与しない。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。

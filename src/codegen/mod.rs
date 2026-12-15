@@ -494,6 +494,16 @@ impl<'db> CodeGenerator<'db> {
             && Some(trait_ref.trait_()) == self.lang_items.Display()
         {
             out.wln("public override string ToString() => this.m_ToString().ToString();");
+        } else if let Some(trait_ref) = impl_.trait_ref(db)
+            && Some(trait_ref.trait_()) == self.lang_items.IntoIterator()
+            && let Some(item) = (impl_.items(db).iter())
+                .filter_map(|x| x.as_type_alias())
+                .find(|x| x.name(db).as_str() == "Item")
+        {
+            // IntoIterator is mapped to IEnumerable
+            let item_cs = self.rust_type_to_cs(&item.ty(db));
+            out.wln(fcode!("public System.Collections.Generic.IEnumerator<{item_cs}> GetEnumerator() => this.m_IntoIter();"));
+            out.wln("System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.m_IntoIter();");
         }
 
         if let Some(trait_ref) = impl_.trait_ref(db)
