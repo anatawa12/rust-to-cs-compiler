@@ -1018,7 +1018,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         }
                     }
                     BinaryOp::LogicOp(LogicOp::And) => "&&",
-                    BinaryOp::LogicOp(LogicOp::Or) => "&&",
+                    BinaryOp::LogicOp(LogicOp::Or) => "||",
 
                     BinaryOp::Assignment { op } => match op {
                         None => "=",
