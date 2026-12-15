@@ -84,6 +84,15 @@ internal class ContinueException : Exception
     public ContinueException(string name) => Name = name;
 }
 
+/// Runtime part of `assert!(cond, "fmt", ...)`. The message is only built when the assertion fails.
+public static class Asserts
+{
+    public static void assert<T>(bool cond, Func<T> msg)
+    {
+        if (!cond) throw new PanicException(msg());
+    }
+}
+
 public class PanicException : Exception
 {
     public object? Value { get; }
