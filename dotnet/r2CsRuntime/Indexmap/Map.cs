@@ -73,3 +73,12 @@ public static partial class crt_Indexmap
         }
     }
 }
+
+public static class IndexMapCollectExt
+{
+    extension<K, V, E>(crt_Core.mod_Result.s_Result<crt_Indexmap.mod_Map.s_IndexMap<K, V>, E>)
+    {
+        public static crt_Core.mod_Result.s_Result<crt_Indexmap.mod_Map.s_IndexMap<K, V>, E> m_FromIter(IEnumerator<crt_Core.mod_Result.s_Result<(K, V), E>> iterator) =>
+            IterHelper.CollectResult(iterator, crt_Indexmap.mod_Map.s_IndexMap<K, V>.m_FromIter);
+    }
+}

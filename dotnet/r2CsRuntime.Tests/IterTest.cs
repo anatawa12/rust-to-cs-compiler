@@ -1,0 +1,104 @@
+using VrcGetVpm;
+using static r2CsRuntime.Helpers;
+using Opt = VrcGetVpm.crt_Core.mod_Option;
+using Res = VrcGetVpm.crt_Core.mod_Result;
+using Vec = VrcGetVpm.crt_Alloc.mod_Vec;
+
+namespace r2CsRuntime.Tests;
+
+public class IterTest
+{
+    private static IEnumerator<int> Range(int count) => Enumerable.Range(0, count).GetEnumerator();
+    private static Opt.s_Option<T> Some<T>(T value) => Opt.s_Option<T>.v_Some.ctor(value);
+    private static Opt.s_Option<T> None<T>() => Opt.s_Option<T>.v_None.instance;
+    private static Res.s_Result<T, string> Ok<T>(T value) => Res.s_Result<T, string>.v_Ok.ctor(value);
+    private static Res.s_Result<T, string> Err<T>(string error) => Res.s_Result<T, string>.v_Err.ctor(error);
+
+    private static List<T> ToList<T>(IEnumerator<T> iterator)
+    {
+        var list = new List<T>();
+        foreach (var item in iterator) list.Add(item);
+        return list;
+    }
+
+    [Fact]
+    public void MapFilterFilterMapAreLazy()
+    {
+        var calls = 0;
+        var iter = Range(10).m_Map(x => { calls++; return x * 2; }).m_Filter(x => x % 4 == 0);
+        Assert.Equal(0, calls);
+        Assert.Equal(new[] { 0, 4, 8, 12, 16 }, ToList(iter));
+        Assert.Equal(10, calls);
+        Assert.Equal(new[] { 1, 3 }, ToList(Range(4).m_FilterMap(x => x % 2 == 1 ? Some(x) : None<int>())));
+    }
+
+    [Fact]
+    public void ConsumersLeaveIteratorAdvanced()
+    {
+        var iter = Range(10);
+        Assert.Equal(3, Assert.IsType<Opt.s_Option<int>.v_Some>(iter.m_Find(x => x == 3).Value).f_0);
+        Assert.Equal(4, Assert.IsType<Opt.s_Option<int>.v_Some>(iter.m_Next().Value).f_0);
+        Assert.True(iter.m_Any(x => x == 6));
+        Assert.Equal(0u, Assert.IsType<Opt.s_Option<nuint>.v_Some>(iter.m_Position(x => x == 7).Value).f_0);
+        Assert.False(iter.m_All(x => x < 9));
+        Assert.IsType<Opt.s_Option<int>.v_None>(iter.m_Next().Value);
+    }
+
+    [Fact]
+    public void ChainFlatMapFlatten()
+    {
+        Assert.Equal(new[] { 0, 1, 0, 1, 2 }, ToList(Range(2).m_Chain(Range(3))));
+        Assert.Equal(new[] { 0, 0, 1 }, ToList(Range(3).m_FlatMap(x => Range(x))));
+        // Option is IntoIterator
+        Assert.Equal(new[] { 1 }, ToList(Range(3).m_FlatMap(x => x == 1 ? Some(x) : None<int>())));
+        var options = new List<Opt.s_Option<int>> { Some(1), None<int>(), Some(3) }.GetEnumerator();
+        Assert.Equal(new[] { 1, 3 }, ToList(((IEnumerator<Opt.s_Option<int>>)options).m_Flatten()));
+    }
+
+    [Fact]
+    public void MaxByKeyReturnsLastMax()
+    {
+        var items = new List<(int key, string name)> { (1, "a"), (3, "b"), (2, "c"), (3, "d") }.m_Iter();
+        Assert.Equal("d", Assert.IsType<Opt.s_Option<(int, string)>.v_Some>(items.m_MaxByKey(x => x.key).Value).f_0.Item2);
+        Assert.IsType<Opt.s_Option<int>.v_None>(Range(0).m_MaxByKey(x => x).Value);
+    }
+
+    [Fact]
+    public void CollectResultStopsAtFirstErr()
+    {
+        var consumed = 0;
+        var ok = Res.s_Result<Vec.s_Vec<int>, string>.m_FromIter(Range(3).m_Map(x => Ok(x)));
+        Assert.Equal(new[] { 0, 1, 2 }, ToList(Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Ok>(ok.Value).f_0.m_Iter()));
+
+        var results = new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e1"), Ok(2), Err<int>("e2") }.m_Iter()
+            .m_Map(x => { consumed++; return x; });
+        var err = Res.s_Result<Vec.s_Vec<int>, string>.m_FromIter(results);
+        Assert.Equal("e1", Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Err>(err.Value).f_0);
+        Assert.Equal(2, consumed);
+    }
+
+    [Fact]
+    public void CollectOption()
+    {
+        var some = Opt.s_Option<Vec.s_Vec<int>>.m_FromIter(Range(2).m_Map(Some));
+        Assert.Equal(2u, (uint)Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_Some>(some.Value).f_0.m_Len());
+        var none = Opt.s_Option<Vec.s_Vec<int>>.m_FromIter(Range(3).m_Map(x => x == 1 ? None<int>() : Some(x)));
+        Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_None>(none.Value);
+    }
+
+    [Fact]
+    public void Itertools()
+    {
+        var groups = new List<RustStr> { Str("aa"u8), Str("b"u8), Str("cc"u8) }.m_Iter().m_IntoGroupMapBy(x => x.m_Len());
+        Assert.Equal(2u, (uint)groups.Index((nuint)2).m_Len());
+        Assert.Equal(1u, (uint)groups.Index((nuint)1).m_Len());
+
+        var mapped = ToList(new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e") }.m_Iter().m_MapOk(x => x + 1));
+        Assert.Equal(2, Assert.IsType<Res.s_Result<int, string>.v_Ok>(mapped[0].Value).f_0);
+        Assert.IsType<Res.s_Result<int, string>.v_Err>(mapped[1].Value);
+
+        var flattened = ToList(new List<Res.s_Result<Opt.s_Option<int>, string>> { Ok(Some(1)), Ok(None<int>()), Err<Opt.s_Option<int>>("e") }.m_Iter().m_FlattenOk());
+        Assert.Equal(2, flattened.Count);
+        Assert.Equal(1, Assert.IsType<Res.s_Result<int, string>.v_Ok>(flattened[0].Value).f_0);
+    }
+}

@@ -235,3 +235,18 @@ public static partial class SliceExtensions
         public crt_Alloc.mod_Vec.s_Vec<T> m_ToVec() => new(self.AsSpan().ToArray());
     }
 }
+
+public static class VecCollectExt
+{
+    extension<T, E>(crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E>)
+    {
+        public static crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E> m_FromIter(IEnumerator<crt_Core.mod_Result.s_Result<T, E>> iterator) =>
+            IterHelper.CollectResult(iterator, crt_Alloc.mod_Vec.s_Vec<T>.m_FromIter);
+    }
+
+    extension<T>(crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<T>>)
+    {
+        public static crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<T>> m_FromIter(IEnumerator<crt_Core.mod_Option.s_Option<T>> iterator) =>
+            IterHelper.CollectOption(iterator, crt_Alloc.mod_Vec.s_Vec<T>.m_FromIter);
+    }
+}
