@@ -160,14 +160,6 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         names::camel(&l.text()[1..]) + "_l"
     }
 
-    fn break_label_name(&self, l: &eir::Lifetime) -> String {
-        names::camel(&l.text()[1..]) + "_b"
-    }
-
-    fn continue_label_name(&self, l: &eir::Lifetime) -> String {
-        names::camel(&l.text()[1..]) + "_c"
-    }
-
     fn add_local(&self, binding: Binding<'db>, name: String) {
         self.locals.borrow_mut().insert(binding, name);
     }
@@ -428,16 +420,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 out.w(label_str).wln("while (true) {");
                 out.indent();
                 self.emit_simple_block_as_stmt(out, body, option.non_last());
-                if let Some(label) = label {
-                    out.w(self.continue_label_name(&label.lifetime().unwrap()))
-                        .wln(":;");
-                }
                 out.dedent();
                 out.wln("}");
-                if let Some(label) = label {
-                    out.w(self.break_label_name(&label.lifetime().unwrap()))
-                        .wln(":;");
-                }
                 EmittedExprInfo::diverging()
             }
             eir::Expr::WhileExpr(while_expr) => {
@@ -454,16 +438,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     .wln(") {");
                 out.indent();
                 self.emit_simple_block_as_stmt(out, body, option.non_last());
-                if let Some(label) = label {
-                    out.w(self.continue_label_name(&label.lifetime().unwrap()))
-                        .wln(":;");
-                }
                 out.dedent();
                 out.wln("}");
-                if let Some(label) = label {
-                    out.w(self.break_label_name(&label.lifetime().unwrap()))
-                        .wln(":;");
-                }
 
                 EmittedExprInfo::non_diverging()
             }
@@ -528,7 +504,6 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let label = break_expr.lifetime();
                 let break_expr = break_expr.expr();
 
-                // TODO: Labelled break
                 if let Some(e) = break_expr {
                     tracing::error!(
                         "Unsupported valued break at {}",
@@ -539,10 +514,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     EmittedExprInfo::non_diverging()
                 } else {
                     if let Some(label) = label {
-                        out.wln(format!(
-                            "goto {}; /* label break */",
-                            self.break_label_name(label)
-                        ));
+                        // C# 15 labeled break
+                        out.wln(format!("break {};", self.label_name(label)));
                         EmittedExprInfo::diverging()
                     } else {
                         out.wln("break;");
@@ -553,11 +526,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::ContinueExpr(continue_expr) => {
                 let label = continue_expr.lifetime();
                 let label_str = if let Some(label) = label {
-                    tracing::error!(
-                        "Unsupported labelled break at {}",
-                        self.eir_sem.location(expr)
-                    );
-                    format!(" /*{}*/", self.label_name(label))
+                    // C# 15 labeled continue
+                    format!(" {}", self.label_name(label))
                 } else {
                     String::new()
                 };
