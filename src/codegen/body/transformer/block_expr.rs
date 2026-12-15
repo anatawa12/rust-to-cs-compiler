@@ -1,5 +1,5 @@
 use crate::codegen::body::eir::*;
-use crate::codegen::body::transformer::{has_stmt_in_expr, take_eir};
+use crate::codegen::body::transformer::{is_divergent_tail, needs_statement_form, take_eir};
 use crate::new_eir_node;
 use std::convert::Infallible;
 use std::mem::{replace, take};
@@ -23,7 +23,7 @@ impl MutatingEirVisitor for ExpandBlockExpr<'_, '_> {
         if let Stmt::LetStmt(let_stmt) = stmt
             && let_stmt.let_else().is_none()
             && let Some(initializer) = let_stmt.initializer()
-            && has_stmt_in_expr(initializer)
+            && needs_statement_form(initializer)
             && let Some(place_expr) = pat_to_assignee_expr(let_stmt.pat())
         {
             replace_node!(
@@ -53,7 +53,7 @@ impl MutatingEirVisitor for ExpandBlockExpr<'_, '_> {
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
         if let Expr::BinExpr(bin_expr) = expr
             && bin_expr.op_kind() == (BinaryOp::Assignment { op: None })
-            && has_stmt_in_expr(bin_expr.rhs())
+            && needs_statement_form(bin_expr.rhs())
         {
             replace_node!(
                 expr as Expr::BinExpr(mut bin_expr) = {
@@ -146,6 +146,8 @@ fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
                 tail_expr_to_assignment(&mut arm.as_mut().expr, target);
             }
         }
+        // `return` etc. leaves without a value: nothing to assign
+        _ if is_divergent_tail(expr) => {}
         _ => {
             replace_node!(
                 expr as inner_expr = {
@@ -163,16 +165,19 @@ fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
 }
 
 fn tail_expr_to_assignment_for_block(block: &mut BlockExpr, target: &Expr) {
-    if let Some(expr) = block.as_mut().tail_expr.take() {
+    if let Some(mut expr) = block.as_mut().tail_expr.take() {
         let mut statements = replace(&mut block.as_mut().statements, vec![].into()).into_vec();
-        statements.push(Stmt::ExprStmt(new_eir_node!(ExprStmt {
-            node_info: NodeInfo::None,
-            expr: Expr::BinExpr(new_eir_node!(BinExpr {
+        if !is_divergent_tail(&expr) {
+            expr = Expr::BinExpr(new_eir_node!(BinExpr {
                 lhs: target.clone(),
                 rhs: expr,
                 op_kind: BinaryOp::Assignment { op: None },
                 node_info: NodeInfo::None,
-            })),
+            }));
+        }
+        statements.push(Stmt::ExprStmt(new_eir_node!(ExprStmt {
+            node_info: NodeInfo::None,
+            expr,
         })));
         block.as_mut().statements = statements.into();
     }

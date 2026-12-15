@@ -1,5 +1,5 @@
 use super::eir::*;
-use crate::codegen::body::transformer::has_stmt_in_expr;
+use crate::codegen::body::transformer::needs_statement_form;
 use crate::new_eir_node;
 use std::mem::{replace, take};
 use std::ops::ControlFlow;
@@ -37,7 +37,7 @@ impl MutatingEirVisitor for ImplicitReturns<'_, '_> {
             }
             Expr::ClosureExpr(closure) => {
                 let body = &mut closure.as_mut().body;
-                if has_stmt_in_expr(body) || matches!(body, Expr::BlockExpr(_)) {
+                if needs_statement_form(body) || matches!(body, Expr::BlockExpr(_)) {
                     let emitted_return = body
                         .accept_mut(&mut ImplicitReturnsImpl::new(self.cg))
                         .break_value()

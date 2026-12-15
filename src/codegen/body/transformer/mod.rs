@@ -88,22 +88,27 @@ fn take_eir<T: ReplaceDefault>(value: &mut T) -> T {
     std::mem::replace(value, ReplaceDefault::replace_default())
 }
 
-fn has_stmt_in_expr(expr: &Expr) -> bool {
-    fn is_block_like_expression_block(block: &BlockExpr) -> bool {
-        block.statements().next().is_some()
+/// Whether the block-like expression needs to be emitted as statements, because C# has no
+/// expression form of it: a branch has statements, or ends with `return`, `continue` or a
+/// divergent raw code such as `throw` (`x = return ..` cannot be written).
+///
+/// `break` is not included: unlabeled `break` in a C# switch statement exits the switch.
+fn needs_statement_form(expr: &Expr) -> bool {
+    fn block_needs_statement_form(block: &BlockExpr) -> bool {
+        block.statements().next().is_some() || block.tail_expr().is_some_and(is_divergent_tail)
     }
     match expr {
-        Expr::BlockExpr(block) => is_block_like_expression_block(block),
+        Expr::BlockExpr(block) => block_needs_statement_form(block),
         Expr::IfExpr(if_expr) => {
             let mut if_expr = if_expr;
             loop {
-                if is_block_like_expression_block(if_expr.then_branch()) {
+                if block_needs_statement_form(if_expr.then_branch()) {
                     return true;
                 }
                 match if_expr.else_branch() {
                     Some(ElseBranch::IfExpr(else_if_expr)) => if_expr = else_if_expr,
                     Some(ElseBranch::Block(block)) => {
-                        return is_block_like_expression_block(block);
+                        return block_needs_statement_form(block);
                     }
                     None => break false,
                 }
@@ -112,7 +117,17 @@ fn has_stmt_in_expr(expr: &Expr) -> bool {
         Expr::MatchExpr(match_expr) => match_expr
             .match_arm_list()
             .arms()
-            .any(|arm| has_stmt_in_expr(arm.expr())),
+            .any(|arm| needs_statement_form(arm.expr()) || is_divergent_tail(arm.expr())),
+        _ => false,
+    }
+}
+
+/// Whether the expression at the end of a branch leaves the branch without a value, so that it
+/// is kept as is instead of being assigned or returned.
+fn is_divergent_tail(expr: &Expr) -> bool {
+    match expr {
+        Expr::ReturnExpr(_) | Expr::ContinueExpr(_) => true,
+        Expr::RawCodeExpr(raw) => raw.divergent(),
         _ => false,
     }
 }
