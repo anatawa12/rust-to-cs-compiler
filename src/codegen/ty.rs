@@ -323,20 +323,6 @@ impl<'db> CodeGenerator<'db> {
         {
             let inner = args.first()?.as_ref()?;
             Some(self.rust_type_to_cs(inner))
-        } else if Some(adt) == self.lang_items.HashMap().map(Into::into) {
-            let k = args.first()?.as_ref()?;
-            let v = args.get(1)?.as_ref()?;
-            Some(format!(
-                "System.Collections.Generic.Dictionary<{}, {}>",
-                self.rust_type_to_cs(k),
-                self.rust_type_to_cs(v)
-            ))
-        } else if Some(adt) == self.lang_items.HashSet().map(Into::into) {
-            let inner = args.first()?.as_ref()?;
-            Some(format!(
-                "System.Collections.Generic.HashSet<{}>",
-                self.rust_type_to_cs(inner)
-            ))
         } else if Some(adt) == self.lang_items.Url().map(Into::into) {
             Some("System.Uri".to_string())
         } else {

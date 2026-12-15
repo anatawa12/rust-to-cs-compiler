@@ -149,6 +149,26 @@ public static class TraitHelper
         }
     }
 
+    /// `T::default()`: calls the static `m_Default()` of the type, found by reflection once per type.
+    public static T Default<T>() => DefaultCache<T>.Default();
+
+    private static class DefaultCache<T>
+    {
+        public static readonly Func<T> Default = Create();
+
+        private static Func<T> Create()
+        {
+            var method = typeof(T).GetMethod("m_Default", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
+                null, Type.EmptyTypes, null);
+            if (method != null && method.ReturnType == typeof(T))
+                return (Func<T>)Delegate.CreateDelegate(typeof(Func<T>), method);
+            // builtin types: zero, false, ()
+            if (typeof(T).IsPrimitive || typeof(T) == typeof(ValueTuple)) return () => default!;
+            if (typeof(T) == typeof(RustStr)) return () => (T)(object)Helpers.Str(""u8);
+            return () => throw new NotSupportedException($"Default is not implemented for {typeof(T)}");
+        }
+    }
+
     // `t_Clone<T>` requires `T : t_Clone<T>`, so `value is t_Clone<T>` cannot be written.
     // Look the impl up once per type with reflection instead.
     private static class CloneCache<T>

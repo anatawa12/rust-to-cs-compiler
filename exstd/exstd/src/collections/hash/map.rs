@@ -1,0 +1,237 @@
+use exindexmap::IndexMap;
+
+/// `std::collections::HashMap`, a thin wrapper over `IndexMap`.
+pub struct HashMap<K, V> {
+    map: IndexMap<K, V>,
+}
+
+impl<K, V> HashMap<K, V> {
+    pub fn new() -> HashMap<K, V> {
+        HashMap {
+            map: IndexMap::new(),
+        }
+    }
+
+    pub fn with_capacity(capacity: usize) -> HashMap<K, V> {
+        HashMap {
+            map: IndexMap::with_capacity(capacity),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        self.map.insert(key, value)
+    }
+
+    pub fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V> {
+        self.map.get(key)
+    }
+
+    pub fn get_mut<Q: ?Sized>(&mut self, key: &Q) -> Option<&mut V> {
+        self.map.get_mut(key)
+    }
+
+    pub fn get_key_value<Q: ?Sized>(&self, key: &Q) -> Option<(&K, &V)> {
+        self.map.get_key_value(key)
+    }
+
+    pub fn contains_key<Q: ?Sized>(&self, key: &Q) -> bool {
+        self.map.contains_key(key)
+    }
+
+    pub fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
+        self.map.swap_remove(key)
+    }
+
+    /// `Index::index` (`map[key]`). An inherent method because the impl's type parameter `Q`
+    /// cannot be expressed on the C# class; `map[key]` is converted to `.Index(key)`.
+    #[cfg_attr(r2cs, r2cs_name_override = "Index")]
+    pub fn index<Q: ?Sized>(&self, key: &Q) -> &V {
+        match self.map.get(key) {
+            Some(value) => value,
+            None => panic!("key not found in HashMap"),
+        }
+    }
+
+    pub fn retain(&mut self, keep: impl FnMut(&K, &mut V) -> bool) {
+        self.map.retain(keep)
+    }
+
+    pub fn clear(&mut self) {
+        self.map.clear()
+    }
+
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        match self.map.get_index_of(&key) {
+            Some(index) => Entry::Occupied(OccupiedEntry {
+                map: &mut self.map,
+                index,
+            }),
+            None => Entry::Vacant(VacantEntry {
+                map: &mut self.map,
+                key,
+            }),
+        }
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &K> {
+        self.map.keys()
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.map.values()
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.map.values_mut()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.map.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&K, &mut V)> {
+        self.map.iter_mut()
+    }
+
+    pub fn into_keys(self) -> impl Iterator<Item = K> {
+        self.map.into_keys()
+    }
+
+    pub fn into_values(self) -> impl Iterator<Item = V> {
+        self.map.into_values()
+    }
+
+    pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
+        self.map.extend(iterable)
+    }
+
+    /// `FromIterator::from_iter`. An inherent method because excore has no `FromIterator`;
+    /// `collect()` is converted to a call to this, always with an iterator.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_iter(iter: impl Iterator<Item = (K, V)>) -> HashMap<K, V> {
+        HashMap {
+            map: IndexMap::from_iter(iter),
+        }
+    }
+}
+
+impl<K, V> IntoIterator for HashMap<K, V> {
+    type Item = (K, V);
+    type IntoIter = exindexmap::map::IntoIter<K, V>;
+
+    fn into_iter(self) -> exindexmap::map::IntoIter<K, V> {
+        self.map.into_iter()
+    }
+}
+
+impl<K, V> Default for HashMap<K, V> {
+    fn default() -> HashMap<K, V> {
+        HashMap::new()
+    }
+}
+
+impl<K: Clone, V: Clone> Clone for HashMap<K, V> {
+    fn clone(&self) -> HashMap<K, V> {
+        HashMap {
+            map: self.map.clone(),
+        }
+    }
+}
+
+pub enum Entry<'a, K, V> {
+    Occupied(OccupiedEntry<'a, K, V>),
+    Vacant(VacantEntry<'a, K, V>),
+}
+
+pub struct OccupiedEntry<'a, K, V> {
+    map: &'a mut IndexMap<K, V>,
+    index: usize,
+}
+
+pub struct VacantEntry<'a, K, V> {
+    map: &'a mut IndexMap<K, V>,
+    key: K,
+}
+
+impl<'a, K, V> Entry<'a, K, V> {
+    pub fn or_insert(self, default: V) -> &'a mut V {
+        match self {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(default),
+        }
+    }
+
+    pub fn or_insert_with(self, default: impl FnOnce() -> V) -> &'a mut V {
+        match self {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(default()),
+        }
+    }
+
+    pub fn or_default(self) -> &'a mut V {
+        match self {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(default_value()),
+        }
+    }
+
+    pub fn key(&self) -> &K {
+        match self {
+            Entry::Occupied(entry) => entry.key(),
+            Entry::Vacant(entry) => entry.key(),
+        }
+    }
+}
+
+impl<'a, K, V> OccupiedEntry<'a, K, V> {
+    pub fn key(&self) -> &K {
+        self.map.get_index(self.index).unwrap().0
+    }
+
+    pub fn get(&self) -> &V {
+        self.map.get_index(self.index).unwrap().1
+    }
+
+    pub fn get_mut(&mut self) -> &mut V {
+        self.map.get_index_mut(self.index).unwrap().1
+    }
+
+    pub fn into_mut(self) -> &'a mut V {
+        self.map.get_index_mut(self.index).unwrap().1
+    }
+
+    pub fn insert(&mut self, value: V) -> V {
+        self.map.replace_index_value(self.index, value)
+    }
+
+    pub fn remove(self) -> V {
+        self.map.swap_remove_index(self.index).unwrap().1
+    }
+}
+
+impl<'a, K, V> VacantEntry<'a, K, V> {
+    pub fn key(&self) -> &K {
+        &self.key
+    }
+
+    pub fn insert(self, value: V) -> &'a mut V {
+        let index = self.map.len();
+        self.map.insert(self.key, value);
+        self.map.get_index_mut(index).unwrap().1
+    }
+}
+
+/// `V::default()`. `V: Default` cannot be a bound of a type parameter of the class in C#,
+/// so this calls `m_Default` of the type at runtime.
+#[cfg_attr(r2cs, r2cs_native)]
+fn default_value<V>() -> V {
+    unimplemented!()
+}

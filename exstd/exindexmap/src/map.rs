@@ -96,6 +96,46 @@ impl<K, V> IndexMap<K, V> {
         self.find(hash_of(key), key).is_some()
     }
 
+    pub fn get_index(&self, index: usize) -> Option<(&K, &V)> {
+        if index < self.entries.len() {
+            let bucket = &self.entries[index];
+            Some((&bucket.key, &bucket.value))
+        } else {
+            None
+        }
+    }
+
+    pub fn get_index_mut(&mut self, index: usize) -> Option<(&K, &mut V)> {
+        if index < self.entries.len() {
+            let bucket = &mut self.entries[index];
+            Some((&bucket.key, &mut bucket.value))
+        } else {
+            None
+        }
+    }
+
+    /// Not in indexmap. Replaces the value at the index, for `OccupiedEntry::insert` of std's
+    /// `HashMap`: assigning through `get_index_mut` is not reflected in C#.
+    #[doc(hidden)]
+    pub fn replace_index_value(&mut self, index: usize, value: V) -> V {
+        self.entries[index].replace_value(value)
+    }
+
+    pub fn swap_remove_index(&mut self, index: usize) -> Option<(K, V)> {
+        if index < self.entries.len() {
+            let hash = self.entries[index].hash;
+            self.indices.erase(hash, index);
+            let last = self.entries.len() - 1;
+            let removed = self.entries.swap_remove(index);
+            if index != last {
+                self.indices.replace(self.entries[index].hash, last, index);
+            }
+            Some((removed.key, removed.value))
+        } else {
+            None
+        }
+    }
+
     /// Deprecated in indexmap 2 in favor of `swap_remove`, which it is the same as.
     pub fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
         self.swap_remove(key)
