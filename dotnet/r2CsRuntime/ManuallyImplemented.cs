@@ -590,7 +590,6 @@ public static partial class RustExt
     public static T m_ToOwned<T>(this T self) => self; // TODO? do actually this good
 
 
-
     public static System.Collections.Generic.IEnumerator<T> m_IntoIter<T>(this crt_Core.mod_Option.s_Option<T> self) => throw null;
 
     public static crt_Core.mod_Result.s_Result<global::System.ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong v, crt_Core.mod_Fmt.s_Formatter formatter) => throw null;
@@ -716,7 +715,6 @@ public static class ResultExt1 {
 }
 
 
-
 public static class IteratorExt {
     extension<T>(System.Collections.Generic.IEnumerator<T> self)
     {
@@ -815,53 +813,6 @@ public static class UrlExt
     }
 }
 
-public static class ByteExt
-{
-    extension(byte self)
-    {
-        public bool m_IsAsciiDigit() => self >= '0' && self <= '9';
-        public static crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(string text) =>
-            byte.TryParse(text, out var result)
-                ? crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-        public static crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(RustStr text) =>
-            byte.TryParse(text.ToString(), out var result)
-                ? crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<byte, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-    }
-}
-
-public static class ULongExt
-{
-    extension(ulong)
-    {
-        public static ulong c_MAX => ulong.MaxValue;
-
-        public static crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(string text) =>
-            ushort.TryParse(text, out var result)
-                ? crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-        public static crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(RustStr text) =>
-            ushort.TryParse(text.ToString(), out var result)
-                ? crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-    }
-}
-
-public static class UShortExt
-{
-    extension(ushort)
-    {
-        public static crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(string text) =>
-            ushort.TryParse(text, out var result)
-                ? crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-        public static crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(RustStr text) =>
-            ushort.TryParse(text.ToString(), out var result)
-                ? crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(result)
-                : crt_Core.mod_Result.s_Result<ushort, crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(crt_Core.mod_Num.mod_Error.s_ParseIntError.instance);
-    }
-}
 
 public static class FutureExt
 {
