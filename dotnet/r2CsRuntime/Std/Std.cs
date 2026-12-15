@@ -24,7 +24,7 @@ public partial class crt_Std
                 public void m_Push(s_OsString l_other_0) => m_Push(l_other_0.m_Deref());
 
                 public static crt_Std.mod_Ffi.mod_OsStr.s_OsString m_From(mod_Path.s_Path l_value_0) =>
-                    throw new NotImplementedException(); // No Path implementation ATM
+                    l_value_0.m_AsOsStr().m_ToOwned();
             }
         }
     }
@@ -37,7 +37,12 @@ public partial class crt_Std
             public static s_Path m_New(RustStr packages) => m_New(crt_Std.mod_Ffi.mod_OsStr.s_OsStr.m_New(packages));
             public s_PathBuf m_Join(mod_Ffi.mod_OsStr.s_OsString component) => m_Join(m_New(component.m_Deref()));
             public s_PathBuf m_Join(mod_Ffi.mod_OsStr.s_OsStr component) => m_Join(m_New(component));
-            public s_PathBuf m_WithExtension(RustStr zipSha256) => throw null;
+            public s_PathBuf m_WithExtension(RustStr extension) => m_WithExtension(mod_Ffi.mod_OsStr.s_OsStr.m_New(extension));
+            public bool m_Exists()
+            {
+                var path = m_ToStringLossy().ToString();
+                return System.IO.File.Exists(path) || System.IO.Directory.Exists(path);
+            }
             public s_Path m_AsRef() => this;
             public s_Path m_Clone() => this; // immutable
             public static s_Path m_From(s_PathBuf path) => m_New(path.m_IntoOsString().m_Deref());

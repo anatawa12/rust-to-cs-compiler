@@ -47,6 +47,23 @@ public partial struct Slice<T> : IEnumerable<T>
         T[] ary => (ary, _offset, _len),
     };
 
+    // `[T] == [T]`: element-wise, like Rust's PartialEq for slices
+    public static bool operator ==(Slice<T> a, Slice<T> b)
+    {
+        if (a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!TraitHelper.Eq(a.AsSpan()[i], b.AsSpan()[i])) return false;
+        return true;
+    }
+    public static bool operator !=(Slice<T> a, Slice<T> b) => !(a == b);
+    public override bool Equals(object? obj) => obj is Slice<T> other && this == other;
+    public override int GetHashCode() => Length;
+
+    public crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix(Slice<T> prefix) =>
+        prefix.Length <= Length && Index(Range<nuint>.NewRangeTo((nuint)prefix.Length)) == prefix
+            ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeFrom((nuint)prefix.Length)))
+            : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
+
     public IEnumerator<T> GetEnumerator() => m_Iter();
 
     public IEnumerator<T> m_Iter() => _base switch

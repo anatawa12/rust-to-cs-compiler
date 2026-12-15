@@ -45,14 +45,35 @@ public struct Range<T>
 public struct RangeFull
 {
     // ..
-    public static RangeFull NewRangeFull() => throw null;
+    public static RangeFull NewRangeFull() => default;
 }
 
 public static class RangeExt
 {
     extension(Range<nuint> self)
     {
-        public IEnumerator<nuint> GetEnumerator() => throw null;
+        // `for i in a..b` and friends; `a..` runs until the counter would overflow, like Rust (which panics there)
+        public IEnumerator<nuint> GetEnumerator()
+        {
+            nuint i = self.LowerBound switch
+            {
+                Range<nuint>.Bound.Inclusive => self.Lower,
+                Range<nuint>.Bound.Exclusive => self.Lower + 1,
+                _ => 0,
+            };
+            while (true)
+            {
+                switch (self.UpperBound)
+                {
+                    case Range<nuint>.Bound.Exclusive when i >= self.Upper:
+                    case Range<nuint>.Bound.Inclusive when i > self.Upper:
+                        yield break;
+                }
+                yield return i;
+                if (i == unchecked((nuint)(-1))) yield break; // nuint.MaxValue
+                i++;
+            }
+        }
 
         internal (nuint begin, nuint end) GetIndexRage(nuint len)
         {
