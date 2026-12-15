@@ -62,6 +62,24 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         }))
     }
 
+    /// An expression that refers the binding, in place of an expression of the type info: the
+    /// adjustments of the expression are kept.
+    pub fn binding_expr_replacing(&self, binding: SyntheticId, info: hir::TypeInfo<'db>) -> Expr {
+        let path = self.register(SyntheticInfo {
+            resolution: Some(SyntheticResolution::Binding(binding)),
+            ..Default::default()
+        });
+        let expr = self.register(SyntheticInfo {
+            ty: Some(info.original),
+            adjusted: info.adjusted,
+            ..Default::default()
+        });
+        Expr::PathExpr(new_eir_node!(PathExpr {
+            path: Path::Synthetic(path),
+            node_info: NodeInfo::Synthetic(expr),
+        }))
+    }
+
     /// A path resolved to the item, with the generic arguments if any.
     pub fn path(
         &self,
@@ -128,6 +146,34 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         Expr::ReturnExpr(new_eir_node!(ReturnExpr {
             expr,
             node_info: NodeInfo::Synthetic(self.typed(None)),
+        }))
+    }
+
+    /// A statement `let pat = init;`.
+    pub fn let_stmt(&self, pat: Pat, initializer: Expr) -> Stmt {
+        Stmt::LetStmt(new_eir_node!(LetStmt {
+            pat,
+            initializer: Some(initializer),
+            let_else: None,
+            node_info: NodeInfo::None,
+        }))
+    }
+
+    /// A statement `expr;`.
+    pub fn expr_stmt(&self, expr: Expr) -> Stmt {
+        Stmt::ExprStmt(new_eir_node!(ExprStmt {
+            expr,
+            node_info: NodeInfo::None,
+        }))
+    }
+
+    /// A block `{ statements; tail }`.
+    pub fn block_expr(&self, statements: Vec<Stmt>, tail_expr: Option<Expr>) -> Expr {
+        Expr::BlockExpr(new_eir_node!(BlockExpr {
+            modifier: None,
+            statements: statements.into(),
+            tail_expr,
+            node_info: NodeInfo::None,
         }))
     }
 

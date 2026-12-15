@@ -44,8 +44,11 @@ impl<'db> EirSemantics<'db> {
 pub struct SyntheticInfo<'db> {
     /// The syntax the node comes from, used for locations in diagnostics.
     pub origin: Option<syntax::SyntaxNode>,
-    /// The type of the expression or the pattern. Synthetic nodes have no adjustments.
+    /// The type of the expression or the pattern.
     pub ty: Option<hir::Type<'db>>,
+    /// The type after adjustments (autoref, deref etc.), if any: a synthetic node replacing an
+    /// expression keeps the adjustments of the expression.
+    pub adjusted: Option<hir::Type<'db>>,
     /// The resolution of the path.
     pub resolution: Option<SyntheticResolution<'db>>,
     /// The name of the binding introduced by the synthetic `IdentPat`.
@@ -246,9 +249,15 @@ impl<'db> EirSemantics<'db> {
                 .hir
                 .type_of_expr(&expr)
                 .ok_or_else(|| format!("unknown type expr at {}", self.location(&expr))),
-            eir::NodeInfo::Synthetic(id) => (self.synthetic(id).ty)
-                .map(synthetic_type_info)
-                .ok_or_else(|| "no type for synthetic expr".to_string()),
+            eir::NodeInfo::Synthetic(id) => {
+                let info = self.synthetic(id);
+                (info.ty)
+                    .map(|original| hir::TypeInfo {
+                        original,
+                        adjusted: info.adjusted,
+                    })
+                    .ok_or_else(|| "no type for synthetic expr".to_string())
+            }
             eir::NodeInfo::None => Err("no type for expr info".to_string()),
         }
     }

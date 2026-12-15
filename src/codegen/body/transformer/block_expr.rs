@@ -1,3 +1,4 @@
+use crate::codegen::body::EirSemantics;
 use crate::codegen::body::eir::*;
 use crate::codegen::body::transformer::{is_divergent_tail, needs_statement_form, take_eir};
 use crate::new_eir_node;
@@ -24,7 +25,7 @@ impl MutatingEirVisitor for ExpandBlockExpr<'_, '_> {
             && let_stmt.let_else().is_none()
             && let Some(initializer) = let_stmt.initializer()
             && needs_statement_form(initializer)
-            && let Some(place_expr) = pat_to_assignee_expr(let_stmt.pat())
+            && let Some(place_expr) = pat_to_assignee_expr(&self.eir_sem, let_stmt.pat())
         {
             replace_node!(
                 stmt as Stmt::LetStmt(mut let_stmt) = {
@@ -68,18 +69,18 @@ impl MutatingEirVisitor for ExpandBlockExpr<'_, '_> {
     }
 }
 
-fn pat_to_assignee_expr(pat: &Pat) -> Option<Expr> {
+fn pat_to_assignee_expr(sem: &EirSemantics, pat: &Pat) -> Option<Expr> {
     match pat {
-        Pat::IdentPat(ident) => {
-            if let NodeInfo::Ast(ident) = ident.node_info() {
-                Some(Expr::PathExpr(new_eir_node!(PathExpr {
-                    node_info: NodeInfo::None,
-                    path: Path::IdentPat(ident)
-                })))
-            } else {
-                None
+        Pat::IdentPat(ident) => match ident.node_info() {
+            NodeInfo::Ast(ident) => Some(Expr::PathExpr(new_eir_node!(PathExpr {
+                node_info: NodeInfo::None,
+                path: Path::IdentPat(ident)
+            }))),
+            NodeInfo::Synthetic(binding) => {
+                Some(SyntheticBuilder::new(sem, None).binding_expr(binding))
             }
-        }
+            NodeInfo::None => None,
+        },
         Pat::PathPat(path) => Some(Expr::PathExpr(new_eir_node!(PathExpr {
             node_info: NodeInfo::None,
             path: path.path().clone()
@@ -94,7 +95,7 @@ fn pat_to_assignee_expr(pat: &Pat) -> Option<Expr> {
                     elements: slice
                         .components()
                         .prefix()
-                        .map(pat_to_assignee_expr)
+                        .map(|pat| pat_to_assignee_expr(sem, pat))
                         .collect::<Option<Vec<_>>>()?
                         .into(),
                 }
@@ -104,7 +105,7 @@ fn pat_to_assignee_expr(pat: &Pat) -> Option<Expr> {
             node_info: NodeInfo::None,
             fields: tuple
                 .fields()
-                .map(pat_to_assignee_expr)
+                .map(|pat| pat_to_assignee_expr(sem, pat))
                 .collect::<Option<Vec<_>>>()?
                 .into(),
         }))),

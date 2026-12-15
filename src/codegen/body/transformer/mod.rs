@@ -98,7 +98,12 @@ fn needs_statement_form(expr: &Expr) -> bool {
         block.statements().next().is_some() || block.tail_expr().is_some_and(is_divergent_tail)
     }
     match expr {
-        Expr::BlockExpr(block) => block_needs_statement_form(block),
+        // async blocks etc. are expressions (lambdas) in C#
+        Expr::BlockExpr(block)
+            if matches!(block.modifier(), None | Some(eir::BlockModifier::Unsafe)) =>
+        {
+            block_needs_statement_form(block)
+        }
         Expr::IfExpr(if_expr) => {
             let mut if_expr = if_expr;
             loop {
@@ -134,6 +139,7 @@ fn is_divergent_tail(expr: &Expr) -> bool {
 
 mod block_expr;
 mod expand_macro_like_functions;
+mod hoist_statement_forms;
 mod implicit_returns;
 mod label_breaks;
 mod match_or_pattern_definition;
@@ -147,6 +153,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     }
 
     accept!(try_to_match::TryToMatch);
+    accept!(hoist_statement_forms::HoistStatementForms);
     accept!(implicit_returns::ImplicitReturns);
     accept!(expand_macro_like_functions::ExpandMacroLikeFunctions);
     accept!(block_expr::ExpandBlockExpr);
