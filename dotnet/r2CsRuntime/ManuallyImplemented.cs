@@ -34,72 +34,21 @@ public static partial class crt_Std
         }
     }
 
-    public static class mod_Fs
-    {
-        public class s_File {}
-
-        //[Union]
-        public class s_FileType
-        {
-            public bool m_IsDir() => throw null;
-            public bool m_IsFile() => throw null;
-        }
-
-        public class s_Metadata
-        {
-            public s_FileType m_FileType() => throw null;
-        }
-
-        public class s_ReadDir
-        {
-        }
-
-        public class s_DirEntry
-        {
-            public string m_FileName() => throw null;
-            public crt_Core.mod_Result.s_Result<s_FileType, crt_Core.mod_Io.mod_Error.s_Error> m_FileType() => throw null;
-            public crt_Core.mod_Result.s_Result<s_Metadata, crt_Core.mod_Io.mod_Error.s_Error> m_Metadata() => throw null;
-        }
-    }
 
 
 
 }
 
-public static class crt_FuturesCore
+public static partial class crt_FuturesCore
 {
-    public static class mod_Stream
+    public static partial class mod_Stream
     {
-        public interface t_Stream<P_Item>
-        {
-        }
-
         public interface t_TryStream<A_OK, A_Error>
         {
         }
     }
 }
 
-public static class crt_FuturesIo
-{
-    public static class mod_IfStd
-    {
-        public interface t_AsyncWrite
-        {
-        }
-        public interface t_AsyncRead
-        {
-        }
-
-        public interface t_AsyncBufRead : t_AsyncRead
-        {
-        }
-
-        public interface t_AsyncSeek
-        {
-        }
-    }
-}
 
 public static class crt_SerdeJson
 {
@@ -212,9 +161,9 @@ public static class crt_SerdeJson
     }
 }
 
-public static class crt_FuturesUtil
+public static partial class crt_FuturesUtil
 {
-    public static class mod_Io
+    public static partial class mod_Io
     {
         public static class mod_AllowStd
         {
@@ -224,23 +173,6 @@ public static class crt_FuturesUtil
             }
         }
 
-        public static class mod_Copy
-        {
-            public static RustTask<crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Io.mod_Error.s_Error>> m_Copy<Src, Dst>(Src src, Dst dst) => throw null;
-        }
-
-        public static partial class mod_BufReader
-        {
-            public partial class s_BufReader<T> : crt_FuturesIo.mod_IfStd.t_AsyncBufRead, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_Core.mod_Marker.t_Unpin
-            {
-                public static s_BufReader<T> m_New(T value) => throw null;
-
-                public async RustTask<crt_Core.mod_Result.s_Result<nuint, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadLine(crt_Alloc.mod_String.s_String lBuffer0)
-                {
-                    throw new NotImplementedException();
-                }
-            }
-        }
     }
 
     public static class mod_Stream
@@ -303,24 +235,6 @@ public static class crt_SerdePathToError
     }
 }
 
-
-public static partial class crt_Tokio
-{
-    public static partial class mod_Fs
-    {
-        public static class mod_ReadDir
-        {
-            public class s_DirEntry
-            {
-                
-            }
-            public class s_ReadDir
-            {
-                
-            }
-        }
-    }
-}
 
 public static partial class crt_AsyncZip
 {
@@ -430,17 +344,15 @@ public static class FutureExt
     }
 }
 
-public static class StreamExt
+public static partial class StreamExt
 {
     extension<T>(crt_FuturesCore.mod_Stream.t_Stream<T> self)
     {
-        public RustTask<crt_Core.mod_Option.s_Option<T>> m_Next() => throw null;
         public crt_FuturesCore.mod_Stream.t_Stream<U> m_FilterMap<U>(Func<T, RustTask<crt_Core.mod_Option.s_Option<U>>> f) => throw null;
     }
 
     extension<T, E>(crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self)
     {
-        public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>> m_TryNext() => throw null;
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_TryFilterMap<U>(Func<T, RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>>> f) => throw null;
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) => throw null;
 
@@ -448,23 +360,11 @@ public static class StreamExt
     }
 }
 
-public static class FuturesIoExt
+public static partial class FuturesIoExt
 {
     extension(crt_FuturesIo.mod_IfStd.t_AsyncSeek self)
     {
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_Seek(crt_Std.mod_Io.s_SeekFrom path) => throw null;
-    }
-
-    extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
-    {
-        public RustTask<crt_Core.mod_Result.s_Result<nuint, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> data) => throw null;
-        public RustTask<crt_Core.mod_Result.s_Result<nuint, crt_Core.mod_Io.mod_Error.s_Error>> m_ReadToString(crt_Alloc.mod_String.s_String data) => throw null; // TODO
-    }
-    
-    extension(crt_FuturesIo.mod_IfStd.t_AsyncWrite self)
-    {
-        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_WriteAll(Slice<byte> data) => throw null;
-        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>> m_Flush() => throw null;
     }
 }
 
