@@ -185,13 +185,13 @@ public sealed class RepositoryJsonTest
 {
     private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
 
-    // the transpiled RemoteRepository::from_json_value / to_json_value on top of the hand-written json module.
-    // No "name": vrc-get (vpai-fork) parses "url" from get_opt("name"), so a name that is not a URL fails there.
+    // the transpiled RemoteRepository::from_json_value / to_json_value on top of the hand-written json module
     [Fact]
     public void RemoteRepositoryRoundTrip()
     {
         const string json = """
             {
+              "name": "Example",
               "id": "com.example.repo",
               "url": "https://example.com/index.json",
               "extra": 1.5,
@@ -214,6 +214,8 @@ public sealed class RepositoryJsonTest
             crt_VrcGetVpm.mod_Repository.mod_Remote.s_RemoteRepository.m_FromJsonValue));
 
         Assert.True(repo.f_id.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some { f_0: var id } && id.ToString() == "com.example.repo");
+        Assert.True(repo.f_name.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some { f_0: var name } && name.ToString() == "Example");
+        Assert.True(repo.f_url.Value is crt_Core.mod_Option.s_Option<System.Uri>.v_Some { f_0: var url } && url.ToString() == "https://example.com/index.json");
         Assert.True(repo.f_packages.m_Len() == 1);
 
         var written = Encoding.UTF8.GetString(Unwrap(crt_VrcGetVpm.mod_Utils.mod_Json.m_ToVecPrettyOsEol(repo.m_ToJsonValue())).m_Deref().AsSpan().ToArray());

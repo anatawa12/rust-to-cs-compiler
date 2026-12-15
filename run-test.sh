@@ -2,6 +2,15 @@
 
 set -eu
 
+# Changes to vrc-get that are not on vpai-fork yet (see CLAUDE.md). Applied to the working tree, not committed.
+for patch in vrc-get-patches/*.patch; do
+  [ -e "$patch" ] || continue
+  if git -C vrc-get apply --reverse --check "../$patch" 2>/dev/null; then
+    continue # already applied
+  fi
+  git -C vrc-get apply "../$patch"
+done
+
 cargo build --release
 
 time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd/excore --crate-name=excore > dotnet/r2CsRuntime/Core/Generated.cs.tmp \
