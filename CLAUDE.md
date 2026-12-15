@@ -1,0 +1,64 @@
+# rust-to-cs-compiler
+
+rust-analyzer の HIR を使って Rust を C# に変換するトランスパイラ。
+目標は vrc-get-vpm (submodule `vrc-get/vrc-get-vpm`) を C# に変換して VPMPackageAutoInstaller で使うこと。
+
+- `design/design-v1.md` は古い。方針の参考程度にとどめ、現在の実装 (`src/`) と最近のコミットを優先すること。
+- 変換対象は自分たちの Rust コードのみで、unsafe は使わない。Rust の事情が大きいコードは `#[cfg(not(r2cs))]` で外し、C# の手書き実装に任せてよい。
+
+## 構成
+
+- `src/`: トランスパイラ本体 (`src/codegen/`)
+- `ra_internal/`: rust-analyzer の内部 API (`hir_ty` など API 境界でない crate) にアクセスしてよい唯一の crate。本体からは直接使わない。
+- `patched/`: `prepare.sh` が生成するパッチ済み `ra_ap_hir`。`Cargo.toml` の `[patch.crates-io]` から参照される。
+  パッチはすべて rust-analyzer に upstream 済みまたは upstream 中のもの。ra (`ra_ap_*`) を更新するときは、新しいバージョンに取り込まれたパッチを `prepare.sh` から外す。全部取り込まれていれば `prepare.sh` の呼び出しと `[patch.crates-io]` を削除し、パッチなしに戻す。
+- `exstd/`: C# 側の core / alloc / std を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
+- `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
+- `test_ra_analyze_only/`: rust-analyzer の解析だけを試す別ツール。変換処理には関与しない。
+- `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
+
+## vrc-get submodule
+
+`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
+
+- vrc-get の変更は原則避け、トランスパイラ側か手書き実装で対応する。
+- どうしても必要な場合は変更してよいが、`vpai-fork` 以外には push しない。push できない場合は submodule 内でコミットだけして、必要な変更内容をユーザーに伝える。
+
+## r2cs 属性
+
+変換時は `cfg(r2cs)` が有効になる。変換の挙動を制御する属性は `#[cfg_attr(r2cs, ...)]` で付ける。属性を追加・変更したらこの一覧も更新すること。
+
+- `#[cfg(not(r2cs))]`: 変換対象から外す。
+- `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。
+- `r2cs_inline`: マクロに付けると、呼び出し箇所で展開して変換する。
+- `r2cs_name_override = "Name"`: 関数や crate の C# 名を指定する。
+- `r2cs_trait_first`: trait に付けると、それを実装する型を C# 上でその trait (interface) 型として表す。`Future` と `Iterator` は常に trait first。
+- `r2cs_no_trait_first`: 型に付けると、trait first の対象から外す。
+
+## 作業ループ
+
+1. `./run-test.sh`: トランスパイラをビルドし、exstd と vrc-get-vpm を変換する。最後に `Out.bak.cs` との diff を表示する。diff があると `git diff --no-index` が終了コード 1 を返すが、失敗ではない。
+2. `cd dotnet && dotnet build` などで検証する。
+3. 検証が済んだら `./copy.sh` で `Out.bak.cs` を更新する。更新を溜めると diff の範囲が追えなくなるので、区切りごとに行う。
+
+`Out.cs` / `Out.bak.cs` / `Generated.cs` は git 管理外で、`dotnet build` の前に `./run-test.sh` で生成しておく必要がある。`Out.bak.cs` が無い場合は、最初に `./run-test.sh` の後すぐ `./copy.sh` して基準を作る。
+
+## WIP ファイル
+
+以下は WIP のため作業ブランチでは追跡しない (`.git/info/exclude` で除外)。`wip-files` ブランチで管理している。
+
+- `dotnet/r2CsRuntime/ManuallyImplemented.cs`
+- `dotnet/r2CsNative/ManualImpl.cs`
+- `dotnet/r2CsNative/ManualImpl_SimpleJsonCompat.cs`
+- `dotnet/r2CsNative/SimpleJson.cs`
+- `sync-wip.sh`
+
+ルール:
+
+- 作業ブランチには add しない (`git add -A` などで混ぜない)。
+- 変更したら、作業ブランチを先にコミットしてから `./sync-wip.sh "メッセージ"` で `wip-files` に push する。コミットには作業ブランチの HEAD が `Main-Commit:` trailer として記録される。
+- 実装が完成したら、`dotnet/r2CsRuntime/Alloc/`、`Core/`、`Std/` など追跡されているファイルへ移す。移動先の作業ブランチへのコミットと、WIP ファイルからの削除 (`sync-wip.sh`) は同じタイミングで行う。
+
+## ブランチ
+
+原則 `rust-analyzer-based` のまま作業し、新しいブランチは切らない。
