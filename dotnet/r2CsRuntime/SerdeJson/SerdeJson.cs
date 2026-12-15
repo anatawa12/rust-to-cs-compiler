@@ -1,0 +1,69 @@
+using Anatawa12.SimpleJson;
+using r2CsRuntime;
+
+namespace VrcGetVpm;
+
+// The part of serde_json that vrc-get-vpm uses outside its (hand-written) utils::json module.
+// Values are SimpleJson values (null | bool | double | string | List<object> | JsonObj), shared by reference
+// with the JSON tree they come from, so `&mut Value` / `&mut Map` edits are visible in that tree.
+public static class crt_SerdeJson
+{
+    public static class mod_Map
+    {
+        // serde_json::Map<String, Value> with preserve_order
+        public sealed class s_Map<K, V>
+        {
+            internal readonly JsonObj Json;
+
+            internal s_Map(JsonObj json) => Json = json;
+
+            public crt_Core.mod_Option.s_Option<mod_Value.s_Value> m_Insert(crt_Alloc.mod_String.s_String key, mod_Value.s_Value value)
+            {
+                var name = key.ToString();
+                var old = Json.TryGet(name, JsonType.Any, out var oldValue)
+                    ? crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_Some.ctor(new mod_Value.s_Value(oldValue))
+                    : crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_None.instance;
+                Json.Put(name, value.Json, JsonType.Any);
+                return old;
+            }
+
+            public crt_Core.mod_Option.s_Option<mod_Value.s_Value> m_Remove(RustStr key) =>
+                Json.SwapRemove(key.ToString(), out var value)
+                    ? crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_Some.ctor(new mod_Value.s_Value(value))
+                    : crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_None.instance;
+        }
+    }
+
+    public static class mod_Value
+    {
+        // serde_json::Value. Not a union wrapper: only constructors and accessors are needed.
+        public sealed class s_Value
+        {
+            internal readonly object? Json;
+
+            internal s_Value(object? json) => Json = json;
+
+            public static class v_String
+            {
+                public static s_Value ctor(crt_Alloc.mod_String.s_String f_0) => new(f_0.ToString());
+            }
+
+            public crt_Core.mod_Option.s_Option<mod_Map.s_Map<crt_Alloc.mod_String.s_String, s_Value>> m_AsObjectMut() =>
+                Json is JsonObj obj
+                    ? crt_Core.mod_Option.s_Option<mod_Map.s_Map<crt_Alloc.mod_String.s_String, s_Value>>.v_Some.ctor(new(obj))
+                    : crt_Core.mod_Option.s_Option<mod_Map.s_Map<crt_Alloc.mod_String.s_String, s_Value>>.v_None.instance;
+        }
+    }
+
+    public static class mod_Error
+    {
+        // serde_json::Error. vrc-get-vpm only converts it to io::Error (see crt_Core.mod_Io.mod_Error.s_Error.m_From).
+        public sealed class s_Error(string message) : crt_Core.mod_Fmt.t_Display
+        {
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) =>
+                ((crt_Alloc.mod_String.s_String)message).DisplayFmt(p_0);
+
+            public override string ToString() => message;
+        }
+    }
+}

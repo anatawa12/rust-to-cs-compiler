@@ -1,0 +1,373 @@
+using System.IO;
+using System.Text;
+using Anatawa12.SimpleJson;
+using r2CsRuntime;
+using IoError = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
+using IoErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
+using s_String = VrcGetVpm.crt_Alloc.mod_String.s_String;
+using t_Display = VrcGetVpm.crt_Core.mod_Fmt.t_Display;
+
+namespace VrcGetVpm;
+
+using static crt_Core.mod_Result;
+using static crt_Core.mod_Option;
+
+// vrc-get-vpm src/utils/json.rs (the module is r2cs_native), on top of SimpleJson.
+//
+// Differences from Rust:
+// - Values are SimpleJson values (null | bool | double | string | List<object> | JsonObj).
+//   Numbers are double, so `1.0` is written back as `1`.
+// - Getting a value (get_opt, get_req, iteration) shares the value with the parent instead of cloning it.
+//   vrc-get-vpm only mutates objects it built or parsed itself, and clones explicitly before keeping a copy
+//   (`raw.clone()`), so m_Clone deep-copies.
+// - Error messages are not the same as Rust's.
+public partial class crt_VrcGetVpm
+{
+    public partial class mod_Utils
+    {
+        public partial class mod_Json
+        {
+            private const string RootPath = "<root>";
+            private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+            private static string JoinPath(string parent, string name) => parent == RootPath ? name : $"{parent}.{name}";
+
+            private static object? DeepClone(object? json)
+            {
+                switch (json)
+                {
+                    case JsonObj obj:
+                    {
+                        var result = new JsonObj();
+                        foreach (var (key, value) in obj)
+                            result.Add(key, DeepClone(value));
+                        return result;
+                    }
+                    case List<object> list:
+                        return list.Select(DeepClone).ToList();
+                    default:
+                        // null, bool, double and string are immutable
+                        return json;
+                }
+            }
+
+            private static string TypeName(object? json) => json switch
+            {
+                null => "null",
+                bool => "bool",
+                double => "number",
+                string => "string",
+                List<object> => "array",
+                JsonObj => "object",
+                _ => throw new InvalidOperationException($"not a json value: {json.GetType()}"),
+            };
+
+            // returns true when no data stored in the file
+            // typical case is filled with '0' when system crashes, but user may manually reset the file
+            private static bool IsBlank(byte[] buf) => buf.All(b => b is (byte)' ' or 0);
+
+            private static async RustTask<s_Result<byte[], IoError>> ReadToEnd<A_FileStream>(A_FileStream file)
+                where A_FileStream : crt_FuturesIo.mod_IfStd.t_AsyncRead
+            {
+                try
+                {
+                    return await IoTasks.Catch(async () =>
+                    {
+                        var stream = file.AsStream();
+                        var buffer = new MemoryStream();
+                        await IoTasks.Await(ct => stream.CopyToAsync(buffer, 81920, ct));
+                        return buffer.ToArray();
+                    });
+                }
+                finally
+                {
+                    (file as IDisposable)?.Dispose();
+                }
+            }
+
+            public static async RustTask<s_Result<T, IoError>> m_LoadJson<T, A_DirEntry, A_ReadDirStream, A_FileStream>(
+                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io,
+                crt_Std.mod_Path.s_Path path, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
+                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
+                where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
+                where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+            {
+                switch ((await io.m_Open(path)).Value)
+                {
+                    case s_Result<A_FileStream, IoError>.v_Err { f_0: var error }:
+                        return s_Result<T, IoError>.v_Err.ctor(error);
+                    case s_Result<A_FileStream, IoError>.v_Ok { f_0: var file }:
+                        return (await ReadToEnd(file)).m_AndThen(data => m_ParseJsonFile(data, path.m_Display(), parser));
+                    default:
+                        throw new InvalidOperationException();
+                }
+            }
+
+            public static async RustTask<s_Result<s_Option<T>, IoError>> m_TryLoadJson<T, A_DirEntry, A_ReadDirStream, A_FileStream>(
+                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io,
+                crt_Std.mod_Path.s_Path path, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
+                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
+                where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
+                where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+            {
+                switch ((await io.m_Open(path)).Value)
+                {
+                    case s_Result<A_FileStream, IoError>.v_Err { f_0: var error }:
+                        return error.m_Kind() == IoErrorKind.v_NotFound.instance
+                            ? s_Result<s_Option<T>, IoError>.v_Ok.ctor(s_Option<T>.v_None.instance)
+                            : s_Result<s_Option<T>, IoError>.v_Err.ctor(error);
+                    case s_Result<A_FileStream, IoError>.v_Ok { f_0: var file }:
+                        switch ((await ReadToEnd(file)).Value)
+                        {
+                            case s_Result<byte[], IoError>.v_Err { f_0: var error }:
+                                return s_Result<s_Option<T>, IoError>.v_Err.ctor(error);
+                            case s_Result<byte[], IoError>.v_Ok { f_0: var data }:
+                                if (IsBlank(data))
+                                    return s_Result<s_Option<T>, IoError>.v_Ok.ctor(s_Option<T>.v_None.instance);
+                                return m_ParseJsonFile(data, path.m_Display(), parser).m_Map(s_Option<T>.v_Some.ctor);
+                            default:
+                                throw new InvalidOperationException();
+                        }
+                    default:
+                        throw new InvalidOperationException();
+                }
+            }
+
+            public static s_Result<T, IoError> m_ParseJsonFile<T>(Slice<byte> data, object source, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
+            {
+                var span = data.AsSpan();
+                ReadOnlySpan<byte> bom = [0xEF, 0xBB, 0xBF];
+                if (span.StartsWith(bom)) span = span.Slice(bom.Length);
+
+                object? json;
+                try
+                {
+                    json = new JsonParser(StrictUtf8.GetString(span.ToArray())).Parse(JsonType.Any);
+                }
+                catch (Exception e) when (e is InvalidOperationException or DecoderFallbackException)
+                {
+                    return s_Result<T, IoError>.v_Err.ctor(IoError.New(IoErrorKind.v_InvalidData.instance, $"syntax error loading {source}: {e.Message}"));
+                }
+
+                return parser(new s_JsonValue(json, RootPath)).m_MapErr(e =>
+                    IoError.New(IoErrorKind.v_InvalidData.instance, $"syntax error loading {source}: {e}"));
+            }
+
+            public static s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError> m_ToVecPrettyOsEol(s_JsonValue value) =>
+                s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Ok.ctor(
+                    new crt_Alloc.mod_Vec.s_Vec<byte>(StrictUtf8.GetBytes(JsonWriter.Write(value._json))));
+
+            public static async RustTask<s_Result<ValueTuple, IoError>> m_SaveJson<A_DirEntry, A_ReadDirStream, A_FileStream>(
+                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io, crt_Std.mod_Path.s_Path path, s_JsonValue data)
+                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
+                where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
+                where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+            {
+                var parent = path.m_Parent().m_UnwrapOr(Helpers.Str(""u8));
+                if ((await io.m_CreateDirAll(parent)).Value is s_Result<ValueTuple, IoError>.v_Err { f_0: var createError })
+                    return s_Result<ValueTuple, IoError>.v_Err.ctor(createError);
+                switch (m_ToVecPrettyOsEol(data).Value)
+                {
+                    case s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Err { f_0: var error }:
+                        return s_Result<ValueTuple, IoError>.v_Err.ctor(error);
+                    case s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Ok { f_0: var bytes }:
+                        return await io.m_WriteAtomic(path, bytes.m_Deref());
+                    default:
+                        throw new InvalidOperationException();
+                }
+            }
+
+            public sealed partial class s_JsonValue
+            {
+                internal readonly object? _json;
+                internal readonly string _path;
+
+                internal s_JsonValue(object? json, string path)
+                {
+                    _json = json;
+                    _path = path;
+                }
+
+                public static s_JsonValue m_Default() => new(null, RootPath);
+                public s_JsonValue m_Clone() => new(DeepClone(_json), _path);
+
+                public static s_JsonValue m_From(s_JsonObject obj) => new(obj._json, obj._path);
+                public static s_JsonValue m_From(RustStr value) => new(value.ToString(), RootPath);
+
+                public s_Option<T> m_Map<T>(Func<s_JsonValue, T> f) =>
+                    _json is null ? s_Option<T>.v_None.instance : s_Option<T>.v_Some.ctor(f(this));
+
+                public s_Result<s_Option<T>, E> m_TryMap<T, E>(Func<s_JsonValue, s_Result<T, E>> f) =>
+                    _json is null
+                        ? s_Result<s_Option<T>, E>.v_Ok.ctor(s_Option<T>.v_None.instance)
+                        : f(this).m_Map(s_Option<T>.v_Some.ctor);
+
+                public s_Result<s_JsonObject, s_JsonError> m_IntoObject() =>
+                    _json is JsonObj obj
+                        ? s_Result<s_JsonObject, s_JsonError>.v_Ok.ctor(new s_JsonObject(obj, _path))
+                        : s_Result<s_JsonObject, s_JsonError>.v_Err.ctor(Unexpected("Object"));
+
+                public s_Result<s_String, s_JsonError> m_IntoString() =>
+                    _json is string str
+                        ? s_Result<s_String, s_JsonError>.v_Ok.ctor((s_String)str)
+                        : s_Result<s_String, s_JsonError>.v_Err.ctor(Unexpected("string"));
+
+                public s_Result<s_Option<T>, s_JsonError> m_ParseOpt<T, E>(Func<s_String, s_Result<T, E>> parser)
+                    where E : t_Display
+                    => m_TryMap(x => x.m_ParseReq(parser));
+
+                public s_Result<T, s_JsonError> m_ParseReq<T, E>(Func<s_String, s_Result<T, E>> parser)
+                    where E : t_Display
+                    => m_IntoString().m_AndThen(value =>
+                        parser(value).m_MapErr(x => s_JsonError.InvalidValue(x.m_ToString().ToString(), _path)));
+
+                // E = String (not t_Display in C#)
+                public s_Result<s_Option<T>, s_JsonError> m_ParseOpt<T>(Func<s_String, s_Result<T, s_String>> parser)
+                    => m_TryMap(x => x.m_ParseReq(parser));
+
+                public s_Result<T, s_JsonError> m_ParseReq<T>(Func<s_String, s_Result<T, s_String>> parser)
+                    => m_IntoString().m_AndThen(value =>
+                        parser(value).m_MapErr(x => s_JsonError.InvalidValue(x.ToString(), _path)));
+
+                public s_Result<s_JsonArray, s_JsonError> m_IntoArray() =>
+                    _json is List<object> array
+                        ? s_Result<s_JsonArray, s_JsonError>.v_Ok.ctor(new s_JsonArray(array, _path))
+                        : s_Result<s_JsonArray, s_JsonError>.v_Err.ctor(Unexpected("array"));
+
+                public s_Result<bool, s_JsonError> m_IntoBool() =>
+                    _json is bool value
+                        ? s_Result<bool, s_JsonError>.v_Ok.ctor(value)
+                        : s_Result<bool, s_JsonError>.v_Err.ctor(Unexpected("bool"));
+
+                public s_JsonError m_UnexpectedTypeError(RustStr expected) => Unexpected(expected.ToString());
+
+                private s_JsonError Unexpected(string expected) =>
+                    new($"unexpected value: {TypeName(_json)}, expected: {expected}, in: {_path}");
+            }
+
+            public sealed partial class s_JsonObject
+            {
+                internal readonly JsonObj _json;
+                internal readonly string _path;
+
+                internal s_JsonObject(JsonObj json, string path)
+                {
+                    _json = json;
+                    _path = path;
+                }
+
+                public static s_JsonObject m_New() => new(new JsonObj(), RootPath);
+                public static s_JsonObject m_Default() => m_New();
+                public s_JsonObject m_Clone() => new((JsonObj)DeepClone(_json)!, _path);
+
+                public bool m_IsEmpty() => _json.Count == 0;
+
+                public s_JsonValue m_GetOpt(RustStr key) =>
+                    new(_json.TryGet(key.ToString(), JsonType.Any, out var value) ? value : null, JoinPath(_path, key.ToString()));
+
+                public s_Result<s_JsonValue, s_JsonError> m_GetReq(RustStr key) =>
+                    _json.TryGet(key.ToString(), JsonType.Any, out var value)
+                        ? s_Result<s_JsonValue, s_JsonError>.v_Ok.ctor(new(value, JoinPath(_path, key.ToString())))
+                        : s_Result<s_JsonValue, s_JsonError>.v_Err.ctor(new($"missing value: {key}, at: {_path}"));
+
+                public crt_SerdeJson.mod_Value.s_Value m_GetOrInsertMut(RustStr key, s_JsonValue value) =>
+                    new(_json.GetOrPut(key.ToString(), () => value._json, JsonType.Any));
+
+                public s_Option<crt_SerdeJson.mod_Value.s_Value> m_GetMut(RustStr key) =>
+                    _json.TryGet(key.ToString(), JsonType.Any, out var value)
+                        ? s_Option<crt_SerdeJson.mod_Value.s_Value>.v_Some.ctor(new(value))
+                        : s_Option<crt_SerdeJson.mod_Value.s_Value>.v_None.instance;
+
+                // IntoJsonValue impls
+                public void m_Insert(RustStr key, s_JsonValue value) => Put(key, value._json);
+                public void m_Insert(RustStr key, s_JsonObject value) => Put(key, value._json);
+                public void m_Insert(RustStr key, s_JsonArray value) => Put(key, value._array);
+                public void m_Insert(RustStr key, bool value) => Put(key, value);
+                public void m_Insert(RustStr key, RustStr value) => Put(key, value.ToString());
+                public void m_Insert(RustStr key, s_String value) => Put(key, value.ToString());
+                public void m_Insert(RustStr key, s_Option<RustStr> value) => Put(key, value.m_Map(x => x.ToString()).m_UnwrapOr(null!));
+                public void m_Insert(RustStr key, Slice<RustStr> value) => Put(key, value.Select(x => (object)x.ToString()).ToList());
+
+                private void Put(RustStr key, object? value) => _json.Put(key.ToString(), value, JsonType.Any);
+
+                public void m_Remove(RustStr key) => _json.SwapRemove(key.ToString(), out _);
+
+                public IEnumerator<s_Result<(T, s_JsonValue), s_JsonError>> m_IntoKeysParsed<T, E>(Func<s_String, s_Result<T, E>> parser)
+                    where E : t_Display
+                {
+                    foreach (var (key, value) in _json)
+                    {
+                        var path = JoinPath(_path, key);
+                        yield return parser((s_String)key).Value switch
+                        {
+                            s_Result<T, E>.v_Ok { f_0: var parsed } => s_Result<(T, s_JsonValue), s_JsonError>.v_Ok.ctor((parsed, new s_JsonValue(value, path))),
+                            s_Result<T, E>.v_Err { f_0: var err } => s_Result<(T, s_JsonValue), s_JsonError>.v_Err.ctor(s_JsonError.InvalidValue(err.m_ToString().ToString(), path)),
+                            _ => throw new InvalidOperationException(),
+                        };
+                    }
+                }
+
+                public IEnumerator<(s_String, s_JsonValue)> m_IntoIter()
+                {
+                    foreach (var (key, value) in _json)
+                        yield return ((s_String)key, new s_JsonValue(value, JoinPath(_path, key)));
+                }
+
+                // FromIterator<(K: Into<String>, V: IntoJsonValue)>
+                private static s_JsonObject FromPairs<K, V>(IEnumerator<(K, V)> iterator, Func<K, string> key, Func<V, object?> value)
+                {
+                    var obj = new JsonObj();
+                    while (iterator.MoveNext())
+                        obj.Put(key(iterator.Current.Item1), value(iterator.Current.Item2), JsonType.Any);
+                    return new s_JsonObject(obj, RootPath);
+                }
+
+                public static s_JsonObject m_FromIter(IEnumerator<(RustStr, RustStr)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
+                public static s_JsonObject m_FromIter(IEnumerator<(RustStr, s_String)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
+                public static s_JsonObject m_FromIter(IEnumerator<(s_String, s_String)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
+                public static s_JsonObject m_FromIter(IEnumerator<(s_String, s_JsonValue)> iterator) => FromPairs(iterator, k => k.ToString(), v => v._json);
+            }
+
+            public sealed partial class s_JsonArray
+            {
+                internal readonly List<object> _array;
+                private readonly string _path;
+
+                internal s_JsonArray(List<object> array, string path)
+                {
+                    _array = array;
+                    _path = path;
+                }
+
+                public IEnumerator<s_JsonValue> m_IntoIter()
+                {
+                    for (var i = 0; i < _array.Count; i++)
+                        yield return new s_JsonValue(_array[i], JoinPath(_path, i.ToString()));
+                }
+
+                // FromIterator<T: IntoJsonValue>
+                private static s_JsonArray FromValues<T>(IEnumerator<T> iterator, Func<T, object?> value)
+                {
+                    var list = new List<object>();
+                    while (iterator.MoveNext())
+                        list.Add(value(iterator.Current)!);
+                    return new s_JsonArray(list, RootPath);
+                }
+
+                public static s_JsonArray m_FromIter(IEnumerator<RustStr> iterator) => FromValues(iterator, x => x.ToString());
+                public static s_JsonArray m_FromIter(IEnumerator<s_String> iterator) => FromValues(iterator, x => x.ToString());
+                public static s_JsonArray m_FromIter(IEnumerator<s_JsonValue> iterator) => FromValues(iterator, x => x._json);
+            }
+
+            public sealed partial class s_JsonError(string message) : t_Display
+            {
+                internal static s_JsonError InvalidValue(string description, string at) => new($"invalid value: {description}, in: {at}");
+
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) =>
+                    ((s_String)message).DisplayFmt(p_0);
+
+                public override string ToString() => message;
+            }
+        }
+    }
+}
