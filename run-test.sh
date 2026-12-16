@@ -29,6 +29,16 @@ time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd
   && cat < dotnet/r2CsRuntime/Indexmap/Generated.cs.tmp > dotnet/r2CsRuntime/Indexmap/Generated.cs
 rm dotnet/r2CsRuntime/Indexmap/Generated.cs.tmp
 
+# the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
+mkdir -p dotnet/r2CsFixture.Tests/Generated
+rm -f dotnet/r2CsFixture.Tests/Generated/*.cs
+for fixture in tests/fixtures/run/*/; do
+  name=$(basename "$fixture")
+  ./target/release/rust-to-cs-compiler --manifest-path="$fixture/Cargo.toml" --crate-name="$name" \
+    > "dotnet/r2CsFixture.Tests/Generated/$name.cs" 2> "dotnet/r2CsFixture.Tests/Generated/$name.log" \
+    || { cat "dotnet/r2CsFixture.Tests/Generated/$name.log"; exit 1; }
+done
+
 time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler \
   --manifest-path="./vrc-get/vrc-get-vpm/Cargo.toml" \
   --crate-name="vrc_get_vpm" \

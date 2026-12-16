@@ -6,6 +6,7 @@ mod impl_from;
 mod body;
 mod constructable;
 pub mod decl;
+pub mod diagnostics;
 mod dyn_compatibility;
 mod function_resolution;
 mod id_map;

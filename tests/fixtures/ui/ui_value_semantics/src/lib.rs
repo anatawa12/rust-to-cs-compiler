@@ -1,0 +1,84 @@
+//! Writes C# value semantics cannot keep (src/codegen/body/emitter/value_semantics.rs).
+//! Each `//~ ERROR` annotation names the error the transpiler reports on that line.
+
+#[derive(Clone, Copy)]
+pub struct Point {
+    pub x: u32,
+    pub y: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    A,
+    B,
+}
+
+// A: `&mut` to a C# value type is a copy of the value
+
+pub fn add_assign_through_ref(v: &mut u32) {
+    *v += 1; //~ ERROR r2cs_unsupported_write_through_value_type_ref
+}
+
+pub fn tuple_field_through_ref(t: &mut (u32, u32)) {
+    t.0 = 1; //~ ERROR r2cs_unsupported_write_through_value_type_ref
+}
+
+pub fn mut_ref_to_local() -> u32 {
+    let mut n = 0;
+    add_assign_through_ref(&mut n); //~ ERROR r2cs_unsupported_mut_ref_to_value_type
+    n
+}
+
+pub fn ref_mut_binding(o: &mut Option<u32>) {
+    if let Some(x) = o { //~ ERROR r2cs_unsupported_ref_mut_binding_to_value_type
+        *x += 1; //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    }
+}
+
+// B: a Copy struct / enum is a C# class shared by its copies
+
+pub fn field_of_copy_struct(p: &mut Point) {
+    p.x = 1; //~ ERROR r2cs_unsupported_write_into_shared_copy
+}
+
+pub fn field_of_copied_local() -> u32 {
+    let a = Point { x: 0, y: 0 };
+    let mut b = a;
+    b.x = 1; //~ ERROR r2cs_unsupported_write_into_shared_copy
+    a.x + b.y
+}
+
+pub fn replace_copy_enum(k: &mut Kind) {
+    *k = Kind::B; //~ ERROR r2cs_unsupported_write_into_shared_copy
+}
+
+// fine
+
+pub fn swap_locals() -> u32 {
+    let mut a = 1;
+    let mut b = 2;
+    core::mem::swap(&mut a, &mut b);
+    a
+}
+
+pub fn local_writes() -> u32 {
+    let mut n = 0;
+    n += 1;
+    let mut t = (1, 2);
+    t.0 = 3;
+    n + t.0
+}
+
+pub struct Holder {
+    pub items: Vec<u32>,
+    pub count: u32,
+}
+
+pub fn class_fields(h: &mut Holder) {
+    h.count = 1;
+    h.items.push(1);
+}
+
+pub fn kind_is_a(k: Kind) -> bool {
+    matches!(k, Kind::A)
+}

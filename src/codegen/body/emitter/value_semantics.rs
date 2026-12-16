@@ -7,8 +7,8 @@
 //! - A `Copy` struct or enum is a C# class, so a copy of it shares the object with the original,
 //!   and a write into one changes the other.
 //!
-//! Each case is a `tracing::error!` and an `r2cs_unsupported_*` name in the output, which makes the
-//! C# build fail at the place.
+//! Each case is reported by `diagnostics::error` with the `r2cs_unsupported_*` name that is also
+//! written into the output, which makes the C# build fail at the place.
 
 use super::*;
 
@@ -79,10 +79,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     fn report(&self, violation: Violation, node: &eir::Expr, code: Code) -> Code {
-        tracing::error!(
-            "{} at {}",
+        diagnostics::error(
+            violation.marker(),
             violation.describe(),
-            self.eir_sem.location(node)
+            self.eir_sem.location(node),
         );
         code!(violation.marker(), "(", code, ")")
     }
@@ -181,10 +181,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if !self.is_cs_value_type(&pointee) {
             return None;
         }
-        tracing::error!(
-            "a `ref mut` binding to a C# value type is a copy at {}",
-            self.eir_sem.location(pat)
+        let marker = "r2cs_unsupported_ref_mut_binding_to_value_type";
+        diagnostics::error(
+            marker,
+            "a `ref mut` binding to a C# value type is a copy of the value",
+            self.eir_sem.location(pat),
         );
-        Some("r2cs_unsupported_ref_mut_binding_to_value_type")
+        Some(marker)
     }
 }

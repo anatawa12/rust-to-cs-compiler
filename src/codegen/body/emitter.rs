@@ -6,6 +6,7 @@ use crate::codegen::body::eir::EirNode;
 use crate::codegen::body::semantics::{Binding, EirSemantics};
 use crate::codegen::constructable::{Constructable, ConstructableDef};
 use crate::codegen::decl::CsFunctionType;
+use crate::codegen::diagnostics;
 use crate::codegen::function_resolution::{ArgSource, ResolvedFunction};
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::CsTypeOption;
@@ -1112,9 +1113,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let code = code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")");
                     self.check_place_write(bin_expr.lhs(), expr, code)
                 } else {
-                    tracing::error!(
-                        "Assignment through a reference to a non-enum is not supported at {}",
-                        self.eir_sem.location(expr)
+                    diagnostics::error(
+                        "r2cs_unsupported_assignment_through_reference",
+                        "assignment through a reference to a non-enum is not supported",
+                        self.eir_sem.location(expr),
                     );
                     code!(
                         "r2cs_unsupported_assignment_through_reference(",
@@ -1820,7 +1822,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             let element = self.rust_type_to_cs(&element);
             format!("new r2CsRuntime.ArrayType<{element}>({len})")
         } else if ty.as_array_unsized(self.db).is_some() {
-            tracing::error!("static access to an array type without a known length: {ty:?}");
+            diagnostics::error(
+                "r2cs_unsupported_array_type_without_length",
+                "static access to an array type without a known length",
+                format_args!("{ty:?}"),
+            );
             "r2cs_unsupported_array_type_without_length".to_string()
         } else {
             self.rust_type_to_cs_options(ty, CsTypeOption::static_access())
@@ -1846,9 +1852,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if let eir::Expr::RefExpr(ref_expr) = arg {
             code!("ref ", self.emit_expr_str_ast(ref_expr.expr()))
         } else {
-            tracing::error!(
-                "mem::replace / take / swap through a reference variable is not supported at {}",
-                self.eir_sem.location(arg)
+            diagnostics::error(
+                "r2cs_unsupported_replace_through_reference",
+                "mem::replace / take / swap through a reference variable is not supported",
+                self.eir_sem.location(arg),
             );
             code!("ref r2cs_unsupported_replace_through_reference")
         }

@@ -2,3 +2,7 @@
 
 # created by prepare.sh
 /patched
+
+# lock files and builds of the test fixture crates
+/tests/fixtures/**/Cargo.lock
+/tests/fixtures/**/target
