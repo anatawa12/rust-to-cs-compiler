@@ -51,18 +51,14 @@ pub fn deferred_init(flag: bool) -> u32 {
     id(&resource)
 }
 
-// a temporary without a statement, or living to the end of the block
+// a temporary living to the end of the block or the loop body
 
 pub fn extended_temporary() -> u32 {
     let resource = &make(); //~ ERROR r2cs_unsupported_drop_extended_temporary
     id(resource)
 }
 
-pub fn temporary_in_closure() -> u32 {
-    let f = || id(&make()); //~ ERROR r2cs_unsupported_drop_temporary
-    f()
-}
-
-pub fn temporary_in_while_condition() {
-    while id(&make()) > 0 {} //~ ERROR r2cs_unsupported_drop_temporary
+pub fn temporary_in_while_let() {
+    // the temporaries of `while let` live through the body
+    while let 1 = id(&make()) {} //~ ERROR r2cs_unsupported_drop_temporary
 }

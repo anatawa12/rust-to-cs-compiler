@@ -23,6 +23,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         }
     }
 
+    pub(super) fn emit_drop_close(&self, close: &eir::DropCloseExpr) -> Code {
+        let eir::DropDecl::Scope(index) = close.scope() else {
+            unreachable!("the scope of DropCloseExpr");
+        };
+        let value = self.emit_expr_str_ast(close.expr());
+        code!(eir::DropDecl::scope_name(index), ".CloseScope(", value, ")")
+    }
+
     pub(super) fn emit_drop_move(&self, drop_move: &eir::DropMoveExpr) -> Code {
         let value = self.emit_expr_str_ast(drop_move.expr());
         let eir::Expr::PathExpr(path) = drop_move.expr() else {

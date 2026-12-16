@@ -17,7 +17,12 @@ def_transformer!(
     /// - A binding moved on every path is not disposed here: the receiver disposes it.
     /// - A temporary that is only borrowed or discarded is disposed at the end of its statement:
     ///   `d_tmp.Track(temp)` with `using var d_tmp = new DropScope();` before the statement and
-    ///   `d_tmp.Dispose();` after it. In a block tail it is disposed at the end of the block.
+    ///   `d_tmp.Dispose();` after it. Where Rust drops it inside the statement, `CloseScope`
+    ///   disposes it explicitly right after the value is made: `if` and `while` conditions
+    ///   (`while` on each evaluation), block tails (also of closures and match arms) and returned
+    ///   values. Those of `if let` live through the then branch, and `d_tmp.Dispose();` is at the
+    ///   start of the else branch and after the `if`. Those of `match` live to its end.
+    ///   `using var` disposes them when an exception leaves the statement.
     ///
     /// `drop(x)` is not a move but disposes early, as `Dispose` runs once.
     ///
@@ -94,6 +99,10 @@ struct TempScope {
     used: bool,
     /// errors to write before the statement, to fail the C# build there
     errors: Vec<&'static str>,
+    /// the scopes closed inside the statement (`CloseScope`), declared before it
+    nested: Vec<usize>,
+    /// the scopes ended after the statement (`if let`)
+    ends: Vec<usize>,
 }
 
 /// The walk is done twice: the first (`dispositions` is `None`) finds the moves of the bindings
@@ -228,10 +237,14 @@ impl<'db> Walker<'_, '_, 'db> {
             statements.extend(self.errors_and_scope_start(&scope));
             statements.push(stmt);
             if let Some(scope) = &scope
-                && scope.used
                 && !diverges
             {
-                statements.push(self.decl_stmt(DropDecl::ScopeEnd(scope.index)));
+                let ends = (scope.used.then_some(scope.index).into_iter())
+                    .chain(scope.ends.iter().copied())
+                    .collect::<Vec<_>>();
+                for index in ends {
+                    statements.push(self.decl_stmt(DropDecl::ScopeEnd(index)));
+                }
             }
             statements.extend(self.declarations_of(declared));
         }
@@ -242,9 +255,16 @@ impl<'db> Walker<'_, '_, 'db> {
             };
             self.push_temp_scope();
             self.walk_expr(tail, use_);
-            // disposed at the end of the block, after the value is made
             let scope = self.temp_scopes.pop().unwrap();
             statements.extend(self.errors_and_scope_start(&scope));
+            // disposed after the value is made, before the bindings of the block (Rust 2024). A
+            // tail in the statement form is left to `using` at the end of the block.
+            if let Some(scope) = &scope
+                && scope.used
+                && !is_statement_like(tail)
+            {
+                self.close(tail, scope.index);
+            }
         }
         block.statements = statements.into();
         self.frames.pop();
@@ -308,6 +328,8 @@ impl<'db> Walker<'_, '_, 'db> {
             index: 0,
             used: false,
             errors: vec![],
+            nested: vec![],
+            ends: vec![],
         }));
     }
 
@@ -318,8 +340,11 @@ impl<'db> Walker<'_, '_, 'db> {
             for error in &scope.errors {
                 statements.push(self.raw_stmt(code!(*error)));
             }
-            if scope.used {
-                statements.push(self.decl_stmt(DropDecl::Scope(scope.index)));
+            let starts = (scope.nested.iter().copied())
+                .chain(scope.used.then_some(scope.index))
+                .collect::<Vec<_>>();
+            for index in starts {
+                statements.push(self.decl_stmt(DropDecl::Scope(index)));
             }
         }
         statements
@@ -431,6 +456,25 @@ fn collect_ident_pats(pat: &Pat, result: &mut Vec<IdentPat>) {
     }
 }
 
+/// An expression emitted as statements, which `CloseScope` cannot wrap.
+fn is_statement_like(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::BlockExpr(_)
+            | Expr::IfExpr(_)
+            | Expr::MatchExpr(_)
+            | Expr::LoopExpr(_)
+            | Expr::WhileExpr(_)
+            | Expr::ForExpr(_)
+            | Expr::MacroStmts(_)
+            | Expr::ReturnExpr(_)
+            | Expr::BreakExpr(_)
+            | Expr::ContinueExpr(_)
+            | Expr::PanicExpr(_)
+            | Expr::RawCodeExpr(_)
+    )
+}
+
 fn is_diverging_stmt(stmt: &Stmt) -> bool {
     matches!(
         stmt,
@@ -469,6 +513,7 @@ impl<'db> Walker<'_, '_, 'db> {
             | Expr::ContinueExpr(_)
             | Expr::PanicExpr(_)
             | Expr::DropTrackExpr(_)
+            | Expr::DropCloseExpr(_)
             | Expr::DropMoveExpr(_)
             | Expr::DropDeclExpr(_) => false,
             Expr::PrefixExpr(prefix) => prefix.op_kind() != UnaryOp::Deref,
@@ -657,7 +702,11 @@ impl<'db> Walker<'_, '_, 'db> {
                 self.exit();
                 self.exit_ancestors += 1;
                 if let Some(value) = &mut e.as_mut().expr {
-                    self.walk_expr(value, Use::Move);
+                    // the temporaries are dropped after the value is made
+                    if let Some(index) = self.closed_scope(value)
+                    {
+                        self.close(value, index);
+                    }
                 }
                 self.exit_ancestors -= 1;
             }
@@ -801,7 +850,7 @@ impl<'db> Walker<'_, '_, 'db> {
                         if let Some(guard) = &mut arm.guard {
                             this.walk_expr(guard, Use::Move);
                         }
-                        this.walk_arm_expr(&mut arm.expr, declared, use_);
+                        this.walk_as_block(&mut arm.expr, declared, use_);
                     }
                 });
             }
@@ -809,10 +858,18 @@ impl<'db> Walker<'_, '_, 'db> {
                 let while_expr = while_expr.as_mut();
                 let mut declared = Vec::new();
                 self.declared_in_condition(&while_expr.condition, &mut declared);
+                let is_let = !declared.is_empty() || contains_let(&while_expr.condition);
                 self.conditional(|this| {
-                    this.without_temp_scope(|this| {
-                        this.walk_expr(&mut while_expr.condition, Use::Move)
-                    });
+                    let condition = &mut while_expr.condition;
+                    if is_let {
+                        // the temporaries live through the body
+                        this.without_temp_scope(|this| this.walk_expr(condition, Use::Move));
+                    } else if let Some(index) =
+                        this.closed_scope(condition)
+                    {
+                        // dropped on each evaluation
+                        this.close(condition, index);
+                    }
                     this.walk_block(&mut while_expr.loop_body, declared, Use::Move);
                 });
             }
@@ -828,18 +885,14 @@ impl<'db> Walker<'_, '_, 'db> {
             }
             Expr::ClosureExpr(closure) => {
                 let body = &mut closure.as_mut().body;
-                self.walk_deferred(|this| match body {
-                    Expr::BlockExpr(block) if block.modifier().is_none() => {
-                        this.walk_block(block, vec![], Use::Move)
-                    }
-                    body => this.without_temp_scope(|this| this.walk_expr(body, Use::Move)),
-                });
+                self.walk_deferred(|this| this.walk_as_block(body, vec![], Use::Move));
             }
             Expr::PathExpr(_)
             | Expr::Literal(_)
             | Expr::UnderscoreExpr(_)
             | Expr::RawCodeExpr(_)
             | Expr::DropTrackExpr(_)
+            | Expr::DropCloseExpr(_)
             | Expr::DropMoveExpr(_)
             | Expr::DropDeclExpr(_) => {}
         }
@@ -849,7 +902,22 @@ impl<'db> Walker<'_, '_, 'db> {
         let if_expr = if_expr.as_mut();
         let mut declared = Vec::new();
         self.declared_in_condition(&if_expr.condition, &mut declared);
-        self.walk_expr(&mut if_expr.condition, Use::Move);
+        let is_let = contains_let(&if_expr.condition);
+        let condition = &mut if_expr.condition;
+        let scope = self.closed_scope(condition);
+        // `if c`: dropped right after the condition. `if let`: the temporaries live through
+        // the then branch, and are dropped before the else branch (Rust 2024).
+        let else_scope = match scope {
+            Some(index) if is_let => {
+                self.end_after_statement(index);
+                Some(index)
+            }
+            Some(index) => {
+                self.close(condition, index);
+                None
+            }
+            None => None,
+        };
         self.conditional(|this| {
             this.walk_block(&mut if_expr.then_branch, declared, use_);
             match &mut if_expr.else_branch {
@@ -858,10 +926,81 @@ impl<'db> Walker<'_, '_, 'db> {
                 None => {}
             }
         });
+        if let Some(index) = else_scope {
+            let end = self.decl_stmt(DropDecl::ScopeEnd(index));
+            if_expr.else_branch = match if_expr.else_branch.take() {
+                Some(ElseBranch::Block(mut block)) => {
+                    let inner = block.as_mut();
+                    let mut statements = vec![end];
+                    statements.extend(super::take_eir(&mut inner.statements).into_vec());
+                    inner.statements = statements.into();
+                    Some(ElseBranch::Block(block))
+                }
+                // `else if ..` → `else { d_tmp.Dispose(); if .. }`
+                Some(ElseBranch::IfExpr(else_if)) => Some(ElseBranch::Block(new_eir_node!(BlockExpr {
+                    modifier: None,
+                    statements: vec![end].into(),
+                    tail_expr: Some(Expr::from(else_if)),
+                    node_info: NodeInfo::None,
+                }))),
+                None => None,
+            };
+        }
     }
 
-    /// The expression of a match arm, whose pattern declares `declared`.
-    fn walk_arm_expr(&mut self, expr: &mut Expr, declared: Vec<Declared<'db>>, use_: Use) {
+    /// Walks the expression (a moved value) in a scope of its own, declared before the innermost
+    /// statement, and returns the scope if a temporary is in it. Its temporaries are disposed by `close` or by
+    /// [`Self::end_after_statement`].
+    fn closed_scope(&mut self, expr: &mut Expr) -> Option<usize> {
+        self.push_temp_scope();
+        self.walk_expr(expr, Use::Move);
+        let scope = self.temp_scopes.pop().unwrap().unwrap();
+        match self.temp_scopes.last_mut() {
+            Some(Some(enclosing)) => {
+                enclosing.errors.extend(scope.errors);
+                enclosing.nested.extend(scope.nested);
+                enclosing.ends.extend(scope.ends);
+                if scope.used {
+                    enclosing.nested.push(scope.index);
+                }
+                scope.used.then_some(scope.index)
+            }
+            _ => {
+                if scope.used && self.rewriting() {
+                    diagnostics::error(
+                        "r2cs_unsupported_drop_temporary",
+                        "a temporary to dispose must be in a statement or a block tail",
+                        self.t.eir_sem.location(&*expr),
+                    );
+                }
+                None
+            }
+        }
+    }
+
+    /// `d_tmp.Dispose();` after the innermost statement.
+    fn end_after_statement(&mut self, index: usize) {
+        if let Some(Some(enclosing)) = self.temp_scopes.last_mut() {
+            enclosing.ends.push(index);
+        }
+    }
+
+    /// `d_tmp.CloseScope(expr)`.
+    fn close(&mut self, expr: &mut Expr, index: usize) {
+        if !self.rewriting() {
+            return;
+        }
+        let node_info = NodeInfo::Synthetic(self.same_info(expr));
+        let inner = super::take_eir(expr);
+        *expr = Expr::from(new_eir_node!(DropCloseExpr {
+            scope: DropDecl::Scope(index),
+            expr: inner,
+            node_info,
+        }));
+    }
+
+    /// The expression of a match arm, whose pattern declares `declared`, or of a closure body.
+    fn walk_as_block(&mut self, expr: &mut Expr, declared: Vec<Declared<'db>>, use_: Use) {
         if let Expr::BlockExpr(block) = expr
             && block.modifier().is_none()
         {
@@ -883,3 +1022,15 @@ impl<'db> Walker<'_, '_, 'db> {
         }
     }
 }
+
+/// Whether the condition has `let` (`if let`, `while let` and let chains).
+fn contains_let(condition: &Expr) -> bool {
+    match condition {
+        Expr::LetExpr(_) => true,
+        Expr::BinExpr(bin) if matches!(bin.op_kind(), BinaryOp::LogicOp(LogicOp::And)) => {
+            contains_let(bin.lhs()) || contains_let(bin.rhs())
+        }
+        _ => false,
+    }
+}
+

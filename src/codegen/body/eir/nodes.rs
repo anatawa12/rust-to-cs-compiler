@@ -166,6 +166,15 @@ def_eir!(
             scope: DropDecl,
             expr: Expr,
         },
+        // `scope.CloseScope(expr)`: disposes the temporaries of the scope right after `expr`
+        // (an `if` / `while` condition, a block tail, a returned value). The node has the type
+        // information of `expr`.
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        DropCloseExpr {
+            scope: DropDecl,
+            expr: Expr,
+        },
         // `d_x.Move(x)`: moves the binding out of its drop guard. The node has the type
         // information of `expr`, a path of the binding.
         #[manual_construct]

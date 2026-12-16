@@ -189,3 +189,72 @@ pub fn test_match_binding() {
     mark(&log, 7);
     assert!(log.get() == 517);
 }
+
+fn is_first(tracker: &Tracker) -> bool {
+    tracker.id == 1
+}
+
+fn returned_id(log: &Cell<u32>) -> u32 {
+    return Tracker::new(1, log).id() + 1;
+}
+
+#[cfg_attr(test, test)]
+pub fn test_if_condition() {
+    // dropped right after the condition
+    let log = Cell::new(0);
+    if is_first(&Tracker::new(1, &log)) {
+        mark(&log, 5);
+    } else {
+        mark(&log, 6);
+    }
+    assert!(log.get() == 15);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_if_let() {
+    // live through the then branch, dropped before the else branch
+    let log = Cell::new(0);
+    if let 1 = Tracker::new(1, &log).id() {
+        mark(&log, 5);
+    } else {
+        mark(&log, 6);
+    }
+    assert!(log.get() == 51);
+
+    let log = Cell::new(0);
+    if let 2 = Tracker::new(1, &log).id() {
+        mark(&log, 5);
+    } else {
+        mark(&log, 6);
+    }
+    assert!(log.get() == 16);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_while_condition() {
+    // dropped on each evaluation
+    let log = Cell::new(0);
+    let mut n = 0;
+    while Tracker::new(n + 1, &log).id() < 3 {
+        mark(&log, 5);
+        n += 1;
+    }
+    assert!(log.get() == 15253);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_closure_body() {
+    let log = Cell::new(0);
+    let next = |id| Tracker::new(id, &log).id() + 4;
+    let id = next(1);
+    mark(&log, id);
+    assert!(log.get() == 15);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_returned_value() {
+    let log = Cell::new(0);
+    let id = returned_id(&log);
+    mark(&log, id);
+    assert!(log.get() == 12);
+}
