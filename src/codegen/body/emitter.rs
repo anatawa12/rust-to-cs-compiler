@@ -21,6 +21,7 @@ use std::sync::atomic::AtomicUsize;
 use syntax::ast;
 
 mod derive;
+mod value_semantics;
 
 /// Generates C# for the body of a single function.
 pub struct EirEmitter<'g, 'db> {
@@ -1011,7 +1012,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::CallExpr(call_expr) => {
                 let callee = call_expr.expr();
                 let args = call_expr.arg_list().args();
+                // `mem::replace` / `take` / `swap` places are passed by C# `ref`
+                let place_args = match &callee {
+                    eir::Expr::PathExpr(path_expr) => match self
+                        .eir_sem
+                        .resolve_path(path_expr.path())
+                    {
+                        Some(PathResolution::Def(ModuleDef::Function(f))) => self.mem_place_args(f),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
                 let args_codes = args.into_iter().enumerate().map(|(i, a)| {
+                    if i < place_args {
+                        return self.emit_mem_place_arg(a);
+                    }
                     let adjuster = if let Some(ty) = self.eir_sem.type_of_expr_opt(a) {
                         self.emit_adjuster(ty, || "calling".to_string())
                     } else {
@@ -1019,7 +1034,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     };
                     let mut code = self.emit_expr_str_ast(a);
                     code.w(adjuster);
-                    code
+                    self.check_autoref_mut(a, code)
                 });
 
                 if let eir::Expr::PathExpr(path_expr) = &callee {
@@ -1057,13 +1072,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 }
                             });
                             let into_iter_args = self.into_iterator_args(f, call_expr);
-                            let place_args = self.mem_place_args(f);
-                            let arg_exprs = call_expr.arg_list().args().collect::<Vec<_>>();
                             let args_codes = args_codes.enumerate().map(|(i, code)| {
                                 if into_iter_args.contains(&i) {
                                     code!("(", code, ").m_IntoIter()")
-                                } else if i < place_args {
-                                    self.emit_mem_place_arg(arg_exprs[i])
                                 } else {
                                     code
                                 }
@@ -1098,7 +1109,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let (pointee, _) = target.original.as_reference().unwrap();
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
                 if matches!(pointee.as_adt(), Some(hir::Adt::Enum(_))) {
-                    code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")")
+                    let code = code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")");
+                    self.check_place_write(bin_expr.lhs(), expr, code)
                 } else {
                     tracing::error!(
                         "Assignment through a reference to a non-enum is not supported at {}",
@@ -1201,10 +1213,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         Some(ArithOp::BitAnd) => "&=",
                     },
                 };
-                if statement {
+                let code = if statement {
                     code!(lhs_code, " ", op_str, " ", rhs_code)
                 } else {
                     code!("(", lhs_code, " ", op_str, " ", rhs_code, ")")
+                };
+                if let BinaryOp::Assignment { .. } = bin_expr.op_kind() {
+                    self.check_place_write(bin_expr.lhs(), expr, code)
+                } else {
+                    code
                 }
             }
             eir::Expr::PrefixExpr(prefix_expr) => {
@@ -1234,7 +1251,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     UnaryOp::Neg => code!("-(", inner_str, ")"),
                 }
             }
-            eir::Expr::RefExpr(ref_expr) => self.emit_expr_str_ast(ref_expr.expr()),
+            eir::Expr::RefExpr(ref_expr) => {
+                let code = self.emit_expr_str_ast(ref_expr.expr());
+                self.check_mut_ref_creation(ref_expr, expr, code)
+            }
             eir::Expr::CastExpr(cast_expr) => {
                 // TODO: Cast might not be compatible
                 code!(
@@ -2053,7 +2073,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Pat::IdentPat(ident_pat) => {
                 let binding = self.eir_sem.binding_of(ident_pat).unwrap();
                 let cs_local_name = self.alloc_binding(binding);
-                if let Some(sub) = ident_pat.pat() {
+                if let Some(marker) = self.ref_mut_binding_violation(ident_pat) {
+                    code!(marker, " ", cs_local_name)
+                } else if let Some(sub) = ident_pat.pat() {
                     code!(self.emit_pattern_ast(sub), " ", cs_local_name)
                 } else {
                     code!("var ", cs_local_name)

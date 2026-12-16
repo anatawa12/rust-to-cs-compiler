@@ -340,6 +340,14 @@ impl<'db> EirSemantics<'db> {
         }
     }
 
+    /// `ref` / `ref mut` (explicit, or by match ergonomics) or move.
+    pub fn binding_mode_of(&self, pat: &eir::IdentPat) -> Option<hir::BindingMode> {
+        match pat.node_info() {
+            eir::NodeInfo::Ast(ast) => self.hir.binding_mode_of_pat(&ast),
+            eir::NodeInfo::Synthetic(_) | eir::NodeInfo::None => None,
+        }
+    }
+
     pub fn resolve_field(
         &self,
         field_expr: &eir::FieldExpr,
