@@ -176,6 +176,218 @@ public static class IteratorExt
     }
 }
 
+/// `Iterator::sum` / `product` of the primitive numbers (`impl Sum<T> for T` and `Sum<&T>`, which is
+/// the same C# type). The result type is not in the call (`sum::<S>()` is emitted as `m_Sum()`), so it
+/// is the element type, as for every numeric `Sum` impl. Overflow wraps (unchecked C#), as Rust in
+/// release builds.
+public static class IteratorSumExt
+{
+    extension(IEnumerator<sbyte> self)
+    {
+        public sbyte m_Sum()
+        {
+            sbyte result = 0;
+            while (self.MoveNext()) result = (sbyte)(result + self.Current);
+            return result;
+        }
+
+        public sbyte m_Product()
+        {
+            sbyte result = 1;
+            while (self.MoveNext()) result = (sbyte)(result * self.Current);
+            return result;
+        }
+    }
+
+    extension(IEnumerator<short> self)
+    {
+        public short m_Sum()
+        {
+            short result = 0;
+            while (self.MoveNext()) result = (short)(result + self.Current);
+            return result;
+        }
+
+        public short m_Product()
+        {
+            short result = 1;
+            while (self.MoveNext()) result = (short)(result * self.Current);
+            return result;
+        }
+    }
+
+    extension(IEnumerator<int> self)
+    {
+        public int m_Sum()
+        {
+            int result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public int m_Product()
+        {
+            int result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<long> self)
+    {
+        public long m_Sum()
+        {
+            long result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public long m_Product()
+        {
+            long result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<nint> self)
+    {
+        public nint m_Sum()
+        {
+            nint result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public nint m_Product()
+        {
+            nint result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<byte> self)
+    {
+        public byte m_Sum()
+        {
+            byte result = 0;
+            while (self.MoveNext()) result = (byte)(result + self.Current);
+            return result;
+        }
+
+        public byte m_Product()
+        {
+            byte result = 1;
+            while (self.MoveNext()) result = (byte)(result * self.Current);
+            return result;
+        }
+    }
+
+    extension(IEnumerator<ushort> self)
+    {
+        public ushort m_Sum()
+        {
+            ushort result = 0;
+            while (self.MoveNext()) result = (ushort)(result + self.Current);
+            return result;
+        }
+
+        public ushort m_Product()
+        {
+            ushort result = 1;
+            while (self.MoveNext()) result = (ushort)(result * self.Current);
+            return result;
+        }
+    }
+
+    extension(IEnumerator<uint> self)
+    {
+        public uint m_Sum()
+        {
+            uint result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public uint m_Product()
+        {
+            uint result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<ulong> self)
+    {
+        public ulong m_Sum()
+        {
+            ulong result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public ulong m_Product()
+        {
+            ulong result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<nuint> self)
+    {
+        public nuint m_Sum()
+        {
+            nuint result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public nuint m_Product()
+        {
+            nuint result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<float> self)
+    {
+        public float m_Sum()
+        {
+            float result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public float m_Product()
+        {
+            float result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+    extension(IEnumerator<double> self)
+    {
+        public double m_Sum()
+        {
+            double result = 0;
+            while (self.MoveNext()) result = result + self.Current;
+            return result;
+        }
+
+        public double m_Product()
+        {
+            double result = 1;
+            while (self.MoveNext()) result = result * self.Current;
+            return result;
+        }
+    }
+
+}
+
 /// Shared parts of `FromIterator` impls.
 public static class IterHelper
 {
