@@ -10,7 +10,7 @@ public static partial class crt_Alloc
     {
         public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Clone.t_Clone<s_Vec<P_T>>, crt_Core.mod_Cmp.t_PartialEq<s_Vec<P_T>>,
             crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, s_Vec<P_T>.Statics, P_T>,
-            crt_Core.mod_Default.t_Default<s_Vec<P_T>, s_Vec<P_T>.Statics>
+            crt_Core.mod_Default.t_Default<s_Vec<P_T>, s_Vec<P_T>.Statics>, crt_Core.mod_Fmt.t_Debug
         {
             public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, Statics, P_T>.Statics,
                 crt_Core.mod_Default.t_Default<s_Vec<P_T>, Statics>.Statics
@@ -213,6 +213,8 @@ public static partial class crt_Alloc
             // Equals / GetHashCode are kept: Vec does not implement Hash here.
             public static bool operator ==(s_Vec<P_T> self, s_Vec<P_T> right) => self.m_Eq(right);
             public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
+
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => DebugHelper.List(f, this);
 
             public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().AsSpan().ToArray(), TraitHelper.Clone));
 

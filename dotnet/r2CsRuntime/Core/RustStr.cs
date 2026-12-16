@@ -169,7 +169,7 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     }
 
     public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) => p_0.m_WriteStr(this);
-    public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0) => p_0.m_WriteStr(this); // TODO: quote
+    public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0) => DebugHelper.Write(p_0, DebugHelper.Quote(ToString(), '"'));
 
     public static bool operator==(RustStr a, RustStr b) => a.Inner.SequenceEqual(b.Inner);
     public static bool operator !=(RustStr a, RustStr b) => !(a == b);

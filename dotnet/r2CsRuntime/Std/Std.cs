@@ -31,8 +31,11 @@ public partial class crt_Std
 
     public static partial class mod_Path
     {
-        public partial class s_Path
+        public partial class s_Path : crt_Core.mod_Fmt.t_Debug
         {
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                DebugHelper.Write(f, DebugHelper.Quote(f_inner.m_ToStringLossy().ToString(), '"'));
+
             public static partial crt_Std.mod_Path.s_Path m_New(crt_Std.mod_Ffi.mod_OsStr.s_OsStr l_s_0) => new s_Path { f_inner = l_s_0 };
             public static s_Path m_New(RustStr packages) => m_New(crt_Std.mod_Ffi.mod_OsStr.s_OsStr.m_New(packages));
             public s_PathBuf m_Join(mod_Ffi.mod_OsStr.s_OsString component) => m_Join(m_New(component.m_Deref()));
@@ -66,8 +69,10 @@ public partial class crt_Std
                 p_0.m_WriteStr(_inner.f_inner.m_ToStringLossy());
         }
 
-        public partial class s_PathBuf
+        public partial class s_PathBuf : crt_Core.mod_Fmt.t_Debug
         {
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => m_Deref().DebugFmt(f);
+
             public static implicit operator s_Path(s_PathBuf buf) => buf.m_Deref();
             public void m_Push(mod_Ffi.mod_OsStr.s_OsStr component) => m_Push(s_Path.m_New(component));
             public void m_Push(RustStr component) => m_Push(mod_Ffi.mod_OsStr.s_OsStr.m_New(component));

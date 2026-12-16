@@ -100,7 +100,7 @@ internal static class OrderingHelper
 ///
 /// C# cannot put the bounds of a Rust impl (e.g. `T: Clone` of `impl<T: Clone> Clone for Foo<T>`)
 /// on the type parameter of the class, so the transpiler calls these for such values.
-public static class TraitHelper
+public static partial class TraitHelper
 {
     public static T Clone<T>(T value) => value switch
     {

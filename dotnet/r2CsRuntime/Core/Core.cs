@@ -110,10 +110,13 @@ public static partial class crt_Core
 
     public static partial class mod_Marker
     {
-        public class s_PhantomData<T>
+        public class s_PhantomData<T> : crt_Core.mod_Fmt.t_Debug
         {
             public static s_PhantomData<T> instance = new();
             public static s_PhantomData<T> m_Default() => instance;
+            // core writes `PhantomData<type name>`
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                DebugHelper.Write(f, $"PhantomData<{typeof(T).Name}>");
         }
     }
 
@@ -373,7 +376,7 @@ public static class DebugDisplayExt
         public crt_Alloc.mod_String.s_String m_ToString() => FormatterToString(self.DisplayFmt);
     }
 
-    private static crt_Alloc.mod_String.s_String FormatterToString(Func<crt_Core.mod_Fmt.s_Formatter, crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>> fmt)
+    internal static crt_Alloc.mod_String.s_String FormatterToString(Func<crt_Core.mod_Fmt.s_Formatter, crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>> fmt)
     {
         var builder = crt_Alloc.mod_String.s_String.m_New();
         var result = fmt(new crt_Core.mod_Fmt.s_Formatter { f_write = builder });
@@ -410,6 +413,6 @@ public static class StringExt
         public bool m_EndsWith(RustStr other) => self.EndsWith(other.ToString(), StringComparison.Ordinal);
         public bool m_StartsWith(RustStr other) => self.StartsWith(other.ToString(), StringComparison.Ordinal);
 
-        public string DebugStr() => self;
+        public string DebugStr() => DebugHelper.Quote(self, '"');
     }
 }

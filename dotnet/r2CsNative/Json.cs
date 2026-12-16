@@ -177,10 +177,14 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            public sealed partial class s_JsonValue
+            public sealed partial class s_JsonValue : crt_Core.mod_Fmt.t_Debug
             {
                 internal readonly object? _json;
                 internal readonly string _path;
+
+                // the JSON text, unlike the `Object {..}` form of serde_json
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, JsonWriter.Write(_json));
 
                 internal s_JsonValue(object? json, string path)
                 {
@@ -245,10 +249,13 @@ public partial class crt_VrcGetVpm
                     new($"unexpected value: {TypeName(_json)}, expected: {expected}, in: {_path}");
             }
 
-            public sealed partial class s_JsonObject
+            public sealed partial class s_JsonObject : crt_Core.mod_Fmt.t_Debug
             {
                 internal readonly JsonObj _json;
                 internal readonly string _path;
+
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, JsonWriter.Write(_json));
 
                 internal s_JsonObject(JsonObj json, string path)
                 {

@@ -20,10 +20,6 @@ struct VariantFields<'db> {
     other_pat: Option<String>,
 }
 
-/// Debug derive is postponed: Debug is only used for logging, and the runtime lacks
-/// `DebugFmt` for many types. Debug derives keep throwing until this is enabled.
-const GENERATE_DEBUG: bool = false;
-
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum DeriveKind {
     Clone,
@@ -60,7 +56,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             "partial_cmp" if Some(trait_) == lang.PartialOrd() => DeriveKind::PartialOrd,
             "cmp" if Some(trait_) == lang.Ord() => DeriveKind::Ord,
             "default" if Some(trait_) == lang.Default() => DeriveKind::Default,
-            "fmt" if GENERATE_DEBUG && Some(trait_) == lang.Debug() => DeriveKind::Debug,
+            "fmt" if Some(trait_) == lang.Debug() => DeriveKind::Debug,
             _ => return false,
         };
 
@@ -136,7 +132,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     DeriveKind::Hash => Some("Hash"),
                     DeriveKind::PartialOrd => Some("PartialCmp"),
                     DeriveKind::Ord => Some("Cmp"),
-                    DeriveKind::Default | DeriveKind::Debug => None,
+                    DeriveKind::Debug => Some("Debug"),
+                    DeriveKind::Default => None,
                 }
             {
                 return code!("TraitHelper.", helper, "(", join(args, ", "), ")");
