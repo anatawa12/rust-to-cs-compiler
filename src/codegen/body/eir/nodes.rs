@@ -148,6 +148,12 @@ def_eir!(
         FormatArgsExpr {
             segments: ChildrenContainer<FormatArgsSegment>,
         },
+        // panic!, unreachable! and the failure of assert!: `throw new PanicException(message)`
+        #[manual_construct]
+        #[common_info_ast_ty = ast::MacroExpr]
+        PanicExpr {
+            message: Expr,
+        },
         #[manual_construct]
         #[common_info_ast_ty = ast::MacroExpr]
         VecRepeatExpr {

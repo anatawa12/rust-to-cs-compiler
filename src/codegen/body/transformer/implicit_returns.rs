@@ -173,6 +173,7 @@ impl MutatingEirVisitor for ImplicitReturnsImpl<'_, '_> {
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
         match expr {
             Expr::RawCodeExpr(raw_code) if raw_code.divergent() => Break(true),
+            Expr::PanicExpr(_) => Break(true),
             Expr::BlockExpr(block) => self.visit_block_expr(block),
             Expr::MacroStmts(block) => {
                 let block = block.as_mut();

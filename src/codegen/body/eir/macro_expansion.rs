@@ -5,7 +5,7 @@ use ide_db::FxHashMap;
 use itertools::{Either, Itertools};
 use std::iter;
 use std::str::FromStr;
-use syntax::{AstNode, NodeOrToken, SyntaxKind, SyntaxToken, T, ast};
+use syntax::{AstNode, NodeOrToken, SyntaxKind, SyntaxToken, T, TextRange, ast};
 
 macro_rules! ___raw_code_expr_generator {
     (
@@ -107,9 +107,23 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 panic!("{:?} at {}", expanded, self.eir_sem.location(macro_call))
             }
         } else if Some(macro_) == self.eir_sem.lang_items.unreachable() {
-            raw_code_expr!(divergent: true, r#"throw new PanicException("unreachable")"#)
+            // the messages are the ones of Rust std
+            let parser = &mut MacroParser::new(self.eir_sem, &tt);
+            let message = if parser.is_end() {
+                format_args_of_str(self, macro_call, "internal error: entered unreachable code")
+            } else {
+                let prefix = "internal error: entered unreachable code: ";
+                parse_rest_as_format_args_with_prefix(self, macro_call, parser, prefix)
+            };
+            panic_expr(macro_expr, message)
         } else if Some(macro_) == self.eir_sem.lang_items.panic() {
-            raw_code_expr!(divergent: true, r#"throw new PanicException("panic")"#)
+            let parser = &mut MacroParser::new(self.eir_sem, &tt);
+            let message = if parser.is_end() {
+                format_args_of_str(self, macro_call, "explicit panic")
+            } else {
+                parse_rest_as_format_args(self, macro_call, parser)
+            };
+            panic_expr(macro_expr, message)
         } else if Some(macro_) == self.eir_sem.lang_items.vec() {
             // let ty = (self.cg.sem.type_of_expr(expr)).unwrap_or_else(|| {
             //     panic!(
@@ -177,13 +191,19 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
             log_macro("error", self, macro_expr, macro_call, tt)
         } else if Some(macro_) == self.eir_sem.lang_items.assert() {
             let parser = &mut MacroParser::new(self.eir_sem, &tt);
-            let Some(condition) = parser.next_expr() else {
+            let Some((condition, condition_text)) = parser.next_expr_with_text() else {
                 panic!(
                     "Expected assert!() first argument to be a condition at {}",
                     self.eir_sem.location(macro_call)
                 )
             };
-            parser.take_token(T![,]);
+            let message = if parser.take_token(T![,]) && !parser.is_end() {
+                parse_rest_as_format_args(self, macro_call, parser)
+            } else {
+                // the message of Rust std: the condition as written
+                let message = format!("assertion failed: {condition_text}");
+                format_args_of_str(self, macro_call, &message)
+            };
             From::from(new_eir_node!(eir::CallExpr {
                 expr: raw_code_expr!("Asserts.assert"),
                 arg_list: new_eir_node!(eir::ArgList {
@@ -196,7 +216,7 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                                 params: eir_children![],
                                 node_info: eir::NodeInfo::None,
                             }),
-                            body: parse_rest_as_format_args(self, macro_call, parser).into(),
+                            body: message.into(),
                             node_info: eir::NodeInfo::None,
                         })),
                     ],
@@ -449,6 +469,19 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
     }
 
     pub fn next_expr(&mut self) -> Option<ast::Expr> {
+        self.next_expr_with_text().map(|(expr, _)| expr)
+    }
+
+    /// The next expression, and its source text with whitespace runs collapsed into one space,
+    /// like `stringify!`.
+    pub fn next_expr_with_text(&mut self) -> Option<(ast::Expr, String)> {
+        fn range(element: &TokenTreeElement) -> TextRange {
+            match element {
+                NodeOrToken::Node(node) => node.syntax().text_range(),
+                NodeOrToken::Token(token) => token.text_range(),
+            }
+        }
+
         let first = self.next()?;
         let last = (self.iterator)
             .peeking_take_while(|x| {
@@ -460,7 +493,11 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
                 })
             })
             .last();
-        self.descend_to_token(first, last)
+        let range = range(&first).cover(range(last.as_ref().unwrap_or(&first)));
+        let tree = self.surrounding.parent().unwrap();
+        let text = tree.text().slice(range - tree.text_range().start()).to_string();
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        Some((self.descend_to_token(first, last)?, text))
     }
 
     pub fn next_type(&mut self) -> Option<ast::Type> {
@@ -573,16 +610,44 @@ enum FormatSegment<'a> {
     Placeholder(Either<u64, &'a str>, &'a str),
 }
 
+fn panic_expr(macro_expr: ast::MacroExpr, message: eir::FormatArgsExpr) -> eir::Expr {
+    From::from(new_eir_node!(eir::PanicExpr {
+        message: message.into(),
+        node_info: eir::NodeInfo::Ast(macro_expr),
+    }))
+}
+
+/// The format args that formats to `text` as is.
+fn format_args_of_str(
+    ctx: &LowerToEirCtx,
+    macro_call: &ast::MacroCall,
+    text: &str,
+) -> eir::FormatArgsExpr {
+    let format = text.replace('{', "{{").replace('}', "}}");
+    let segments = parse_format_string(&format).unwrap();
+    emit_format_args_to_string(ctx, macro_call, &segments, vec![], FxHashMap::default())
+}
+
 fn parse_rest_as_format_args(
     ctx: &LowerToEirCtx,
     macro_call: &ast::MacroCall,
     parser: &mut MacroParser<impl Iterator<Item = TokenTreeElement> + Clone>,
 ) -> eir::FormatArgsExpr {
+    parse_rest_as_format_args_with_prefix(ctx, macro_call, parser, "")
+}
+
+/// `prefix` is put before the format string, so it must not have `{` or `}`.
+fn parse_rest_as_format_args_with_prefix(
+    ctx: &LowerToEirCtx,
+    macro_call: &ast::MacroCall,
+    parser: &mut MacroParser<impl Iterator<Item = TokenTreeElement> + Clone>,
+    prefix: &str,
+) -> eir::FormatArgsExpr {
     let format = if let ast::Expr::Literal(format_literal) = parser.next_expr().unwrap()
         && let ast::LiteralKind::String(s) = format_literal.kind()
         && let Ok(format) = s.value()
     {
-        format.into_owned()
+        format!("{prefix}{format}")
     } else {
         panic!(
             "Expected format_args!() first argument to be a literal at {}",

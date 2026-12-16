@@ -267,6 +267,8 @@ impl<'db> EirSemantics<'db> {
             && raw.divergent()
         {
             true
+        } else if let eir::Expr::PanicExpr(_) = expr {
+            true
         } else {
             self.type_of_expr_opt(expr)
                 .is_some_and(|x| x.original().is_never())

@@ -90,7 +90,7 @@ fn take_eir<T: ReplaceDefault>(value: &mut T) -> T {
 
 /// Whether the block-like expression needs to be emitted as statements, because C# has no
 /// expression form of it: a branch has statements, or ends with `return`, `continue` or a
-/// divergent raw code such as `throw` (`x = return ..` cannot be written).
+/// divergent raw code or panic (`throw`) (`x = return ..` cannot be written).
 ///
 /// `break` is not included: unlabeled `break` in a C# switch statement exits the switch.
 fn needs_statement_form(expr: &Expr) -> bool {
@@ -133,6 +133,7 @@ fn is_divergent_tail(expr: &Expr) -> bool {
     match expr {
         Expr::ReturnExpr(_) | Expr::ContinueExpr(_) => true,
         Expr::RawCodeExpr(raw) => raw.divergent(),
+        Expr::PanicExpr(_) => true,
         _ => false,
     }
 }

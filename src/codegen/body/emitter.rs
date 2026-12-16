@@ -601,6 +601,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::MacroStmts(stmts) => {
                 self.emit_block_contents(out, stmts.statements(), stmts.tail_expr(), option)
             }
+            eir::Expr::PanicExpr(_) => {
+                let s = self.emit_expr_str_ast_inner(expr, true);
+                out.w(s).wln(";");
+                EmittedExprInfo::diverging()
+            }
             eir::Expr::RawCodeExpr(raw_cod) => {
                 out.wln(code!(raw_cod.code(), ";"));
                 if raw_cod.divergent() {
@@ -1580,6 +1585,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     .unwrap_or_else(|| "default(global::System.ValueTuple)".into());
                 // C# cannot return from an expression: the body catches it
                 // (see `catch_returns_by_exception`)
+                // TODO(perf): an exception per return is slow. To be replaced in a later
+                //  performance pass (e.g. IL post-processing turning it into a jump).
                 self.ctx.borrow_mut().returns_by_exception = true;
                 code!(
                     "/* return-expr */ throw r2CsRuntime.Helpers.Returns<",
@@ -1699,6 +1706,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     code!("NewVec<", cg.rust_type_to_cs(&element), ">()")
                 }
             }
+            eir::Expr::PanicExpr(panic) => code!(
+                "throw new PanicException(",
+                self.emit_expr_str_ast(panic.message()),
+                ")"
+            ),
             eir::Expr::RawCodeExpr(raw_cod) => raw_cod.code().clone(),
             eir::Expr::MacroStmts(_) => panic!("Unexpected macro stmts"),
         }
