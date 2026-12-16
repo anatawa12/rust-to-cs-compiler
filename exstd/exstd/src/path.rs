@@ -261,6 +261,15 @@ impl PartialEq for Path {
     }
 }
 
+// consistent with PartialEq: paths with the same components (`a/b` and `a//b/`) hash the same
+impl excore::hash::Hash for Path {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        for component in self.components() {
+            component.as_os_str().hash(state);
+        }
+    }
+}
+
 impl<'a> From<&'a PathBuf> for &'a Path {
     fn from(value: &'a PathBuf) -> &'a Path {
         Path::new(value.inner.as_os_str())
@@ -749,6 +758,7 @@ impl<'a> PartialEq for Components<'a> {
             match (this.next(), other.next()) {
                 (Some(this_component), Some(other_component))
                     if this_component == other_component => {}
+                (None, None) => return true,
                 _ => return false,
             }
         }

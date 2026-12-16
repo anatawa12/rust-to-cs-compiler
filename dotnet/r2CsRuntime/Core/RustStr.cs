@@ -139,7 +139,8 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
         foreach (var rune in c)
         {
             var thisFound = Inner.IndexOf(rune.ToBytes(buffer));
-            if (thisFound >= 0) index = (int)Math.Min((uint)thisFound, (uint)buffer.Length);
+            // the first position of any of the chars
+            if (thisFound >= 0 && (index < 0 || thisFound < index)) index = thisFound;
         }
 
         return index >= 0

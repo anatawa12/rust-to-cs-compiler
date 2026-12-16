@@ -89,6 +89,13 @@ impl PartialEq for OsStr {
     }
 }
 
+impl excore::hash::Hash for OsStr {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        state.write_length_prefix(self.0.len());
+        state.write(&self.0)
+    }
+}
+
 pub struct OsString(Vec<u8>);
 
 /// Native functions

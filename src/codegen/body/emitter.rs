@@ -26,6 +26,28 @@ mod drop;
 mod numeric;
 mod value_semantics;
 
+/// `s` escaped for a C# string (or char) literal. Rust's `escape_default` writes `\u{3042}`, which
+/// is not C#. Non-ASCII characters are escaped to keep the output ASCII.
+pub(crate) fn escape_cs(s: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            ' '..='~' => out.push(c),
+            c if (c as u32) <= 0xFFFF => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => write!(out, "\\U{:08x}", c as u32).unwrap(),
+        }
+    }
+    out
+}
+
 /// Generates C# for the body of a single function.
 pub struct EirEmitter<'g, 'db> {
     cg: &'g CodeGenerator<'db>,
@@ -1716,7 +1738,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 for segment in args.segments() {
                     match segment {
                         eir::FormatArgsSegment::Literal(literal) => {
-                            write!(result, "{}", literal.escape_default());
+                            write!(result, "{}", escape_cs(literal));
                         }
                         eir::FormatArgsSegment::Braces(c) => write!(result, "{c}{c}"), // C# also uses '{' '}'
                         eir::FormatArgsSegment::Expr(expr) => {
@@ -1842,10 +1864,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 c => fcode!(r#"((Rune)'\u{:04x}')"#, c as u32),
             },
             eir::LiteralKind::String(s) => {
-                fcode!("Str(\"{}\"u8)", s.value().unwrap().escape_default(),)
+                fcode!("Str(\"{}\"u8)", escape_cs(&s.value().unwrap()))
             }
             eir::LiteralKind::Byte(b) => b.value().unwrap().to_string().into(),
-            eir::LiteralKind::ByteString(_) => "/* byte string */ new byte[] {}".into(),
+            eir::LiteralKind::ByteString(b) => {
+                let bytes = b.value().unwrap();
+                let bytes = bytes.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+                fcode!("new byte[] {{ {bytes} }}")
+            }
             eir::LiteralKind::CString(_) => "/* cstring */ \"\"".into(),
         }
     }
@@ -2399,7 +2425,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     fn emit_const_pat(&self, c: ConstValue<'db>) -> Code {
         match c.kind() {
             ConstValueKind::Bool(b) => code!(b.to_string()),
-            ConstValueKind::Char(c) => fcode!("'{}'", c.escape_default()),
+            ConstValueKind::Char(c) => fcode!("'{}'", escape_cs(&c.to_string())),
             ConstValueKind::Int(v) => fcode!("{v}"),
             ConstValueKind::Uint(v) => fcode!("{v}"),
             ConstValueKind::F32(v) => fcode!("{v}f"),
@@ -2415,7 +2441,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             ConstValueKind::RawPtr(_) => panic!("Unexpected raw pointer constant"),
             ConstValueKind::Ref(value) => match value {
-                ConstRefValue::Str(s) => fcode!("\"{}\"", s.escape_default()),
+                ConstRefValue::Str(s) => fcode!("\"{}\"", escape_cs(&s)),
                 ConstRefValue::Slice(ary) => {
                     code!(
                         "[",

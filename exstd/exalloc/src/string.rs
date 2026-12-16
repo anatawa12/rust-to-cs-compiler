@@ -19,6 +19,14 @@ impl String {
         self.0.clear();
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn push_str(&mut self, s: &str) {
         self.0.extend_from_slice(s.as_bytes());
     }

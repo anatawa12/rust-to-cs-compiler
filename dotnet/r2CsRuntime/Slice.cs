@@ -36,16 +36,17 @@ public partial struct Slice<T> : IEnumerable<T>
     public bool m_IsEmpty() => _len == 0;
     public nuint m_Len() => (UIntPtr)_len;
 
-    public Memory<T> AsMemory() => _base switch
+    // `default(Slice<T>)` (e.g. `Box<str>::default()` as `default(RustStr)`) is the empty slice
+    private T[] Array => _base switch
     {
-        T[] ary => ary.AsMemory(_offset, _len),
+        T[] ary => ary,
+        _ => System.Array.Empty<T>(),
     };
+
+    public Memory<T> AsMemory() => Array.AsMemory(_offset, _len);
     public ReadOnlySpan<T> AsSpan() => AsMemory().Span;
 
-    public (T[] array, int offset, int len) AsArrayWithOffsets() => _base switch
-    {
-        T[] ary => (ary, _offset, _len),
-    };
+    public (T[] array, int offset, int len) AsArrayWithOffsets() => (Array, _offset, _len);
 
     // `[T] == [T]`: element-wise, like Rust's PartialEq for slices
     public static bool operator ==(Slice<T> a, Slice<T> b)
@@ -66,10 +67,7 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public IEnumerator<T> GetEnumerator() => m_Iter();
 
-    public IEnumerator<T> m_Iter() => _base switch
-    {
-        T[] ary => ary.Skip(_offset).Take(_len).GetEnumerator(),
-    };
+    public IEnumerator<T> m_Iter() => Array.Skip(_offset).Take(_len).GetEnumerator();
     // elements are returned by value; mutation of value-type elements is not reflected
     public IEnumerator<T> m_IterMut() => m_Iter();
     public crt_Core.mod_Option.s_Option<T> m_First() => this.m_Iter().m_Next();
@@ -80,10 +78,7 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public crt_Core.mod_Option.s_Option<T> m_Get(nuint index) =>
         index < (nuint)_len
-            ? _base switch
-            {
-                T[] ary => crt_Core.mod_Option.s_Option<T>.v_Some.ctor(ary[_offset + (int)index])
-            }
+            ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(Array[_offset + (int)index])
             : crt_Core.mod_Option.s_Option<T>.v_None.instance;
 
     public crt_Core.mod_Option.s_Option<T> m_GetMut(nuint index) => m_Get(index);
