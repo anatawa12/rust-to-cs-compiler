@@ -1305,13 +1305,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 self.check_mut_ref_creation(ref_expr, expr, code)
             }
             eir::Expr::CastExpr(cast_expr) => {
-                // TODO: Cast might not be compatible
-                code!(
-                    "(",
-                    self.rust_type_to_cs(&self.eir_sem.resolve_type(cast_expr.ty()).unwrap()),
-                    ") ",
-                    self.emit_expr_str_ast(cast_expr.expr())
-                )
+                let ty = self.eir_sem.resolve_type(cast_expr.ty()).unwrap();
+                let code = self.emit_expr_str_ast(cast_expr.expr());
+                self.emit_cast(cast_expr.expr(), &ty, code)
             }
             eir::Expr::IfExpr(if_expr) => self.emit_if_expr_as_expr(if_expr, expr),
             eir::Expr::BlockExpr(block_expr) => match block_expr.modifier() {

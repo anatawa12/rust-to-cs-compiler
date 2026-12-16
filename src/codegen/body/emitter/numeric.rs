@@ -6,6 +6,7 @@
 //!   convert back in C#.
 //! - The C# shift amount must be `int`.
 //! - The bitwise not of integers is `~` in C# (`!` is for `bool` only).
+//! - `float as integer` saturates and maps NaN to 0, while a C# cast is undefined out of range.
 
 use super::*;
 
@@ -44,5 +45,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// Whether the `!` of `expr` is the bitwise not of an integer (`~` in C#).
     pub(super) fn is_bitwise_not(&self, expr: &eir::Expr) -> bool {
         self.eir_sem.type_of_expr(expr).original.is_int_or_uint()
+    }
+
+    /// `code` of `expr as ty`.
+    pub(super) fn emit_cast(&self, expr: &eir::Expr, ty: &Type<'db>, code: Code) -> Code {
+        let from = self.eir_sem.type_of_expr(expr).original;
+        let is_float = from.as_builtin().is_some_and(|b| b.is_float());
+        if is_float && let Some(to) = ty.as_builtin().filter(|_| ty.is_int_or_uint()) {
+            let name = to.name();
+            let name = name.as_str();
+            let mut method = String::from("FloatCast.To");
+            method.push_str(&name[..1].to_uppercase());
+            method.push_str(&name[1..]);
+            return code!(method, "(", code, ")");
+        }
+        code!("(", self.rust_type_to_cs(ty), ") ", code)
     }
 }

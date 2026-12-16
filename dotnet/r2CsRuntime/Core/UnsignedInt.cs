@@ -54,15 +54,8 @@ public static class UShortExt
 
 public static class ULongExt
 {
-    extension(ulong self)
-    {
-        public ulong m_WrappingMul(ulong rhs) => unchecked(self * rhs);
-    }
-
     extension(ulong)
     {
-        public static ulong c_MAX => ulong.MaxValue;
-
         public static crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(string text) =>
             UnsignedIntParser.Parse(text, ulong.MaxValue, v => v);
         public static crt_Core.mod_Result.s_Result<ulong, crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(RustStr text) =>
