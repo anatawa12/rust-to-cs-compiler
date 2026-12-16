@@ -60,15 +60,6 @@ public static partial class crt_Core
                 }
             }
 
-#if SERDE
-            public static global::VrcGetVpm.crt_Core.mod_Result.s_Result<s_Option<T>, P_D_Error /* <D as Deserializer<'de>>::Error */> m_Deserialize<P_D_Error, P_D_Error_statics>(global::VrcGetVpm.crt_SerdeCore.mod_De.t_Deserializer<P_D_Error, P_D_Error_statics> l_deserializer_0)
-                where P_D_Error : crt_SerdeCore.mod_De.t_Error<P_D_Error, P_D_Error_statics>, crt_Core.mod_Error.t_Error, crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug
-                where P_D_Error_statics : struct, crt_SerdeCore.mod_De.t_Error<P_D_Error, P_D_Error_statics>.Statics
-            {
-                throw new NotImplementedException();
-            }
-#endif
-
             public IEnumerator<P_T> GetEnumerator()
             {
                 if (this is v_Some some) yield return some.f_0;

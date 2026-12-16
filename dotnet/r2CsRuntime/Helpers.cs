@@ -5,7 +5,6 @@ namespace r2CsRuntime;
 public static class Helpers
 {
     public static Exception Returns<T>(T value) => new ReturnException<T>(value);
-    public static Exception Panic<T>(T value) => new PanicException(value as object);
 
     /// Runs the lambda expression with ThrowReturns support
     public static T Tr<T>(Func<T> func)
@@ -37,24 +36,6 @@ public static class Helpers
                 continue;
             }
         }
-    }
-
-    public static T Try<T, R>(VrcGetVpm.crt_Core.mod_Result.s_Result<T, R> result)
-    {
-        return result switch
-        {
-            VrcGetVpm.crt_Core.mod_Result.s_Result<T, R>.v_Ok ok => ok.f_0,
-            _ => throw new NotImplementedException()
-        };
-    }
-    
-    public static T Try<T>(VrcGetVpm.crt_Core.mod_Option.s_Option<T> result)
-    {
-        return result switch
-        {
-            VrcGetVpm.crt_Core.mod_Option.s_Option<T>.v_Some ok => ok.f_0,
-            _ => throw new NotImplementedException()
-        };
     }
 
     public static RustStr Str(ReadOnlySpan<byte> contents) => new(contents);
