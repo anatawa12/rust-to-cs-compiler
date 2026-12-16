@@ -1388,7 +1388,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let val = self.emit_expr_str_ast(f.expr());
                         code!(cs_f, " = (", val, ")")
                     });
-                code!(
+                let construction = code!(
                     "new ",
                     type_name,
                     "() {\n",
@@ -1397,7 +1397,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     "\n",
                     dedent,
                     "}"
-                )
+                );
+                if let ConstructableDef::EnumVariant(_) = c.def {
+                    // the case class is converted to the union only where the union is expected,
+                    // so `var x = new v_Variant() {..}` would be of the case class
+                    let enum_ty = self.rust_type_to_cs(&self.eir_sem.type_of_expr(expr).original);
+                    code!("((", enum_ty, ")", construction, ")")
+                } else {
+                    construction
+                }
             }
             eir::Expr::IndexExpr(index_expr) => {
                 let base_str = self.emit_expr_str_ast(index_expr.base());
