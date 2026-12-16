@@ -15,7 +15,6 @@ export GIT_INDEX_FILE="$index"
 # the tree is exactly the files listed here: a file removed from the list is removed from wip-files
 git read-tree --empty
 git add -f \
-  dotnet/r2CsRuntime/ManuallyImplemented.cs \
   sync-wip.sh
 tree=$(git write-tree)
 unset GIT_INDEX_FILE
