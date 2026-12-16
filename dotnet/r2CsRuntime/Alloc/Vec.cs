@@ -209,6 +209,11 @@ public static partial class crt_Alloc
                 return true;
             }
 
+            // as the transpiler emits for PartialEq impls; Rust `==` is emitted as C# `==`.
+            // Equals / GetHashCode are kept: Vec does not implement Hash here.
+            public static bool operator ==(s_Vec<P_T> self, s_Vec<P_T> right) => self.m_Eq(right);
+            public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
+
             public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().AsSpan().ToArray(), TraitHelper.Clone));
 
             public void m_Truncate(nuint len)
