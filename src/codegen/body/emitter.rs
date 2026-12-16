@@ -22,6 +22,7 @@ use std::sync::atomic::AtomicUsize;
 use syntax::ast;
 
 mod derive;
+mod numeric;
 mod value_semantics;
 
 /// Generates C# for the body of a single function.
@@ -1132,7 +1133,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Expr::BinExpr(bin_expr) => {
                 let lhs_code = self.emit_expr_str_ast(bin_expr.lhs());
-                let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
+                let mut rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
+                if let BinaryOp::ArithOp(ArithOp::Shl | ArithOp::Shr)
+                | BinaryOp::Assignment {
+                    op: Some(ArithOp::Shl | ArithOp::Shr),
+                } = bin_expr.op_kind()
+                {
+                    rhs_code = self.shift_amount(bin_expr.rhs(), rhs_code);
+                }
                 // C# operators cannot be used on type parameters, and compare the references of
                 // arrays, so call the trait methods.
                 if let BinaryOp::CmpOp(cmp) = bin_expr.op_kind()
@@ -1225,10 +1233,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 } else {
                     code!("(", lhs_code, " ", op_str, " ", rhs_code, ")")
                 };
-                if let BinaryOp::Assignment { .. } = bin_expr.op_kind() {
-                    self.check_place_write(bin_expr.lhs(), expr, code)
-                } else {
-                    code
+                match bin_expr.op_kind() {
+                    BinaryOp::Assignment { .. } => {
+                        self.check_place_write(bin_expr.lhs(), expr, code)
+                    }
+                    BinaryOp::ArithOp(_) => self.cast_back_promoted(expr, code),
+                    _ => code,
                 }
             }
             eir::Expr::PrefixExpr(prefix_expr) => {
@@ -1254,8 +1264,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         ),
                         ")"
                     ),
+                    UnaryOp::Not if self.is_bitwise_not(expr) => {
+                        self.cast_back_promoted(expr, code!("~(", inner_str, ")"))
+                    }
                     UnaryOp::Not => code!("!(", inner_str, ")"),
-                    UnaryOp::Neg => code!("-(", inner_str, ")"),
+                    // `-128i8`: `(sbyte)128` is out of range before the negation
+                    UnaryOp::Neg
+                        if let eir::Expr::Literal(lit) = prefix_expr.expr()
+                            && let eir::LiteralKind::IntNumber(_) = lit.kind()
+                            && let Some(ty) = self.eir_sem.type_of_expr_opt(expr) =>
+                    {
+                        let ty = self.rust_type_to_cs(&ty.adjusted());
+                        code!("((", ty, ")-", self.emit_literal_ast(lit), ")")
+                    }
+                    UnaryOp::Neg => self.cast_back_promoted(expr, code!("-(", inner_str, ")")),
                 }
             }
             eir::Expr::RefExpr(ref_expr) => {

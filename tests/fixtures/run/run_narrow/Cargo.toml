@@ -1,0 +1,15 @@
+[package]
+name = "run_narrow"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+# the C# output wraps on overflow, as Rust release builds
+[profile.test]
+overflow-checks = false
+
+# not part of the transpiler workspace
+[workspace]
