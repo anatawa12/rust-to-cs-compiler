@@ -454,9 +454,12 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
     }
 
     pub fn is_end(&mut self) -> bool {
-        (self.iterator.peek())
-            .and_then(NodeOrToken::as_token)
-            .is_none_or(|x| matches!(x.kind(), T!(')') | T!(']') | T!('}')))
+        // a group such as `(a + b)` is a node, not the end
+        match self.iterator.peek() {
+            None => true,
+            Some(NodeOrToken::Node(_)) => false,
+            Some(NodeOrToken::Token(token)) => matches!(token.kind(), T!(')') | T!(']') | T!('}')),
+        }
     }
 
     pub fn take_token(&mut self, kind: SyntaxKind) -> bool {
@@ -495,7 +498,10 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
             .last();
         let range = range(&first).cover(range(last.as_ref().unwrap_or(&first)));
         let tree = self.surrounding.parent().unwrap();
-        let text = tree.text().slice(range - tree.text_range().start()).to_string();
+        let text = tree
+            .text()
+            .slice(range - tree.text_range().start())
+            .to_string();
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         Some((self.descend_to_token(first, last)?, text))
     }
