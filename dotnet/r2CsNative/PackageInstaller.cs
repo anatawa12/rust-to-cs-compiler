@@ -97,12 +97,12 @@ public partial class crt_VrcGetVpm
                     var cacheFile = IoTasks.Unwrap(await l_io_0.m_Create(l_zip_path_0));
                     try
                     {
-                        Logging.debug((crt_Alloc.mod_String.s_String)$"Download started for {l_url_0.AbsoluteUri}");
+                        Logging.debug($"Download started for {l_url_0.AbsoluteUri}");
                         var response = IoTasks.Unwrap(await http.m_Get(l_url_0, l_headers_0));
                         byte[] hash;
                         using (response as IDisposable)
                             hash = await IoTasks.Await(ct => CopyWithHash(response.AsStream(), cacheFile.AsStream(), ct));
-                        Logging.debug((crt_Alloc.mod_String.s_String)$"finished downloading {l_url_0.AbsoluteUri}");
+                        Logging.debug($"finished downloading {l_url_0.AbsoluteUri}");
 
                         cacheFile.AsStream().Seek(0, SeekOrigin.Begin);
 

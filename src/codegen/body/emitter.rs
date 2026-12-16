@@ -1688,7 +1688,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 "/* loop */ default!".into()
             }
             eir::Expr::FormatArgsExpr(args) => {
-                let mut result = code!(r##"Format($""##);
+                // TODO(perf): `write!(f, ..)` builds a string, and a String per hole, before
+                //  writing to the formatter. An interpolated string handler writing the holes to
+                //  the formatter (like `fmt::Arguments`) would not.
+                let mut result = if args.handler() {
+                    code!(r##"$""##)
+                } else {
+                    code!(r##"Format($""##)
+                };
 
                 for segment in args.segments() {
                     match segment {
@@ -1702,7 +1709,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     }
                 }
 
-                result.w("\")");
+                result.w(if args.handler() { "\"" } else { "\")" });
 
                 result
             }

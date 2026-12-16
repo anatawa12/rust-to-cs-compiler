@@ -147,6 +147,9 @@ def_eir!(
         #[common_info_ast_ty = ast::MacroExpr]
         FormatArgsExpr {
             segments: ChildrenContainer<FormatArgsSegment>,
+            // Emitted as a bare interpolated string `$"..."` instead of `Format($"...")`, for a
+            // parameter of an interpolated string handler type (the message of `Logging.debug`).
+            handler: bool,
         },
         // panic!, unreachable! and the failure of assert!: `throw new PanicException(message)`
         #[manual_construct]

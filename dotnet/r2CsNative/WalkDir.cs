@@ -68,7 +68,7 @@ public partial class crt_VrcGetVpm
                     var step = await (RustTask<Step>)completed;
                     if (step.Error is { } error)
                     {
-                        Logging.warn((crt_Alloc.mod_String.s_String)$"error reading directory \"{step.Relative.m_Deref().m_ToStringLossy()}\": {error.f_message}");
+                        Logging.warn($"error reading directory \"{step.Relative.m_Deref().m_ToStringLossy()}\": {error.f_message}");
                         continue;
                     }
                     if (step.ReadDir is not { } readDir) continue; // end of a directory

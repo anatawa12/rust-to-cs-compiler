@@ -53,12 +53,43 @@ public class SmallCratesTest
         Logging.Logger = (level, message) => logs.Add((level, message));
         try
         {
-            Logging.warn(Format("hello"));
+            var name = "world";
+            Logging.warn($"hello {name}");
         }
         finally
         {
             Logging.Logger = null;
         }
-        Assert.Equal([(Logging.Level.Warn, "hello")], logs);
+        Assert.Equal([(Logging.Level.Warn, "hello world")], logs);
+    }
+
+    [Fact]
+    public void DisabledLogDoesNotEvaluateArguments()
+    {
+        var evaluated = 0;
+        string Argument() { evaluated++; return "x"; }
+        var logs = new List<(Logging.Level, string)>();
+
+        // no logger
+        Logging.debug($"a {Argument()}");
+        Assert.Equal(0, evaluated);
+
+        Logging.Logger = (level, message) => logs.Add((level, message));
+        Logging.MaxLevel = Logging.Level.Info;
+        try
+        {
+            Logging.debug($"b {Argument()}");
+            Logging.trace($"c {Argument()}");
+            Assert.Equal(0, evaluated);
+            Logging.info($"d {Argument()}");
+            Logging.error($"e {Argument()}");
+            Assert.Equal(2, evaluated);
+        }
+        finally
+        {
+            Logging.Logger = null;
+            Logging.MaxLevel = Logging.Level.Trace;
+        }
+        Assert.Equal([(Logging.Level.Info, "d x"), (Logging.Level.Error, "e x")], logs);
     }
 }

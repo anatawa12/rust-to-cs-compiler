@@ -400,7 +400,13 @@ fn log_macro(
     From::from(new_eir_node!(eir::CallExpr {
         expr: raw_code_expr!("Logging.{level}"),
         arg_list: new_eir_node!(eir::ArgList {
-            args: eir_children![parse_rest_as_format_args(ctx, macro_call, &mut parser).into(),],
+            args: eir_children![{
+                // Logging takes an interpolated string handler, which skips the arguments when
+                // the level is disabled, like the log crate
+                let mut message = parse_rest_as_format_args(ctx, macro_call, &mut parser);
+                message.as_mut().handler = true;
+                message.into()
+            }],
             node_info: eir::NodeInfo::None,
         }),
         node_info: eir::NodeInfo::Ast(macro_expr.into()),
@@ -841,6 +847,7 @@ fn emit_format_args_to_string(
 
     new_eir_node!(eir::FormatArgsExpr {
         segments: result.into(),
+        handler: false,
         node_info: eir::NodeInfo::None,
     })
 }
