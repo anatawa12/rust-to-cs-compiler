@@ -139,6 +139,7 @@ fn is_divergent_tail(expr: &Expr) -> bool {
 }
 
 mod block_expr;
+mod drop_scopes;
 mod expand_macro_like_functions;
 mod hoist_statement_forms;
 mod implicit_returns;
@@ -153,6 +154,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
         };
     }
 
+    accept!(drop_scopes::DropScopes);
     accept!(try_to_match::TryToMatch);
     accept!(hoist_statement_forms::HoistStatementForms);
     accept!(implicit_returns::ImplicitReturns);

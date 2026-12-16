@@ -92,6 +92,7 @@ macro_rules! clone_eir_access {
 
 ref_eir_access!(crate::codegen::output::Code);
 clone_eir_access!(bool);
+clone_eir_access!(super::DropDecl);
 clone_eir_access!(super::BinaryOp);
 clone_eir_access!(super::UnaryOp);
 clone_eir_access!(super::RangeOp);

@@ -420,6 +420,8 @@ fn ordered_children(expr: &mut Expr) -> Vec<&mut Expr> {
         Expr::PrefixExpr(e) => vec![&mut e.as_mut().expr],
         Expr::RefExpr(e) => vec![&mut e.as_mut().expr],
         Expr::LetExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::DropTrackExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::DropMoveExpr(e) => vec![&mut e.as_mut().expr],
         Expr::TupleExpr(e) => e.as_mut().fields.as_mut().iter_mut().collect(),
         Expr::ArrayElementListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),
         Expr::VecListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),

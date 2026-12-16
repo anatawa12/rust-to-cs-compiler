@@ -7,6 +7,7 @@ mod body;
 mod constructable;
 pub mod decl;
 pub mod diagnostics;
+mod drop;
 mod dyn_compatibility;
 mod function_resolution;
 mod id_map;
@@ -51,6 +52,8 @@ pub struct CodeGenerator<'db> {
     eir_sem: EirSemantics<'db>,
     lang_items: &'db LangItems,
     trait_first_traits: Vec<hir::Trait>,
+    /// Traits with `r2cs_disposable`: their interfaces extend `IDisposable`.
+    disposable_traits: Vec<hir::Trait>,
     // some internal information that hard is to determine
     impl_ty_param_id: IdMap<TypeParam>,
     // This map holds specially handled types like type arguments mirroring impl Fn()
@@ -74,6 +77,11 @@ impl<'db> CodeGenerator<'db> {
         if let Some(iterator) = lang_items.Iterator() {
             trait_first_traits.push(iterator);
         }
+        let disposable_traits = (krate.modules(db).into_iter())
+            .flat_map(|m| m.declarations(db))
+            .filter_map(|def| variant_or_none!(def, hir::ModuleDef::Trait))
+            .filter(|&t| item_exclusion::has_attr(t, "r2cs_disposable", db))
+            .collect::<Vec<_>>();
         eprintln!("trait_first_traits: ");
         for &trait_ in &trait_first_traits {
             eprintln!("  {}", trait_.debug_display(db));
@@ -85,6 +93,7 @@ impl<'db> CodeGenerator<'db> {
             eir_sem: EirSemantics::new(db, vfs, LangItems::new(db, krate)),
             lang_items,
             trait_first_traits,
+            disposable_traits,
 
             impl_ty_param_id: IdMap::new("impl_"),
             special_types: RefCell::new(HashMap::new()),
@@ -219,6 +228,10 @@ impl<'db> CodeGenerator<'db> {
             //if let Some((trait_, args)) = impl_.trait_with_args(db) {
             if let Some(trait_ref) = impl_.trait_ref(db) {
                 let trait_ = trait_ref.trait_();
+                if self.lang_items.Drop() == Some(trait_) {
+                    // `IDisposable` below
+                    continue;
+                }
                 let cs_iface = self.cs_path_with_args(trait_, trait_ref.generic_types(db));
 
                 trait_interfaces.push(cs_iface);
@@ -226,6 +239,11 @@ impl<'db> CodeGenerator<'db> {
                     trait_interfaces.push(format!("System.IComparable<{cs_name}>"));
                 }
             }
+        }
+
+        let needs_dispose = self.class_needs_dispose(adt);
+        if needs_dispose {
+            trait_interfaces.push("System.IDisposable".into());
         }
 
         let generics = if tp_names.is_empty() {
@@ -265,6 +283,9 @@ impl<'db> CodeGenerator<'db> {
                 // Methods from all impl blocks
                 for &impl_ in impls {
                     self.emit_impl_items(out, &cs_name, &generics, impl_);
+                }
+                if needs_dispose {
+                    self.emit_dispose(out, adt, impls);
                 }
 
                 out.close_brace();
@@ -312,6 +333,9 @@ impl<'db> CodeGenerator<'db> {
                 // Methods from all impl blocks
                 for &impl_ in impls {
                     self.emit_impl_items(out, &cs_name, &generics, impl_);
+                }
+                if needs_dispose {
+                    self.emit_dispose(out, adt, impls);
                 }
 
                 out.close_brace();

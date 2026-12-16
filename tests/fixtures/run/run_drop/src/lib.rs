@@ -1,0 +1,191 @@
+//! Drop: values with `impl Drop`, values of a `r2cs_disposable` trait and structs holding them are
+//! released (C# `Dispose`) where Rust drops them.
+//!
+//! A `Tracker` appends its id to the log digits when dropped, so the log shows the order.
+
+use std::cell::Cell;
+
+pub struct Tracker<'a> {
+    id: u32,
+    log: &'a Cell<u32>,
+}
+
+impl<'a> Tracker<'a> {
+    fn new(id: u32, log: &'a Cell<u32>) -> Self {
+        Tracker { id, log }
+    }
+
+    fn id(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Drop for Tracker<'_> {
+    fn drop(&mut self) {
+        mark(self.log, self.id);
+    }
+}
+
+fn mark(log: &Cell<u32>, digit: u32) {
+    log.set(log.get() * 10 + digit);
+}
+
+fn consume(tracker: Tracker) {
+    let _ = tracker.id();
+}
+
+/// Holds trackers without `impl Drop`: they are dropped in the field order.
+struct Pair<'a> {
+    first: Tracker<'a>,
+    second: Tracker<'a>,
+}
+
+#[cfg_attr(r2cs, r2cs_disposable)]
+pub trait Resource {
+    fn resource_id(&self) -> u32;
+}
+
+impl Resource for Tracker<'_> {
+    fn resource_id(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `R` is released because `Resource` is `r2cs_disposable`.
+fn use_resource<R: Resource>(resource: R) -> u32 {
+    resource.resource_id()
+}
+
+fn make(id: u32, log: &Cell<u32>) -> Tracker<'_> {
+    let tracker = Tracker::new(id, log);
+    tracker
+}
+
+fn check(fail: bool) -> Result<(), ()> {
+    if fail { Err(()) } else { Ok(()) }
+}
+
+fn maybe_consume(flag: bool, log: &Cell<u32>) {
+    let tracker = Tracker::new(1, log);
+    if flag {
+        consume(tracker);
+    }
+    mark(log, 5);
+}
+
+fn consume_after_check(fail: bool, log: &Cell<u32>) -> Result<(), ()> {
+    let tracker = Tracker::new(1, log);
+    check(fail)?;
+    consume(tracker);
+    mark(log, 5);
+    Ok(())
+}
+
+fn id_of_temporary(log: &Cell<u32>) -> u32 {
+    Tracker::new(1, log).id()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_scope_end() {
+    let log = Cell::new(0);
+    {
+        let _first = Tracker::new(1, &log);
+        let _second = Tracker::new(2, &log);
+        mark(&log, 5);
+    }
+    assert!(log.get() == 521);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_moved() {
+    let log = Cell::new(0);
+    let tracker = Tracker::new(1, &log);
+    consume(tracker);
+    mark(&log, 5);
+    assert!(log.get() == 15);
+
+    let log = Cell::new(0);
+    {
+        let tracker = make(1, &log);
+        mark(&log, 5);
+        let _ = tracker.id();
+    }
+    assert!(log.get() == 51);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_conditionally_moved() {
+    let log = Cell::new(0);
+    maybe_consume(true, &log);
+    assert!(log.get() == 15);
+
+    let log = Cell::new(0);
+    maybe_consume(false, &log);
+    assert!(log.get() == 51);
+
+    let log = Cell::new(0);
+    assert!(consume_after_check(true, &log).is_err());
+    assert!(log.get() == 1);
+
+    let log = Cell::new(0);
+    assert!(consume_after_check(false, &log).is_ok());
+    assert!(log.get() == 15);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_explicit_drop() {
+    let log = Cell::new(0);
+    {
+        let tracker = Tracker::new(1, &log);
+        drop(tracker);
+        mark(&log, 5);
+    }
+    assert!(log.get() == 15);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_temporary() {
+    let log = Cell::new(0);
+    Tracker::new(1, &log).id();
+    mark(&log, 5);
+    let id = Tracker::new(2, &log).id();
+    mark(&log, id + 5);
+    assert!(log.get() == 1527);
+
+    let log = Cell::new(0);
+    let id = id_of_temporary(&log);
+    assert!(id == 1);
+    assert!(log.get() == 1);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_fields() {
+    let log = Cell::new(0);
+    {
+        let _pair = Pair {
+            first: Tracker::new(1, &log),
+            second: Tracker::new(2, &log),
+        };
+        mark(&log, 5);
+    }
+    assert!(log.get() == 512);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_disposable_trait() {
+    let log = Cell::new(0);
+    let id = use_resource(Tracker::new(3, &log));
+    mark(&log, id);
+    assert!(log.get() == 33);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_match_binding() {
+    let log = Cell::new(0);
+    match Some(Tracker::new(1, &log)) {
+        Some(tracker) => mark(&log, tracker.id() + 4),
+        None => {}
+    }
+    mark(&log, 7);
+    assert!(log.get() == 517);
+}

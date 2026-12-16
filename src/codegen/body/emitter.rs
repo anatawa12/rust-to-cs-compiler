@@ -22,6 +22,7 @@ use std::sync::atomic::AtomicUsize;
 use syntax::ast;
 
 mod derive;
+mod drop;
 mod numeric;
 mod value_semantics;
 
@@ -412,7 +413,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::BlockExpr(block_expr) if block_expr.modifier().is_none() => {
                 let statements = block_expr.statements();
                 let tail = block_expr.tail_expr();
-                self.emit_block_contents(out, statements, tail, option)
+                // the `using`s of the drops end with the block
+                let has_drops = block_expr.statements().any(|stmt| {
+                    matches!(stmt, eir::Stmt::ExprStmt(e) if matches!(e.expr(), eir::Expr::DropDeclExpr(_)))
+                });
+                if has_drops {
+                    out.wln("{");
+                    out.indent();
+                }
+                let info = self.emit_block_contents(out, statements, tail, option);
+                if has_drops {
+                    out.dedent();
+                    out.wln("}");
+                }
+                info
             }
             eir::Expr::ReturnExpr(ret_expr) => {
                 if let Some(value_expr) = ret_expr.expr() {
@@ -550,7 +564,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     }
                     out.wln(":{");
                     out.indent();
-                    let arm_res = self.emit_expr_as_stmt_ast(out, arm.expr(), option.clone());
+                    // the arm has braces already
+                    let arm_res = match arm.expr() {
+                        eir::Expr::BlockExpr(block) if block.modifier().is_none() => {
+                            self.emit_simple_block_as_stmt(out, block, option.clone())
+                        }
+                        arm_expr => self.emit_expr_as_stmt_ast(out, arm_expr, option.clone()),
+                    };
                     if !arm_res.diverging {
                         out.wln("break;");
                     }
@@ -1749,6 +1769,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 ")"
             ),
             eir::Expr::RawCodeExpr(raw_cod) => raw_cod.code().clone(),
+            eir::Expr::DropTrackExpr(track) => self.emit_drop_track(track),
+            eir::Expr::DropMoveExpr(drop_move) => self.emit_drop_move(drop_move),
+            eir::Expr::DropDeclExpr(decl) => self.emit_drop_decl(decl),
             eir::Expr::MacroStmts(_) => panic!("Unexpected macro stmts"),
         }
     }

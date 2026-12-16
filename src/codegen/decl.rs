@@ -43,14 +43,15 @@ impl<'db> CodeGenerator<'db> {
         write!(out, "public interface {cs_iface}{generics}");
         {
             // super traits
-            let mut super_traits = super_traits.clone();
-            if let Some(first) = super_traits.next() {
-                out.w(" : ")
-                    .w(self.cs_path_with_args(first.0, first.1.clone()));
-                for element in super_traits {
-                    out.w(", ")
-                        .w(self.cs_path_with_args(element.0, element.1.clone()));
-                }
+            let mut bases = (super_traits.clone())
+                .map(|(super_trait, args)| self.cs_path_with_args(super_trait, args))
+                .collect::<Vec<_>>();
+            // values of the trait are released by `Dispose` (see `needs_dispose`)
+            if self.disposable_traits.contains(&t) {
+                bases.push("System.IDisposable".into());
+            }
+            if !bases.is_empty() {
+                out.w(" : ").w(bases.join(", "));
             }
         }
         writeln!(out);

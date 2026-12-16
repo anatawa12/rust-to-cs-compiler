@@ -99,12 +99,20 @@ public static partial class crt_FuturesUtil
 
         public static partial class mod_BufReader
         {
-            public partial class s_BufReader<P_R> : crt_FuturesIo.mod_IfStd.t_AsyncBufRead, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_Core.mod_Marker.t_Unpin
+            // IDisposable: dropping a BufReader drops the reader in it (a file is closed)
+            public partial class s_BufReader<P_R> : crt_FuturesIo.mod_IfStd.t_AsyncBufRead, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_Core.mod_Marker.t_Unpin, IDisposable
                 where P_R : crt_FuturesIo.mod_IfStd.t_AsyncRead
             {
+                private readonly P_R _inner;
                 private readonly BufferedReadStream _stream;
 
-                private s_BufReader(P_R inner) => _stream = new BufferedReadStream(inner.AsStream());
+                private s_BufReader(P_R inner)
+                {
+                    _inner = inner;
+                    _stream = new BufferedReadStream(inner.AsStream());
+                }
+
+                public void Dispose() => (_inner as IDisposable)?.Dispose();
 
                 public static s_BufReader<P_R> m_New(P_R inner) => new(inner);
 

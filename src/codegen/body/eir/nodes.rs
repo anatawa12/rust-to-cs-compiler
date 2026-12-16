@@ -157,6 +157,28 @@ def_eir!(
         PanicExpr {
             message: Expr,
         },
+        // Drop (see `transformer::drop_scopes`)
+        // `scope.Track(expr)`: the temporary is disposed at the end of its statement. The node
+        // has the type information of `expr`.
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        DropTrackExpr {
+            scope: DropDecl,
+            expr: Expr,
+        },
+        // `d_x.Move(x)`: moves the binding out of its drop guard. The node has the type
+        // information of `expr`, a path of the binding.
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        DropMoveExpr {
+            expr: Expr,
+        },
+        // A statement that declares or ends a disposal.
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        DropDeclExpr {
+            decl: DropDecl,
+        },
         #[manual_construct]
         #[common_info_ast_ty = ast::MacroExpr]
         VecRepeatExpr {
@@ -407,6 +429,29 @@ impl std::fmt::Debug for Static {
         f.debug_struct("Static")
             .field("name", &self.name().text())
             .finish_non_exhaustive()
+    }
+}
+
+/// A disposal declared by [`DropDeclExpr`].
+#[derive(Clone)]
+pub enum DropDecl {
+    /// `using var d_x = x;`: the binding is disposed at the end of the scope.
+    Using(IdentPat),
+    /// `using var d_x = DropGuard.Of(x);`: the binding is disposed at the end of the scope
+    /// unless moved by [`DropMoveExpr`].
+    Guard(IdentPat),
+    /// `using var d_tmp_N = new DropScope();`: the scope of the temporaries of a statement.
+    Scope(usize),
+    /// `d_tmp_N.Dispose();`: the end of the statement of the scope.
+    ScopeEnd(usize),
+    /// The scope of a temporary that is not supported: the error id, written to fail the build.
+    Unsupported(&'static str),
+}
+
+impl DropDecl {
+    /// The C# name of the scope of temporaries.
+    pub fn scope_name(index: usize) -> String {
+        format!("d_tmp_{index}")
     }
 }
 
