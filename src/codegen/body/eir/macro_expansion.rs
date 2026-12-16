@@ -177,8 +177,14 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
             || Some(macro_) == self.eir_sem.lang_items.format()
         {
             // NOTE: this might breaks execution order of each format args
-            parse_rest_as_format_args(self, macro_call, &mut MacroParser::new(self.eir_sem, &tt))
-                .into()
+            let mut args = parse_rest_as_format_args(
+                self,
+                macro_call,
+                &mut MacroParser::new(self.eir_sem, &tt),
+            );
+            // the type of the expression (`String` of `format!`) is the one of the macro call
+            args.as_mut().node_info = eir::NodeInfo::Ast(macro_expr);
+            args.into()
         } else if Some(macro_) == self.eir_sem.lang_items.log_trace() {
             log_macro("trace", self, macro_expr, macro_call, tt)
         } else if Some(macro_) == self.eir_sem.lang_items.log_debug() {
@@ -565,12 +571,10 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
         last: Option<TokenTreeElement>,
     ) -> Option<T> {
         let first_token = first_token(first.clone());
-        let last_token = last.map(last_token);
+        // a single group such as `(a, b)` ends with its `)`, not with the first token
+        let last_token = last_token(last.unwrap_or(first));
         let first_descenders = self.cg.descend_into_macros(first_token.clone());
-        let last_descenders = last_token
-            .clone()
-            .map(|token| self.cg.descend_into_macros(token));
-        let last_descenders = last_descenders.as_ref().unwrap_or(&first_descenders);
+        let last_descenders = &self.cg.descend_into_macros(last_token);
         (first_descenders.iter()).find_map(|tok| {
             tok.parent_ancestors()
                 .filter(|x| last_descenders.contains(&x.last_token().unwrap()))
