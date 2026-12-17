@@ -192,7 +192,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         {
             self.binding_name(Binding::Local(new_local))
         } else {
-            format!("/* unbound {:?} */unknown", binding)
+            let id = "r2cs_unsupported_unbound_binding";
+            diagnostics::error(id, format!("no C# variable for {binding:?}"), "<unknown>");
+            id.to_string()
         }
     }
 
@@ -202,6 +204,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     fn add_local(&self, binding: Binding<'db>, name: String) {
         self.locals.borrow_mut().insert(binding, name);
+    }
+
+    /// Reports code that cannot be converted (see `diagnostics`), and returns the id to write at
+    /// its place so that the C# build fails there.
+    fn unsupported(&self, id: &'static str, message: impl std::fmt::Display, location: impl std::fmt::Display) -> Code {
+        diagnostics::error(id, message, location);
+        id.into()
     }
 
     fn add_deferred(&self, deferred: impl Into<ItemInBody>) {
@@ -342,12 +351,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 eir::Pat::IdentPat(ident) if let Some(binding) = self.eir_sem.binding_of(ident) => {
                     self.alloc_binding(binding);
                 }
+                // binds nothing
+                eir::Pat::WildcardPat(_) => {}
                 _ => {
-                    // TODO
-                    tracing::error!(
-                        "Unsupported function parameter pattern at {}",
-                        self.eir_sem.location(param.pat())
+                    let id = "r2cs_unsupported_parameter_pattern";
+                    diagnostics::error(
+                        id,
+                        "a function parameter other than a binding",
+                        self.eir_sem.location(param.pat()),
                     );
+                    // the uses of the bindings in it are the same error, not unbound bindings
+                    for binding in self.collect_bindings_in_pat_ast(param.pat()) {
+                        self.add_local(binding, id.to_string());
+                    }
+                    out.wln(format!("{id};"));
                 }
             }
         }
@@ -356,7 +373,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             self.emit_returning_block(&mut body_code, body);
             out.w(self.catch_returns_by_exception(body_code));
         } else {
-            out.wln("throw new System.NotImplementedException(\"builtin-derive\");");
+            // e.g. a builtin derive that emitter/derive.rs does not implement
+            let id = self.unsupported(
+                "r2cs_unsupported_function_without_body",
+                format!("`{}` has no body to convert", f_def.name(self.db).as_str()),
+                "<unknown>",
+            );
+            out.wln(code!(id, ";"));
         }
     }
 }
@@ -611,13 +634,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let break_expr = break_expr.expr();
 
                 if let Some(e) = break_expr {
-                    tracing::error!(
-                        "Unsupported valued break at {}",
-                        self.eir_sem.location(expr)
+                    let id = self.unsupported(
+                        "r2cs_unsupported_break_with_value",
+                        "a break with a value here",
+                        self.eir_sem.location(expr),
                     );
-                    let val = self.emit_expr_str_ast(e);
-                    out.w("/* break ").w(val).wln(" */");
-                    EmittedExprInfo::non_diverging()
+                    out.wln(code!(id, "(", self.emit_expr_str_ast(e), ");"));
+                    EmittedExprInfo::diverging()
                 } else {
                     if let Some(label) = label {
                         // C# 15 labeled break
@@ -842,8 +865,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 eir::Stmt::Item(ast::Item::MacroRules(_)) => {
                     out.wln("// macro_rules!");
                 }
+                // resolved by HIR; nothing to declare
+                eir::Stmt::Item(ast::Item::TypeAlias(_)) => {
+                    out.wln("// type");
+                }
                 eir::Stmt::Item(item) => {
-                    out.wln(format!("/* unsupported inner item: {:?} */", item));
+                    let id = self.unsupported(
+                        "r2cs_unsupported_inner_item",
+                        "this kind of item in a function body",
+                        self.eir_sem.location(item),
+                    );
+                    out.wln(code!(id, ";"));
                 }
             }
         }
@@ -885,13 +917,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 self.binding_name(binding).into()
             }
             eir::Expr::PathExpr(path) => match self.eir_sem.resolve_path_with_subst(path.path()) {
-                None => {
-                    eprintln!(
-                        "Unresolved Path at {loc}",
-                        loc = self.eir_sem.location(expr),
-                    );
-                    fcode!("/* {} */", path.syntax_text())
-                }
+                None => self.unsupported(
+                    "r2cs_unsupported_path",
+                    format!("unresolved path `{}`", path.syntax_text()),
+                    self.eir_sem.location(expr),
+                ),
                 Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), args)) => {
                     let args = args.unwrap_or_default();
                     match self.resolve_function(f, args) {
@@ -957,19 +987,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 self.constructable_name_cs(&Constructable::new(def, ty_args))
                             )
                         }
-                        kind => {
-                            eprintln!(
-                                "Unexpected struct kind and infer for enum variant path at {loc}\n\
-                                    \tkind: {kind:?}",
-                                loc = self.eir_sem.location(path),
-                                //type = self.new_type(infer).display(
-                                //    self.db,
-                                //    self.krate.to_display_target(self.db)
-                                //)
-                            );
-
-                            fcode!("new /* unexpected struct/enum kind and infer */ UnknownType")
-                        }
+                        kind => self.unsupported(
+                            "r2cs_unsupported_path",
+                            format!("a {kind:?} struct or variant as a value"),
+                            self.eir_sem.location(path),
+                        ),
                     }
                 }
                 Some((hir::PathResolution::SelfType(impl_), _))
@@ -994,25 +1016,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 self.constructable_name_cs(&Constructable::new(def, ty_args))
                             )
                         }
-                        kind => {
-                            eprintln!(
-                                "Unexpected struct kind and infer for enum variant path at {loc}\n\
-                                    \tkind: {kind:?}",
-                                loc = self.eir_sem.location(path),
-                                //type = self.new_type(infer).display(
-                                //    self.db,
-                                //    self.krate.to_display_target(self.db)
-                                //)
-                            );
-
-                            fcode!("new /* unexpected struct/enum kind and infer */ UnknownType")
-                        }
+                        kind => self.unsupported(
+                            "r2cs_unsupported_path",
+                            format!("a {kind:?} struct or variant as a value"),
+                            self.eir_sem.location(path),
+                        ),
                     }
                 }
-                Some((hir::PathResolution::SelfType(_), _)) => {
-                    eprintln!("ImplSelf at {}", self.eir_sem.location(expr));
-                    "(ImplSelf)".into()
-                }
+                Some((hir::PathResolution::SelfType(_), _)) => self.unsupported(
+                    "r2cs_unsupported_path",
+                    "`Self` of this type as a value",
+                    self.eir_sem.location(expr),
+                ),
                 Some((hir::PathResolution::Local(local), _)) => {
                     self.binding_name(Binding::Local(local)).into()
                 }
@@ -1025,18 +1040,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     path.push_str(&names::static_name(static_.name(self.db).as_str()));
                     path.into()
                 }
-                Some((hir::PathResolution::TypeParam(_param), _)) => {
-                    eprintln!("GenericParam at {}", self.eir_sem.location(expr));
-                    "(GenericParam)".into()
-                }
+                Some((hir::PathResolution::TypeParam(_param), _)) => self.unsupported(
+                    "r2cs_unsupported_path",
+                    "a type parameter as a value",
+                    self.eir_sem.location(expr),
+                ),
 
-                Some((resolved, _)) => {
-                    eprintln!(
-                        "Path at {loc}: {resolved:?}",
-                        loc = self.eir_sem.location(expr),
-                    );
-                    fcode!("/* {} */", path.syntax_text())
-                }
+                Some((resolved, _)) => self.unsupported(
+                    "r2cs_unsupported_path",
+                    format!("a path to {resolved:?} as a value"),
+                    self.eir_sem.location(expr),
+                ),
             },
             eir::Expr::FieldExpr(field_expr) => {
                 let receiver_part = field_expr.expr();
@@ -1046,10 +1060,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     format!("access {}", field_expr.name_ref().text())
                 });
                 match self.eir_sem.resolve_field(field_expr) {
-                    None => {
-                        eprintln!("Unresolved field at {}", self.eir_sem.location(field_expr));
-                        code!(receiver, adjuster, "./* unresolved field */")
-                    }
+                    None => self.unsupported(
+                        "r2cs_unsupported_field",
+                        format!("unresolved field `{}`", field_expr.name_ref().text()),
+                        self.eir_sem.location(field_expr),
+                    ),
                     Some(Either::Left(field)) => {
                         code!(receiver, adjuster, ".", self.field_name(&field))
                     }
@@ -1389,12 +1404,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::RecordExpr(record_expr) => {
                 let c = match self.eir_sem.resolve_variant(record_expr) {
                     None => {
-                        eprintln!(
-                            "Struct construction without type in {}",
-                            self.eir_sem.location(expr)
+                        return self.unsupported(
+                            "r2cs_unsupported_record_expr",
+                            "a struct construction whose type is unknown",
+                            self.eir_sem.location(expr),
                         );
-
-                        return fcode!("(TypelessConstruction/*{}*/)", record_expr.syntax_text());
                     }
                     Some(variant) if let Some(def) = ConstructableDef::from_variant(variant) => {
                         let ty_args = (self.eir_sem.type_of_expr(expr).original)
@@ -1403,9 +1417,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         Constructable::new(def, ty_args)
                     }
                     Some(_) => {
-                        eprintln!("Union unsupported at {}", self.eir_sem.location(expr));
-
-                        return fcode!("(UnionConstruction/*{}*/)", record_expr.syntax_text());
+                        return self.unsupported(
+                            "r2cs_unsupported_record_expr",
+                            "a union construction",
+                            self.eir_sem.location(expr),
+                        );
                     }
                 };
                 let type_name = self.constructable_name_cs(&c);
@@ -1700,31 +1716,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
                 out
             }
-            eir::Expr::BreakExpr(break_expr) => {
-                tracing::error!(
-                    "Unsupported break expression at {}",
-                    self.eir_sem.location(expr)
-                );
-                break_expr
-                    .expr()
-                    .map(|e| self.emit_expr_str_ast(e))
-                    .unwrap_or_else(|| "default!".into())
-            }
-            eir::Expr::ContinueExpr(_) => {
-                tracing::error!(
-                    "Unsupported continue expression at {}",
-                    self.eir_sem.location(expr)
-                );
-                "default!".into()
-            }
+            eir::Expr::BreakExpr(_) => self.unsupported(
+                "r2cs_unsupported_break_expr",
+                "a break in an expression",
+                self.eir_sem.location(expr),
+            ),
+            eir::Expr::ContinueExpr(_) => self.unsupported(
+                "r2cs_unsupported_continue_expr",
+                "a continue in an expression",
+                self.eir_sem.location(expr),
+            ),
             eir::Expr::UnderscoreExpr(_) => "_".into(),
-            eir::Expr::LoopExpr(_) | eir::Expr::ForExpr(_) | eir::Expr::WhileExpr(_) => {
-                tracing::error!(
-                    "Unsupported looping expression at {}",
-                    self.eir_sem.location(expr)
-                );
-                "/* loop */ default!".into()
-            }
+            eir::Expr::LoopExpr(_) | eir::Expr::ForExpr(_) | eir::Expr::WhileExpr(_) => self
+                .unsupported(
+                    "r2cs_unsupported_loop_expr",
+                    "a loop in an expression",
+                    self.eir_sem.location(expr),
+                ),
             eir::Expr::FormatArgsExpr(args) => {
                 // TODO(perf): `write!(f, ..)` builds a string, and a String per hole, before
                 //  writing to the formatter. An interpolated string handler writing the holes to
@@ -1824,14 +1832,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             return "default!".into();
         }
-        tracing::error!(
-            "Unsupported expression place block expr with statements at {}: ",
-            self.eir_sem.location(block_expr)
-        );
-        code!(
-            "Dummy.Block<",
-            self.rust_type_to_cs(&self.eir_sem.type_of_expr(expr).adjusted()),
-            ">()"
+        let _ = expr;
+        self.unsupported(
+            "r2cs_unsupported_block_expr",
+            "a block with statements in an expression",
+            self.eir_sem.location(block_expr),
         )
     }
 
@@ -1840,10 +1845,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let tail = block_expr.tail_expr();
         let emit_info = self.emit_block_contents(out, statements, tail, ExprGenOption::default());
         if !emit_info.diverging && !self.returning_type().is_unit() {
-            tracing::error!(
-                "Error emitting expr: non-void returning expr does not diverging at {}",
-                self.eir_sem.location(block_expr)
+            let id = self.unsupported(
+                "r2cs_unsupported_missing_return",
+                "the C# body of this function does not return its value",
+                self.eir_sem.location(block_expr),
             );
+            out.wln(code!(id, ";"));
         }
         if self.returning_type().is_unit() && self.is_async() && !emit_info.diverging {
             out.wln("return default;");
@@ -1872,7 +1879,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let bytes = bytes.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
                 fcode!("new byte[] {{ {bytes} }}")
             }
-            eir::LiteralKind::CString(_) => "/* cstring */ \"\"".into(),
+            eir::LiteralKind::CString(_) => self.unsupported(
+                "r2cs_unsupported_c_string",
+                "a C string literal",
+                self.eir_sem.location(lit),
+            ),
         }
     }
 
@@ -2163,13 +2174,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             self.constructable_name_cs(&Constructable::new(constructable, ty_args))
                         )
                     }
-                    _ => {
-                        tracing::error!(
-                            "Unsupported ident pattern at {}",
-                            self.eir_sem.location(pat)
-                        );
-                        code!(format!("/* Unresolved ident */{:?}", const_ref))
-                    }
+                    _ => self.unsupported(
+                        "r2cs_unsupported_pattern",
+                        format!("an ident pattern resolved to {const_ref:?}"),
+                        self.eir_sem.location(pat),
+                    ),
                 }
             }
             eir::Pat::IdentPat(ident_pat) => {
@@ -2198,11 +2207,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         (cs_variant, field_count)
                     }
                     resolved => {
-                        eprintln!(
-                            "Unable to resolve path in pattern {resolved:?}: {}",
-                            self.eir_sem.location(pat)
+                        return self.unsupported(
+                            "r2cs_unsupported_pattern",
+                            format!("a tuple struct pattern resolved to {resolved:?}"),
+                            self.eir_sem.location(pat),
                         );
-                        return code!("Unknown");
                     }
                 };
 
@@ -2239,13 +2248,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             .expect_adt_of(def.adt(self.db));
                         code!(self.constructable_name_cs(&Constructable::new(def, ty_args)))
                     }
-                    resolved => {
-                        eprintln!(
-                            "Unable to resolve path in pattern {resolved:?}: {}",
-                            self.eir_sem.location(pat)
-                        );
-                        fcode!("Unknown /* bad path resolution: {} */", path.syntax_text())
-                    }
+                    resolved => self.unsupported(
+                        "r2cs_unsupported_pattern",
+                        format!("a path pattern resolved to {resolved:?}"),
+                        self.eir_sem.location(pat),
+                    ),
                 }
             }
             eir::Pat::RecordPat(record_pat) => {
@@ -2262,13 +2269,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         (cs_variant, field_count)
                     }
                     resolved => {
-                        eprintln!(
-                            "Unable to resolve path in pattern {resolved:?}: {}",
-                            self.eir_sem.location(pat)
-                        );
-                        return fcode!(
-                            "Unknown /* Bad record path resolution: {} */",
-                            path.syntax_text()
+                        return self.unsupported(
+                            "r2cs_unsupported_pattern",
+                            format!("a record pattern resolved to {resolved:?}"),
+                            self.eir_sem.location(pat),
                         );
                     }
                 };
@@ -2287,11 +2291,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 self.emit_pattern_ast(field_pat)
                             )
                         } else {
-                            eprintln!(
-                                "Unable to create variable from field in pattern: {}",
-                                self.eir_sem.location(pat)
+                            let id = self.unsupported(
+                                "r2cs_unsupported_pattern",
+                                "a field shorthand without a binding",
+                                self.eir_sem.location(pat),
                             );
-                            code!(format("{field_name_cs}: var /*unresolved*/"), field_name)
+                            code!(format("{field_name_cs}: "), id)
                         }
                     });
                     code!(cs_type_name, "{", join(pattern_codes, ","), "}")

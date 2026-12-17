@@ -166,8 +166,9 @@ impl CodeGenerator<'_> {
 
             let crate_name = krate.display_name(self.db);
             let crate_name = crate_name.as_ref().map(|x| x.as_str()).unwrap_or_else(|| {
-                eprintln!("Unsupported: module (crate) does not have a name");
-                "unnamed_crate"
+                let id = "r2cs_unsupported_unnamed_crate";
+                super::diagnostics::error(id, "a crate without a name", "<unknown>");
+                id
             });
             self::crate_name(crate_name)
         } else {
@@ -196,13 +197,13 @@ impl CodeGenerator<'_> {
                     block.syntax().ancestors().map(|x| x.index()).join("_")
                 )
             } else {
-                eprintln!(
-                    "Unsupported: module (crate) does not have a name at {:?} ({module:?}, source = {source:?})",
-                    self.eir_sem
-                        .location(&module.definition_source_range(self.db)),
-                    source = module.definition_source(self.db).value,
+                let id = "r2cs_unsupported_unnamed_module";
+                super::diagnostics::error(
+                    id,
+                    format!("a module without a name ({module:?})"),
+                    self.eir_sem.location(&module.definition_source_range(self.db)),
                 );
-                "unnamed_mod".to_owned()
+                id.to_owned()
             }
         }
     }

@@ -231,22 +231,21 @@ impl<'db> CodeGenerator<'db> {
 
             traits.retain_mut(|&mut (t, _)| !ignored_trait(t, db));
 
-            if traits.len() > 1 {
-                eprintln!(
-                    "Multiple traits are used(r2cs): {}",
-                    ty.debug_display(self.db)
-                );
-            }
-            if traits.is_empty() {
-                eprintln!("empty impl traits: {:?}", ty);
-                "object".to_string()
+            if traits.len() != 1 {
+                unsupported_type(
+                    "r2cs_unsupported_impl_trait",
+                    format!(
+                        "`{}`: C# can represent an impl trait of exactly one trait",
+                        ty.debug_display(self.db)
+                    ),
+                )
             } else {
                 let (trait_, args) = { traits }.swap_remove(0);
 
                 self.cs_path_with_args(trait_, args)
             }
         } else if ty.is_error() {
-            "object /* error type */".to_string()
+            unsupported_type("r2cs_unsupported_type", "a type that rust-analyzer could not infer")
         } else if (ty.is_fn() || ty.is_closure())
             && let Some(callable) = ty.as_callable(db)
         {
@@ -262,18 +261,15 @@ impl<'db> CodeGenerator<'db> {
                 generic_args("global::System.Func".to_string(), types)
             }
         } else if ty.is_fn() || ty.is_closure() {
-            "global::System.Delegate /* unknown callable */".to_string()
-        } else {
-            eprintln!(
-                "Unsupported type: {}: {ty:?}\n",
-                ty.debug_display(self.db),
-                ty = ty.ty_string(self.db),
-            );
-            format!(
-                "object /*Unsupported type: {} */",
-                ty.debug_display(self.db)
+            unsupported_type(
+                "r2cs_unsupported_type",
+                format!("`{}`: a callable without a signature", ty.debug_display(self.db)),
             )
-            .to_string()
+        } else {
+            unsupported_type(
+                "r2cs_unsupported_type",
+                format!("`{}` ({:?})", ty.debug_display(self.db), ty.ty_string(self.db)),
+            )
         }
     }
 
@@ -299,8 +295,10 @@ impl<'db> CodeGenerator<'db> {
             "f32" => "float",
             "f64" => "double",
             _ => {
-                eprintln!("Unsupported builtin type: {}", name.as_str());
-                "object"
+                return unsupported_type(
+                    "r2cs_unsupported_type",
+                    format!("the builtin type `{}`", name.as_str()),
+                );
             }
         }
         .to_string()
@@ -874,4 +872,11 @@ pub fn is_omit_trait_assoc_type(db: &dyn HirDatabase, alias: hir::TypeAlias) -> 
         return true;
     }
     false
+}
+
+/// Reports a type that cannot be converted, and returns the id to write as the C# type so that the
+/// C# build fails where it is used. The place in Rust is not known here.
+fn unsupported_type(id: &'static str, message: impl std::fmt::Display) -> String {
+    super::diagnostics::error(id, message, "<unknown>");
+    id.to_string()
 }

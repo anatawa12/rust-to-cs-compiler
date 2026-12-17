@@ -54,8 +54,12 @@ fn reported_errors(dir: &Path, stderr: &str) -> Errors {
         let id = rest.split_once(']').unwrap().0.to_string();
         let location = lines.next().and_then(|l| l.trim().strip_prefix("--> "));
         let location = location.unwrap_or_else(|| panic!("no location for error[{id}]"));
+        // `<unknown>` where the place in Rust is not known (e.g. types)
         let mut parts = location.rsplitn(3, ':');
-        let (_col, line, path) = (parts.next(), parts.next().unwrap(), parts.next().unwrap());
+        let (_col, line, path) = match (parts.next(), parts.next(), parts.next()) {
+            (Some(col), Some(line), Some(path)) => (col, line, path),
+            _ => ("0", "0", location),
+        };
         let file = Path::new(path)
             .strip_prefix(&dir)
             .unwrap_or(Path::new(path));

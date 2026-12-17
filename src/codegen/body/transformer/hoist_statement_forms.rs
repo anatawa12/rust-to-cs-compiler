@@ -311,10 +311,20 @@ impl<'db> Hoister<'_, 'db> {
 
     fn hoist(&mut self, expr: &mut Expr) {
         let Some(info) = self.sem.type_of_expr_opt(expr) else {
-            tracing::error!(
-                "hoisting an expression without type: {}",
-                expr.syntax_text()
+            // Not hoisting would change the evaluation order. The marker (written as
+            // `id(expr)`, see emitter/drop.rs) makes the C# build fail here.
+            let id = "r2cs_unsupported_hoist_without_type";
+            crate::codegen::diagnostics::error(
+                id,
+                "an expression to evaluate first whose type is unknown",
+                self.sem.location(&*expr),
             );
+            let inner = super::take_eir(expr);
+            *expr = Expr::from(crate::new_eir_node!(DropTrackExpr {
+                scope: DropDecl::Unsupported(id),
+                expr: inner,
+                node_info: NodeInfo::None,
+            }));
             return;
         };
         let origin = match expr.node_info() {
