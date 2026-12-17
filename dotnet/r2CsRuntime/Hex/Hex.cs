@@ -26,7 +26,7 @@ public static class crt_Hex
     }
 
     // decodes exactly `length` bytes, like `<[u8; N] as FromHex>::from_hex`
-    internal static crt_Core.mod_Result.s_Result<byte[], s_FromHexError> Decode(ReadOnlySpan<byte> hex, nuint? length)
+    internal static crt_Core.mod_Result.s_Result<byte[], s_FromHexError> Decode(Slice<byte> hex, nuint? length)
     {
         if (hex.Length % 2 != 0)
             return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Err.ctor(s_FromHexError.OddLength);
@@ -36,10 +36,10 @@ public static class crt_Hex
         var result = new byte[hex.Length / 2];
         for (var i = 0; i < hex.Length; i++)
         {
-            var value = Digit(hex[i]);
+            var value = Digit(hex.At(i));
             if (value < 0)
                 return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Err.ctor(
-                    s_FromHexError.InvalidHexCharacter((char)hex[i], i));
+                    s_FromHexError.InvalidHexCharacter((char)hex.At(i), i));
             result[i / 2] |= (byte)(i % 2 == 0 ? value << 4 : value);
         }
         return crt_Core.mod_Result.s_Result<byte[], s_FromHexError>.v_Ok.ctor(result);
@@ -49,7 +49,7 @@ public static class crt_Hex
     public static crt_Alloc.mod_String.s_String m_Encode(Slice<byte> data)
     {
         var builder = new System.Text.StringBuilder(data.Length * 2);
-        foreach (var b in data.AsSpan()) builder.Append(b.ToString("x2"));
+        foreach (var b in data) builder.Append(b.ToString("x2"));
         return (crt_Alloc.mod_String.s_String)builder.ToString();
     }
 
@@ -68,6 +68,6 @@ public static class HexArrayExt
     extension(ArrayType<byte> self)
     {
         public crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError> m_FromHex(RustStr hex) =>
-            crt_Hex.Decode(hex.Inner, self.Length);
+            crt_Hex.Decode(hex.m_AsBytes(), self.Length);
     }
 }

@@ -89,7 +89,7 @@ public class IterTest
     [Fact]
     public void Itertools()
     {
-        var groups = new List<RustStr> { Str("aa"u8), Str("b"u8), Str("cc"u8) }.m_Iter().m_IntoGroupMapBy(x => x.m_Len());
+        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy(x => x.m_Len());
         Assert.Equal(2u, (uint)groups.Index((nuint)2).m_Len());
         Assert.Equal(1u, (uint)groups.Index((nuint)1).m_Len());
 

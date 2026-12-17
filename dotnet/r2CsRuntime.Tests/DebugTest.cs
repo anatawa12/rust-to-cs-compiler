@@ -29,15 +29,15 @@ public class DebugTest
     [Fact]
     public void Strings()
     {
-        Assert.Equal("\"a\\tb\\n\\\"c\\\" \\\\ \\u{1b} é\"", Debug(Str("a\tb\n\"c\" \\ \u001b é"u8)));
-        Assert.Equal("\"it's\"", Debug(Str("it's"u8)));
+        Assert.Equal("\"a\\tb\\n\\\"c\\\" \\\\ \\u{1b} é\"", Debug(Str("a\tb\n\"c\" \\ \u001b é")));
+        Assert.Equal("\"it's\"", Debug(Str("it's")));
     }
 
     [Fact]
     public void Tuples()
     {
         Assert.Equal("()", Debug(default(ValueTuple)));
-        Assert.Equal("(1, \"a\")", Debug((1, Str("a"u8))));
+        Assert.Equal("(1, \"a\")", Debug((1, Str("a"))));
         Assert.Equal("(1,)", Debug(ValueTuple.Create(1)));
         Assert.Equal("(1, 2, 3, 4, 5, 6, 7, 8, 9)", Debug((1, 2, 3, 4, 5, 6, 7, 8, 9)));
     }
@@ -45,14 +45,14 @@ public class DebugTest
     [Fact]
     public void Collections()
     {
-        var vec = NewVec((Str("a"u8), (ushort)1), (Str("b"u8), (ushort)2));
+        var vec = NewVec((Str("a"), (ushort)1), (Str("b"), (ushort)2));
         Assert.Equal("[(\"a\", 1), (\"b\", 2)]", Debug(vec));
         Assert.Equal("[]", Debug(NewVec<int>()));
         Assert.Equal("[1, 2]", Debug(new[] { 1, 2 }));
 
         var map = crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>.m_New();
-        map.m_Insert(Str("x"u8), 1);
-        map.m_Insert(Str("y"u8), 2);
+        map.m_Insert(Str("x"), 1);
+        map.m_Insert(Str("y"), 2);
         Assert.Equal("{\"x\": 1, \"y\": 2}", Debug(map));
 
         var set = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>.m_New();
@@ -66,6 +66,6 @@ public class DebugTest
     [Fact]
     public void Path()
     {
-        Assert.Equal("\"dir/a b\"", Debug(crt_Std.mod_Path.s_Path.m_New(Str("dir/a b"u8))));
+        Assert.Equal("\"dir/a b\"", Debug(crt_Std.mod_Path.s_Path.m_New(Str("dir/a b"))));
     }
 }

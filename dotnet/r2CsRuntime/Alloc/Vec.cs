@@ -94,7 +94,7 @@ public static partial class crt_Alloc
                 {
                     // cond panics (throws). copy body[srcI..length] => body[dstI..]
                     // This part will be no-op when no panic happened (srcI == length)
-                    body.AsSpan(srcI, length - srcI).CopyTo(body.AsSpan(dstI));
+                    Array.Copy(body, srcI, body, dstI, length - srcI);
                     dstI += length - srcI;
 
                     this.length = dstI;
@@ -118,7 +118,7 @@ public static partial class crt_Alloc
             {
                 if (index >= m_Len()) throw new PanicException("Index out of range");
                 var result = body[index];
-                body.AsSpan((int)index + 1).CopyTo(body.AsSpan((int)index));
+                Array.Copy(body, (int)index + 1, body, (int)index, length - ((int)index + 1));
                 length -= 1;
                 return result;
             }
@@ -130,13 +130,14 @@ public static partial class crt_Alloc
                     m_Push(iteratorInner.Current);
             }
 
-            public void m_ExtendFromSlice(Slice<P_T> body) => ExtendFromSpan(body.AsSpan());
+            public void m_ExtendFromSlice(Slice<P_T> body) => ExtendFromSlice(body);
 
-            public void ExtendFromSpan(ReadOnlySpan<P_T> data)
+            public void ExtendFromSlice(Slice<P_T> data)
             {
-                m_Reserve((nuint)data.Length);
-                data.CopyTo(body.AsSpan(length));
-                length += data.Length;
+                var (array, offset, len) = data.AsArrayWithOffsets();
+                m_Reserve((nuint)len);
+                Array.Copy(array, offset, body, length, len);
+                length += len;
             }
 
             public IEnumerator<P_T> m_ExtractIf(Range<nuint> range, Func<P_T, bool> pred) => new ExtractIf(this, range, pred);
@@ -189,8 +190,7 @@ public static partial class crt_Alloc
                 public void Dispose()
                 {
                     if (_del > 0) {
-                        _vec.body.AsSpan(_idx, _old_len - _idx)
-                            .CopyTo(_vec.body.AsSpan(_idx - _del));
+                        Array.Copy(_vec.body, _idx, _vec.body, _idx - _del, _old_len - _idx);
                     }
                     _vec.length = _old_len - _del;
                 }
@@ -216,7 +216,7 @@ public static partial class crt_Alloc
 
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => DebugHelper.List(f, this);
 
-            public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().AsSpan().ToArray(), TraitHelper.Clone));
+            public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().ToArray(), TraitHelper.Clone));
 
             public void m_Truncate(nuint len)
             {
@@ -243,7 +243,7 @@ public static partial class SliceExtensions
 {
     extension<T>(Slice<T> self)
     {
-        public crt_Alloc.mod_Vec.s_Vec<T> m_ToVec() => new(self.AsSpan().ToArray());
+        public crt_Alloc.mod_Vec.s_Vec<T> m_ToVec() => new(self.ToArray());
     }
 }
 

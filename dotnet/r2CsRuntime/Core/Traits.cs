@@ -164,7 +164,7 @@ public static partial class TraitHelper
                 return (Func<T>)Delegate.CreateDelegate(typeof(Func<T>), method);
             // builtin types: zero, false, ()
             if (typeof(T).IsPrimitive || typeof(T) == typeof(ValueTuple)) return () => default!;
-            if (typeof(T) == typeof(RustStr)) return () => (T)(object)Helpers.Str(""u8);
+            if (typeof(T) == typeof(RustStr)) return () => (T)(object)Helpers.Str("");
             return () => throw new NotSupportedException($"Default is not implemented for {typeof(T)}");
         }
     }
@@ -203,5 +203,5 @@ public static partial class TraitHelper
 public static class BuiltinDisplayExt
 {
     public static crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(this ulong self, crt_Core.mod_Fmt.s_Formatter f) =>
-        f.m_WriteStr(Helpers.Str(System.Text.Encoding.UTF8.GetBytes(self.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        f.m_WriteStr(Helpers.Str(self.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 }

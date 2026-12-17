@@ -9,10 +9,10 @@ public class IndexMapTest
     private static Map.s_IndexMap<RustStr, uint> Sample()
     {
         var map = Map.s_IndexMap<RustStr, uint>.m_New();
-        map.m_Insert(Str("a"u8), 1);
-        map.m_Insert(Str("b"u8), 2);
-        map.m_Insert(Str("c"u8), 3);
-        map.m_Insert(Str("d"u8), 4);
+        map.m_Insert(Str("a"), 1);
+        map.m_Insert(Str("b"), 2);
+        map.m_Insert(Str("c"), 3);
+        map.m_Insert(Str("d"), 4);
         return map;
     }
 
@@ -27,9 +27,9 @@ public class IndexMapTest
     {
         var map = Sample();
         Assert.Equal(4u, (uint)map.m_Len());
-        Assert.Equal(2u, Unwrap(map.m_Get(Str("b"u8))));
-        Assert.Null(Unwrap(map.m_Get(Str("x"u8))));
-        Assert.True(map.m_ContainsKey(Str("d"u8)));
+        Assert.Equal(2u, Unwrap(map.m_Get(Str("b"))));
+        Assert.Null(Unwrap(map.m_Get(Str("x"))));
+        Assert.True(map.m_ContainsKey(Str("d")));
         Assert.Equal("a,b,c,d", Keys(map));
     }
 
@@ -37,8 +37,8 @@ public class IndexMapTest
     public void InsertExistingReplacesValueInPlace()
     {
         var map = Sample();
-        Assert.Equal(2u, Unwrap(map.m_Insert(Str("b"u8), 20)));
-        Assert.Equal(20u, Unwrap(map.m_Get(Str("b"u8))));
+        Assert.Equal(2u, Unwrap(map.m_Insert(Str("b"), 20)));
+        Assert.Equal(20u, Unwrap(map.m_Get(Str("b"))));
         Assert.Equal("a,b,c,d", Keys(map));
     }
 
@@ -46,21 +46,21 @@ public class IndexMapTest
     public void ShiftRemoveKeepsOrder()
     {
         var map = Sample();
-        Assert.Equal(2u, Unwrap(map.m_ShiftRemove(Str("b"u8))));
+        Assert.Equal(2u, Unwrap(map.m_ShiftRemove(Str("b"))));
         Assert.Equal("a,c,d", Keys(map));
         // indices of the shifted entries are updated
-        Assert.Equal(3u, Unwrap(map.m_Get(Str("c"u8))));
-        Assert.Equal(4u, Unwrap(map.m_Get(Str("d"u8))));
-        Assert.Null(Unwrap(map.m_ShiftRemove(Str("b"u8))));
+        Assert.Equal(3u, Unwrap(map.m_Get(Str("c"))));
+        Assert.Equal(4u, Unwrap(map.m_Get(Str("d"))));
+        Assert.Null(Unwrap(map.m_ShiftRemove(Str("b"))));
     }
 
     [Fact]
     public void SwapRemoveMovesLast()
     {
         var map = Sample();
-        Assert.Equal(1u, Unwrap(map.m_SwapRemove(Str("a"u8))));
+        Assert.Equal(1u, Unwrap(map.m_SwapRemove(Str("a"))));
         Assert.Equal("d,b,c", Keys(map));
-        Assert.Equal(4u, Unwrap(map.m_Get(Str("d"u8))));
+        Assert.Equal(4u, Unwrap(map.m_Get(Str("d"))));
     }
 
     [Fact]
@@ -68,9 +68,9 @@ public class IndexMapTest
     {
         // `IndexMap<String, _>` looked up by `&str` (`String: Borrow<str>`)
         var map = Map.s_IndexMap<crt_Alloc.mod_String.s_String, uint>.m_New();
-        map.m_Insert(Str("key"u8).m_ToOwned(), 7);
-        Assert.Equal(7u, Unwrap(map.m_Get(Str("key"u8))));
-        Assert.Equal(7u, Unwrap(map.m_Get(Str("key"u8).m_ToOwned())));
+        map.m_Insert(Str("key").m_ToOwned(), 7);
+        Assert.Equal(7u, Unwrap(map.m_Get(Str("key"))));
+        Assert.Equal(7u, Unwrap(map.m_Get(Str("key").m_ToOwned())));
     }
 
     [Fact]
@@ -78,25 +78,25 @@ public class IndexMapTest
     {
         var map = Sample();
         var cloned = map.m_Clone();
-        cloned.m_Insert(Str("e"u8), 5);
-        cloned.m_ShiftRemove(Str("a"u8));
+        cloned.m_Insert(Str("e"), 5);
+        cloned.m_ShiftRemove(Str("a"));
         Assert.Equal("a,b,c,d", Keys(map));
         Assert.Equal("b,c,d,e", Keys(cloned));
-        Assert.Equal(5u, Unwrap(cloned.m_Get(Str("e"u8))));
+        Assert.Equal(5u, Unwrap(cloned.m_Get(Str("e"))));
     }
 
     [Fact]
     public void FromIterKeysValuesRetain()
     {
-        var pairs = new List<(RustStr, uint)> { (Str("x"u8), 1), (Str("y"u8), 2), (Str("x"u8), 3) };
+        var pairs = new List<(RustStr, uint)> { (Str("x"), 1), (Str("y"), 2), (Str("x"), 3) };
         var map = Map.s_IndexMap<RustStr, uint>.m_FromIter(pairs.GetEnumerator());
         Assert.Equal("x,y", Keys(map));
-        Assert.Equal(3u, Unwrap(map.m_Get(Str("x"u8))));
+        Assert.Equal(3u, Unwrap(map.m_Get(Str("x"))));
         Assert.Equal(new uint[] { 3, 2 }, Enumerate(map.m_Values()));
         map.m_Retain((_, v) => v != 3);
         Assert.Equal("y", Keys(map));
-        Assert.Equal(2u, Unwrap(map.m_Get(Str("y"u8))));
-        Assert.Null(Unwrap(map.m_Get(Str("x"u8))));
+        Assert.Equal(2u, Unwrap(map.m_Get(Str("y"))));
+        Assert.Null(Unwrap(map.m_Get(Str("x"))));
     }
 
     private static List<T> Enumerate<T>(IEnumerator<T> e)

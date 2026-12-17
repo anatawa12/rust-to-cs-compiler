@@ -1868,10 +1868,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 '\n' => fcode!(r#"((Rune)'\n')"#),
                 c @ ('\\' | '\'' | '\"') => fcode!(r#"((Rune)'\{c}')"#),
                 c @ ('\x20'..='\x7e') => fcode!(r#"((Rune)'{c}')"#),
-                c => fcode!(r#"((Rune)'\u{:04x}')"#, c as u32),
+                c @ ('\0'..='\u{ffff}') => fcode!(r#"((Rune)'\u{:04x}')"#, c as u32),
+                // outside the BMP: not a C# char
+                c => fcode!("Rune.Of(0x{:x})", c as u32),
             },
             eir::LiteralKind::String(s) => {
-                fcode!("Str(\"{}\"u8)", escape_cs(&s.value().unwrap()))
+                fcode!("Str(\"{}\")", escape_cs(&s.value().unwrap()))
             }
             eir::LiteralKind::Byte(b) => b.value().unwrap().to_string().into(),
             eir::LiteralKind::ByteString(b) => {

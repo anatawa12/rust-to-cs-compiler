@@ -1,5 +1,7 @@
 using System.Text;
 
+using r2CsRuntime;
+
 namespace VrcGetVpm;
 
 public static partial class crt_Alloc
@@ -31,17 +33,17 @@ public static partial class RustStrExtensions
     extension(RustStr str)
     {
         public crt_Alloc.mod_String.s_String m_Replace(Rune from, RustStr to) => 
-            str.Replace(from.ToBytes(stackalloc byte[4]), to.Inner);
+            str.Replace(from.ToBytes(), to.m_AsBytes());
 
         public crt_Alloc.mod_String.s_String m_ToOwned() => new crt_Alloc.mod_String.s_String()
-            { f_0 = new crt_Alloc.mod_Vec.s_Vec<byte>(str.Inner.ToArray()) };
+            { f_0 = new crt_Alloc.mod_Vec.s_Vec<byte>(str.m_AsBytes().ToArray()) };
 
         public static RustStr m_From(crt_Alloc.mod_String.s_String s) => s.m_AsStr();
         public static RustStr m_From(RustStr s) => s;
 
-        private crt_Alloc.mod_String.s_String Replace(ReadOnlySpan<byte> from, ReadOnlySpan<byte> to)
+        private crt_Alloc.mod_String.s_String Replace(Slice<byte> from, Slice<byte> to)
         {
-            var data = str.Inner;
+            var data = str.m_AsBytes();
 
             if (from.Length == 0)
             {
@@ -49,13 +51,13 @@ public static partial class RustStrExtensions
                 var result1 = crt_Alloc.mod_Vec.s_Vec<byte>.m_WithCapacity((nuint)(data.Length * (1 + to.Length)));
                 for (var index = 0; index < data.Length; )
                 {
-                    result1.ExtendFromSpan(to);
-                    var len = Utf8Utility.Utf8Len(data[index]);
-                    result1.ExtendFromSpan(data.Slice(index, len));
+                    result1.ExtendFromSlice(to);
+                    var len = Utf8Utility.Utf8Len(data.At(index));
+                    result1.ExtendFromSlice(data.Index(Range<nuint>.NewRange((nuint)index, (nuint)(index + len))));
                     index += len;
                 }
 
-                result1.ExtendFromSpan(to);
+                result1.ExtendFromSlice(to);
 
                 return new crt_Alloc.mod_String.s_String { f_0 = result1 };
             }
@@ -65,17 +67,17 @@ public static partial class RustStrExtensions
 
                 for (;;)
                 {
-                    var index = data.IndexOf(from);
+                    var index = ByteSlice.IndexOf(data, from);
                     if (index < 0) break;
                     result1.m_Reserve((nuint)(index + to.Length));
 
-                    result1.ExtendFromSpan(data.Slice(0, index));
-                    data = data.Slice(index + from.Length);
+                    result1.ExtendFromSlice(data.Index(Range<nuint>.NewRangeTo((nuint)index)));
+                    data = data.Index(Range<nuint>.NewRangeFrom((nuint)(index + from.Length)));
 
-                    result1.ExtendFromSpan(to);
+                    result1.ExtendFromSlice(to);
                 }
 
-                result1.ExtendFromSpan(data);
+                result1.ExtendFromSlice(data);
 
                 return new crt_Alloc.mod_String.s_String { f_0 = result1 };
             }

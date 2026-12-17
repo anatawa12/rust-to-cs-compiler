@@ -62,13 +62,13 @@ public partial class crt_VrcGetVpm
 
                 public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_Write(s_Path path, Slice<byte> content)
                 {
-                    var bytes = content.AsSpan().ToArray();
+                    var bytes = content.ToArray();
                     return Run(path, resolved => File.WriteAllBytes(resolved, bytes));
                 }
 
                 public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteSync(s_Path path, Slice<byte> content)
                 {
-                    var bytes = content.AsSpan().ToArray();
+                    var bytes = content.ToArray();
                     return Run(path, resolved =>
                     {
                         using var stream = OpenFileStream(resolved, FileMode.Create);
@@ -79,7 +79,7 @@ public partial class crt_VrcGetVpm
 
                 public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteAtomic(s_Path path, Slice<byte> content)
                 {
-                    var bytes = content.AsSpan().ToArray();
+                    var bytes = content.ToArray();
                     return Run(path, resolved =>
                     {
                         var (tempPath, temp) = MakeTemp(resolved);

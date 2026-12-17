@@ -22,54 +22,54 @@ public class HashMapTest
     public void InsertGetRemoveIndex()
     {
         var map = Map.s_HashMap<RustStr, uint>.m_New();
-        Assert.Null(Unwrap(map.m_Insert(Str("a"u8), 1)));
-        Assert.Equal(1u, Unwrap(map.m_Insert(Str("a"u8), 2)));
-        Assert.Equal(2u, map.Index(Str("a"u8)));
-        Assert.Equal(2u, Unwrap(map.m_Remove(Str("a"u8))));
+        Assert.Null(Unwrap(map.m_Insert(Str("a"), 1)));
+        Assert.Equal(1u, Unwrap(map.m_Insert(Str("a"), 2)));
+        Assert.Equal(2u, map.Index(Str("a")));
+        Assert.Equal(2u, Unwrap(map.m_Remove(Str("a"))));
         Assert.True(map.m_IsEmpty());
-        Assert.Throws<PanicException>(() => map.Index(Str("a"u8)));
+        Assert.Throws<PanicException>(() => map.Index(Str("a")));
     }
 
     [Fact]
     public void EntryOrDefaultAndOrInsert()
     {
         var map = Map.s_HashMap<RustStr, Vec.s_Vec<uint>>.m_New();
-        map.m_Entry(Str("a"u8)).m_OrDefault().m_Push(1);
-        map.m_Entry(Str("a"u8)).m_OrDefault().m_Push(2);
-        Assert.Equal(new uint[] { 1, 2 }, Enumerate(map.Index(Str("a"u8)).m_Iter()));
+        map.m_Entry(Str("a")).m_OrDefault().m_Push(1);
+        map.m_Entry(Str("a")).m_OrDefault().m_Push(2);
+        Assert.Equal(new uint[] { 1, 2 }, Enumerate(map.Index(Str("a")).m_Iter()));
 
         var counts = Map.s_HashMap<RustStr, uint>.m_New();
-        Assert.Equal(0u, counts.m_Entry(Str("x"u8)).m_OrDefault());
-        Assert.Equal(0u, counts.m_Entry(Str("x"u8)).m_OrInsert(5));
-        Assert.Equal(7u, counts.m_Entry(Str("y"u8)).m_OrInsert(7));
+        Assert.Equal(0u, counts.m_Entry(Str("x")).m_OrDefault());
+        Assert.Equal(0u, counts.m_Entry(Str("x")).m_OrInsert(5));
+        Assert.Equal(7u, counts.m_Entry(Str("y")).m_OrInsert(7));
     }
 
     [Fact]
     public void OccupiedEntryInsertReplaces()
     {
         var map = Map.s_HashMap<RustStr, uint>.m_New();
-        map.m_Insert(Str("a"u8), 1);
-        var entry = map.m_Entry(Str("a"u8));
+        map.m_Insert(Str("a"), 1);
+        var entry = map.m_Entry(Str("a"));
         var occupied = Assert.IsType<Map.s_Entry<RustStr, uint>.v_Occupied>(entry.Value).f_0;
         Assert.Equal(1u, occupied.m_Insert(10));
         Assert.Equal(10u, occupied.m_Get());
-        Assert.Equal(10u, map.Index(Str("a"u8)));
+        Assert.Equal(10u, map.Index(Str("a")));
     }
 
     [Fact]
     public void HashSetOperations()
     {
-        var set = Set.s_HashSet<RustStr>.m_FromIter(new[] { Str("a"u8), Str("b"u8), Str("a"u8) }.m_IntoIter()); // the caller calls into_iter
+        var set = Set.s_HashSet<RustStr>.m_FromIter(new[] { Str("a"), Str("b"), Str("a") }.m_IntoIter()); // the caller calls into_iter
         Assert.Equal(2u, (uint)set.m_Len());
-        Assert.True(set.m_Contains(Str("b"u8)));
-        Assert.False(set.m_Insert(Str("b"u8)));
-        Assert.True(set.m_Insert(Str("c"u8)));
-        Assert.True(set.m_Remove(Str("a"u8)));
-        Assert.False(set.m_Contains(Str("a"u8)));
+        Assert.True(set.m_Contains(Str("b")));
+        Assert.False(set.m_Insert(Str("b")));
+        Assert.True(set.m_Insert(Str("c")));
+        Assert.True(set.m_Remove(Str("a")));
+        Assert.False(set.m_Contains(Str("a")));
 
         var drained = Enumerate(set.m_Drain()).Select(x => x.ToString()).OrderBy(x => x);
         Assert.Equal(new[] { "b", "c" }, drained);
         Assert.True(set.m_IsEmpty());
-        Assert.False(set.m_Contains(Str("b"u8)));
+        Assert.False(set.m_Contains(Str("b")));
     }
 }

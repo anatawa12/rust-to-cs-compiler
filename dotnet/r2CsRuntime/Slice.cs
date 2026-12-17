@@ -28,7 +28,8 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public int Length => _len;
     public T this[Index index] => m_Get((nuint)index.ToIndex(Length)).m_Unwrap();
-    public T this[int index] => m_Get((nuint)index).m_Unwrap();
+    // also used by list patterns (`RustStr{Inner:[99, ...]}`), so this avoids m_Get's Option
+    public T this[int index] => (uint)index < (uint)_len ? Array[_offset + index] : m_Get((nuint)index).m_Unwrap();
 
     public static Slice<T> Of(T[] list, int offset, int len) => new Slice<T>(list, offset, len);
     public static implicit operator Slice<T>(T[] list) => new Slice<T>(list, 0, list.Length);
@@ -43,8 +44,14 @@ public partial struct Slice<T> : IEnumerable<T>
         _ => System.Array.Empty<T>(),
     };
 
-    public Memory<T> AsMemory() => Array.AsMemory(_offset, _len);
-    public ReadOnlySpan<T> AsSpan() => AsMemory().Span;
+    // the element at `index` without the bounds check of the Rust API
+    internal T At(int index) => Array[_offset + index];
+    public T[] ToArray()
+    {
+        var result = new T[_len];
+        System.Array.Copy(Array, _offset, result, 0, _len);
+        return result;
+    }
 
     public (T[] array, int offset, int len) AsArrayWithOffsets() => (Array, _offset, _len);
 
@@ -53,7 +60,7 @@ public partial struct Slice<T> : IEnumerable<T>
     {
         if (a.Length != b.Length) return false;
         for (var i = 0; i < a.Length; i++)
-            if (!TraitHelper.Eq(a.AsSpan()[i], b.AsSpan()[i])) return false;
+            if (!TraitHelper.Eq(a.At(i), b.At(i))) return false;
         return true;
     }
     public static bool operator !=(Slice<T> a, Slice<T> b) => !(a == b);
@@ -133,7 +140,7 @@ public partial struct Slice<T> : IEnumerable<T>
         if (slice.Length > Length) return false;
         for (var i = 0; i < slice.Length; i++)
         {
-            if (!Equals(slice.AsSpan()[i], this.AsSpan()[i])) return false;
+            if (!Equals(slice.At(i), At(i))) return false;
         }
         return true;
     }
@@ -143,7 +150,7 @@ public partial struct Slice<T> : IEnumerable<T>
         if (slice.Length > Length) return false;
         for (var i = 0; i < slice.Length; i++)
         {
-            if (!Equals(slice.AsSpan()[i], this.AsSpan()[Length - slice.Length + i])) return false;
+            if (!Equals(slice.At(i), At(Length - slice.Length + i))) return false;
         }
         return true;
     }

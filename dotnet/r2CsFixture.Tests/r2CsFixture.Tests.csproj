@@ -24,7 +24,6 @@
   <ItemGroup>
     <!-- the runtime sources, as r2CsNative; Generated/ is the output of run-test.sh for tests/fixtures/run/ -->
     <Compile Include="../r2CsRuntime/**/*.cs" Exclude="../r2CsRuntime/obj/**;../r2CsRuntime/bin/**" />
-    <PackageReference Include="System.Memory" Version="4.6.3" />
   </ItemGroup>
 
 </Project>

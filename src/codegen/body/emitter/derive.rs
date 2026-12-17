@@ -385,7 +385,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let count = pieces.len();
                     for (pi, piece) in pieces.into_iter().enumerate() {
                         let piece = match piece {
-                            Ok(s) => fcode!("{f}.m_WriteStr(Str(\"{}\"u8))", super::escape_cs(&s)),
+                            Ok(s) => fcode!("{f}.m_WriteStr(Str(\"{}\"))", super::escape_cs(&s)),
                             Err(c) => c,
                         };
                         if pi + 1 == count {

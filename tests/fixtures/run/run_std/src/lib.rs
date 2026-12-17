@@ -52,3 +52,58 @@ pub fn test_path_key() {
     assert!(map.len() == 2);
     assert!(map.get(Path::new("Repos/a.json")) == Some(&3));
 }
+
+#[cfg_attr(test, test)]
+pub fn test_non_ascii_chars() {
+    // 1, 2, 3 and 4 bytes in UTF-8
+    let text = "a\u{e9}\u{65e5}\u{1d11e}";
+    let mut chars = text.chars();
+    assert!(chars.next() == Some('a'));
+    assert!(chars.next() == Some('\u{e9}'));
+    assert!(chars.next() == Some('\u{65e5}'));
+    assert!(chars.next() == Some('\u{1d11e}'));
+    assert!(chars.next().is_none());
+
+    let mut built = String::new();
+    built.push('a');
+    built.push('\u{e9}');
+    built.push('\u{65e5}');
+    built.push('\u{1d11e}');
+    assert!(built == text);
+    assert!(built.len() == 10);
+    assert!(text.contains('\u{1d11e}'));
+    assert!(!text.contains('b'));
+}
+
+#[cfg_attr(test, test)]
+pub fn test_str_ops() {
+    let mut parts = "a,\u{3042},,b".split(',');
+    assert!(parts.next() == Some("a"));
+    assert!(parts.next() == Some("\u{3042}"));
+    assert!(parts.next() == Some(""));
+    assert!(parts.next() == Some("b"));
+    assert!(parts.next().is_none());
+
+    let mut parts = "a::b::c".split("::");
+    assert!(parts.next() == Some("a"));
+    assert!(parts.next() == Some("b"));
+    assert!(parts.next() == Some("c"));
+    assert!(parts.next().is_none());
+
+    assert!("key=value=x".split_once('=') == Some(("key", "value=x")));
+    assert!("key: value".split_once(": ") == Some(("key", "value")));
+    assert!("key".split_once('=').is_none());
+
+    let mut lines = "a\nb\r\n\nc".lines();
+    assert!(lines.next() == Some("a"));
+    assert!(lines.next() == Some("b"));
+    assert!(lines.next() == Some(""));
+    assert!(lines.next() == Some("c"));
+    assert!(lines.next().is_none());
+
+    assert!("a\\b\\\u{3042}".replace('\\', "/") == "a/b/\u{3042}");
+    assert!("abc" < "abd");
+    assert!("ab" < "abc");
+    assert!("b" > "abc");
+    assert!("\u{3042}" > "z");
+}

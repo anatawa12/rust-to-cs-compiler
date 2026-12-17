@@ -135,14 +135,17 @@ public partial class crt_VrcGetVpm
 
             public static s_Result<T, IoError> m_ParseJsonFile<T>(Slice<byte> data, object source, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
             {
-                var span = data.AsSpan();
-                ReadOnlySpan<byte> bom = [0xEF, 0xBB, 0xBF];
-                if (span.StartsWith(bom)) span = span.Slice(bom.Length);
+                var (array, offset, length) = data.AsArrayWithOffsets();
+                if (length >= 3 && array[offset] == 0xEF && array[offset + 1] == 0xBB && array[offset + 2] == 0xBF)
+                {
+                    offset += 3;
+                    length -= 3;
+                }
 
                 object? json;
                 try
                 {
-                    json = new JsonParser(StrictUtf8.GetString(span.ToArray())).Parse(JsonType.Any);
+                    json = new JsonParser(StrictUtf8.GetString(array, offset, length)).Parse(JsonType.Any);
                 }
                 catch (Exception e) when (e is InvalidOperationException or DecoderFallbackException)
                 {
@@ -163,7 +166,7 @@ public partial class crt_VrcGetVpm
                 where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
                 where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
             {
-                var parent = path.m_Parent().m_UnwrapOr(Helpers.Str(""u8));
+                var parent = path.m_Parent().m_UnwrapOr(Helpers.Str(""));
                 if ((await io.m_CreateDirAll(parent)).Value is s_Result<ValueTuple, IoError>.v_Err { f_0: var createError })
                     return s_Result<ValueTuple, IoError>.v_Err.ctor(createError);
                 switch (m_ToVecPrettyOsEol(data).Value)

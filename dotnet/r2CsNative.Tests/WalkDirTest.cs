@@ -34,7 +34,7 @@ public sealed class WalkDirTest : IDisposable
                 {
                     // the caller may change the path it gets
                     var text = path.m_Deref().m_ToStringLossy().ToString();
-                    path.m_SetExtension(Str("changed"u8));
+                    path.m_SetExtension(Str("changed"));
                     var meta = await entry.m_Metadata();
                     result.Add((text.Replace('\\', '/'), meta.Value is crt_Core.mod_Result.s_Result<crt_VrcGetVpm.mod_Io.s_Metadata, crt_Core.mod_Io.mod_Error.s_Error>.v_Ok { f_0: var m } && m.m_IsDir()));
                 }
@@ -54,5 +54,5 @@ public sealed class WalkDirTest : IDisposable
         }
     }
 
-    private static RustStr Str(ReadOnlySpan<byte> bytes) => new(bytes);
+    private static RustStr Str(string text) => r2CsRuntime.Helpers.Str(text);
 }

@@ -25,7 +25,7 @@ public class DeriveTest
         Assert.False(Some(1u).m_Eq(Some(2u)));
         Assert.False(Some(1u).m_Eq(None<uint>()));
         Assert.True(None<uint>().m_Eq(None<uint>()));
-        Assert.True(Some(Some(Str("a"u8))).m_Eq(Some(Some(Str("a"u8)))));
+        Assert.True(Some(Some(Str("a"))).m_Eq(Some(Some(Str("a")))));
     }
 
     [Fact]
@@ -45,14 +45,14 @@ public class DeriveTest
         Assert.True(cloned.m_Eq(original));
         var clonedInner = Assert.IsType<Option.s_Option<Vec.s_Vec<Vec.s_Vec<uint>>>.v_Some>(cloned.Value).f_0;
         Assert.NotSame(inner, clonedInner);
-        Assert.NotSame(inner.m_AsSlice().AsSpan()[0], clonedInner.m_AsSlice().AsSpan()[0]);
+        Assert.NotSame(inner.m_AsSlice()[0], clonedInner.m_AsSlice()[0]);
     }
 
     [Fact]
     public void HelperPrimitivesAndStr()
     {
         Assert.Equal(5u, TraitHelper.Clone(5u));
-        Assert.True(TraitHelper.Eq(Str("x"u8), Str("x"u8)));
+        Assert.True(TraitHelper.Eq(Str("x"), Str("x")));
         Assert.True(TraitHelper.Cmp(1, 2).m_IsLt());
         Assert.Throws<NotSupportedException>(() => TraitHelper.Clone(new object()));
     }

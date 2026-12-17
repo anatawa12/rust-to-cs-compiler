@@ -269,7 +269,7 @@ public sealed class InstallFlowTest : IDisposable
         var conflict = conflicts.m_Get(S("com.example.b")).Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_ConflictInfo>.v_Some some
             ? some.f_0
             : throw new Exception("no conflict for com.example.b");
-        Assert.Equal(["com.example.a"], conflict.m_ConflictingPackages().AsSpan().ToArray().Select(x => x.ToString()));
+        Assert.Equal(["com.example.a"], conflict.m_ConflictingPackages().ToArray().Select(x => x.ToString()));
 
         OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
         Assert.Equal("2.0.0", ProjectFile("Packages/com.example.b/b.txt"));
@@ -284,7 +284,7 @@ public sealed class InstallFlowTest : IDisposable
         var project = _flow.LoadProject();
         var error = ErrOf(AddRequest(project, collection, Find(collection, "com.example.needs-nonexistent")));
         var notFound = Assert.IsType<AddPackageErr.v_DependenciesNotFound>(error.Value);
-        var (name, _) = Assert.Single(notFound.f_dependencies.m_AsSlice().AsSpan().ToArray());
+        var (name, _) = Assert.Single(notFound.f_dependencies.m_AsSlice().ToArray());
         Assert.Equal("com.example.nonexistent", name.ToString());
     }
 }

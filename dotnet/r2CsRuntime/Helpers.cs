@@ -38,7 +38,8 @@ public static class Helpers
         }
     }
 
-    public static RustStr Str(ReadOnlySpan<byte> contents) => new(contents);
+    // string literals: the transpiler writes Rust's `"..."` as `Str("...")`
+    public static RustStr Str(string contents) => new(System.Text.Encoding.UTF8.GetBytes(contents));
     public static crt_Alloc.mod_String.s_String Format(string contents) => (crt_Alloc.mod_String.s_String)(contents);
     public static crt_Alloc.mod_Vec.s_Vec<T> NewVec<T>(params T[] contents) => new crt_Alloc.mod_Vec.s_Vec<T>(contents);
 }

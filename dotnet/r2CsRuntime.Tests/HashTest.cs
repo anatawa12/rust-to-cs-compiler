@@ -35,13 +35,13 @@ public class HashTest
     public void StrIsBytesThenFf()
     {
         var expected = HashOf(h => h.m_Write(new byte[] { (byte)'a', (byte)'b', 0xff }.m_Deref()));
-        Assert.Equal(expected, HashOf(h => Helpers.Str("ab"u8).m_Hash(h)));
+        Assert.Equal(expected, HashOf(h => Helpers.Str("ab").m_Hash(h)));
     }
 
     [Fact]
     public void StringHashesLikeStr()
     {
-        var str = Helpers.Str("vpm"u8);
+        var str = Helpers.Str("vpm");
         crt_Alloc.mod_String.s_String owned = str.m_ToOwned();
         Assert.Equal(HashOf(h => str.m_Hash(h)), HashOf(h => owned.m_Hash(h)));
     }

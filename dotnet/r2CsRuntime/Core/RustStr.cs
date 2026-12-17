@@ -7,13 +7,12 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
 {
     private Slice<byte> _slice;
 
-    public ReadOnlySpan<byte> Inner => _slice.AsSpan();
+    // the bytes; the transpiler matches string literal patterns as `RustStr{Inner:[99, ...]}`
+    public Slice<byte> Inner => _slice;
 
     private RustStr(Slice<byte> data) => _slice = data;
-    public RustStr(ReadOnlySpan<byte> data)
-    {
-        _slice = (Slice<byte>)data.ToArray();
-    }
+    // takes the array without copying it: the caller must not change it afterwards
+    public RustStr(byte[] data) => _slice = data;
 
     internal static RustStr FromUtf8Unsafe(Slice<byte> data) => new(data);
 
@@ -67,43 +66,45 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
             ? crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(new RustStr(this._slice.Index(Range<nuint>.NewRangeFrom(prefix.m_Len()))))
             : crt_Core.mod_Option.s_Option<RustStr>.v_None.instance;
 
-    public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(Rune separator) => SplitOnceImpl(separator.ToBytes(stackalloc byte[4]));
-    public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(RustStr separator) => SplitOnceImpl(separator.Inner);
-    private crt_Core.mod_Option.s_Option<(RustStr, RustStr)> SplitOnceImpl(ReadOnlySpan<byte> separator)
+    public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(Rune separator) => SplitOnceImpl(separator.ToBytes());
+    public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(RustStr separator) => SplitOnceImpl(separator._slice);
+    private crt_Core.mod_Option.s_Option<(RustStr, RustStr)> SplitOnceImpl(Slice<byte> separator)
     {
-        var index = Inner.IndexOf(separator);
+        var index = ByteSlice.IndexOf(_slice, separator);
         if (index < 0) return crt_Core.mod_Option.s_Option<(RustStr, RustStr)>.v_None.instance;
         return crt_Core.mod_Option.s_Option<(RustStr, RustStr)>.v_Some.ctor((
             new RustStr(_slice.Index(Range<nuint>.NewRangeTo((nuint)index))), 
             new RustStr(_slice.Index(Range<nuint>.NewRangeFrom((nuint)(index + separator.Length))))));
     }
 
-    public System.Collections.Generic.IEnumerator<RustStr> m_Split(Rune separator) => SplitImpl(separator.ToBytes(stackalloc byte[4]).ToArray());
-    public System.Collections.Generic.IEnumerator<RustStr> m_Split(RustStr separator) => SplitImpl(separator._slice.AsMemory());
-    private System.Collections.Generic.IEnumerator<RustStr> SplitImpl(Memory<byte> separator, bool inclusive = false)
+    public System.Collections.Generic.IEnumerator<RustStr> m_Split(Rune separator) => SplitImpl(separator.ToBytes());
+    public System.Collections.Generic.IEnumerator<RustStr> m_Split(RustStr separator) => SplitImpl(separator._slice);
+    private System.Collections.Generic.IEnumerator<RustStr> SplitImpl(Slice<byte> separator, bool inclusive = false)
     {
         var begin = 0;
         for(;;)
         {
-            var index = Inner.Slice(begin).IndexOf(separator.Span);
+            var index = ByteSlice.IndexOf(_slice, separator, begin);
             if (index < 0) break;
-            yield return new RustStr(Inner.Slice(begin, index + (inclusive ? separator.Length : 0)));
-            begin += index + separator.Length;
+            var end = index + (inclusive ? separator.Length : 0);
+            yield return new RustStr(_slice.Index(Range<nuint>.NewRange((nuint)begin, (nuint)end)));
+            begin = index + separator.Length;
         }
-        yield return new RustStr(Inner.Slice(begin));
+        yield return new RustStr(_slice.Index(Range<nuint>.NewRangeFrom((nuint)begin)));
     }
 
     public (RustStr, RustStr) m_SplitAt(nuint at)
     {
-        if (at != m_Len() && !IsUtf8StartByte(Inner[(int)at])) throw new PanicException("Begin Not At Char Boundary.");
-        return (new RustStr(Inner.Slice(0, (int)at)), new RustStr(Inner.Slice((int)at)));
+        if (at != m_Len() && !IsUtf8StartByte(_slice.At((int)at))) throw new PanicException("Begin Not At Char Boundary.");
+        var (first, second) = _slice.m_SplitAt(at);
+        return (new RustStr(first), new RustStr(second));
     }
 
     public RustStr Index(Range<nuint> range)
     {
         var (begin, end) = range.GetIndexRage(m_Len());
-        if (begin != m_Len() && !IsUtf8StartByte(Inner[(int)begin])) throw new PanicException("Begin Not At Char Boundary.");
-        if (end != m_Len() && !IsUtf8StartByte(Inner[(int)end])) throw new PanicException("End Not At Char Boundary.");
+        if (begin != m_Len() && !IsUtf8StartByte(_slice.At((int)begin))) throw new PanicException("Begin Not At Char Boundary.");
+        if (end != m_Len() && !IsUtf8StartByte(_slice.At((int)end))) throw new PanicException("End Not At Char Boundary.");
         return new RustStr(_slice.Index(range));
     }
 
@@ -113,7 +114,7 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     {
         for (int i = 0; (nuint)i < m_Len(); )
         {
-            yield return (i, Utf8Utility.GetRune(Inner, ref i));
+            yield return (i, Utf8Utility.GetRune(_slice, ref i));
         }
     }
 
@@ -126,19 +127,17 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     public RustStr m_Clone() => this;
     public RustStr m_IntoBoxedStr() => this;
 
-    public bool m_Contains(Rune c) => Inner.IndexOf(c.ToBytes(stackalloc byte[4])) >= 0;
+    public bool m_Contains(Rune c) => ByteSlice.IndexOf(_slice, c.ToBytes()) >= 0;
     public crt_Core.mod_Option.s_Option<nuint> m_Find(Func<Rune, bool> cond) =>
         CharsWithIndex()
             .m_FilterMap(c => cond(c.rune) ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)c.index) : crt_Core.mod_Option.s_Option<nuint>.v_None.instance)
             .m_Next();
     public crt_Core.mod_Option.s_Option<nuint> m_Find(Rune[] c)
     {
-        Span<byte> buffer = stackalloc byte[4];
-
         var index = -1;
         foreach (var rune in c)
         {
-            var thisFound = Inner.IndexOf(rune.ToBytes(buffer));
+            var thisFound = ByteSlice.IndexOf(_slice, rune.ToBytes());
             // the first position of any of the chars
             if (thisFound >= 0 && (index < 0 || thisFound < index)) index = thisFound;
         }
@@ -154,14 +153,27 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     public crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(RustStr other) =>
         crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.v_Some.ctor(m_Cmp(other));
 
-    public crt_Core.mod_Cmp.s_Ordering m_Cmp(RustStr p_0) => this.Inner.SequenceCompareTo(p_0.Inner) switch
+    public crt_Core.mod_Cmp.s_Ordering m_Cmp(RustStr p_0) => ByteSlice.Compare(_slice, p_0._slice) switch
     {
         < 0 => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
         0 => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
         > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
     };
 
-    public IEnumerator<RustStr> m_Lines() => SplitImpl("\n"u8.ToArray(), inclusive: true);
+    // like Rust's lines: split at "\n" or "\r\n", without a last empty line
+    public IEnumerator<RustStr> m_Lines()
+    {
+        var begin = 0;
+        while (begin < _slice.Length)
+        {
+            var index = ByteSlice.IndexOf(_slice, new[] { (byte)'\n' }, begin);
+            var next = index < 0 ? _slice.Length : index + 1;
+            var end = index < 0 ? _slice.Length : index;
+            if (index >= 0 && end > begin && _slice.At(end - 1) == (byte)'\r') end--;
+            yield return new RustStr(_slice.Index(Range<nuint>.NewRange((nuint)begin, (nuint)end)));
+            begin = next;
+        }
+    }
 
     public override string ToString()
     {
@@ -172,8 +184,12 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) => p_0.m_WriteStr(this);
     public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0) => DebugHelper.Write(p_0, DebugHelper.Quote(ToString(), '"'));
 
-    public static bool operator==(RustStr a, RustStr b) => a.Inner.SequenceEqual(b.Inner);
+    public static bool operator==(RustStr a, RustStr b) => ByteSlice.Equal(a._slice, b._slice);
     public static bool operator !=(RustStr a, RustStr b) => !(a == b);
+    public static bool operator <(RustStr a, RustStr b) => ByteSlice.Compare(a._slice, b._slice) < 0;
+    public static bool operator >(RustStr a, RustStr b) => ByteSlice.Compare(a._slice, b._slice) > 0;
+    public static bool operator <=(RustStr a, RustStr b) => ByteSlice.Compare(a._slice, b._slice) <= 0;
+    public static bool operator >=(RustStr a, RustStr b) => ByteSlice.Compare(a._slice, b._slice) >= 0;
 
     public crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)> m_SubstrRange(RustStr substr) => m_AsBytes().m_SubsliceRange(substr.m_AsBytes());
 }
@@ -189,15 +205,17 @@ public partial struct RustStr
 
 static class Utf8Utility
 {
-    public static Rune GetRune(ReadOnlySpan<byte> slice, ref int index)
+    public static Rune GetRune(Slice<byte> slice, ref int index)
     {
-        var len = Utf8Len(slice[index]);
+        var i = index;
+        var len = Utf8Len(slice.At(i));
+        int Byte(int offset) => slice.At(i + offset);
         var result = len switch
         {
-            1 => Rune.Of(slice[index]),
-            2 => Rune.Of(((slice[index] & 0x1F) << 6) | ((slice[index] & 0x3F) << 0)),
-            3 => Rune.Of(((slice[index] & 0x0F) << 12) | ((slice[index] & 0x3F) << 6) | ((slice[index] & 0x3F) << 0)),
-            4 => Rune.Of(((slice[index] & 0x07) << 18) | ((slice[index] & 0x3F) << 12) | ((slice[index] & 0x3F) << 6) | ((slice[index] & 0x3F) << 0)),
+            1 => Rune.Of(Byte(0)),
+            2 => Rune.Of(((Byte(0) & 0x1F) << 6) | ((Byte(1) & 0x3F) << 0)),
+            3 => Rune.Of(((Byte(0) & 0x0F) << 12) | ((Byte(1) & 0x3F) << 6) | ((Byte(2) & 0x3F) << 0)),
+            4 => Rune.Of(((Byte(0) & 0x07) << 18) | ((Byte(1) & 0x3F) << 12) | ((Byte(2) & 0x3F) << 6) | ((Byte(3) & 0x3F) << 0)),
         };
         index += len;
         return result;
@@ -210,4 +228,36 @@ static class Utf8Utility
         < 0xF0 => 3,
         _ => 4
     };
+}
+
+// byte string operations on slices (`[u8]` / `str`)
+static class ByteSlice
+{
+    // the first index of `needle` in `hay` at or after `from`, or -1
+    public static int IndexOf(Slice<byte> hay, Slice<byte> needle, int from = 0)
+    {
+        var (h, hOffset, hLength) = hay.AsArrayWithOffsets();
+        var (n, nOffset, nLength) = needle.AsArrayWithOffsets();
+        for (var i = from; i + nLength <= hLength; i++)
+        {
+            var j = 0;
+            while (j < nLength && h[hOffset + i + j] == n[nOffset + j]) j++;
+            if (j == nLength) return i;
+        }
+        return -1;
+    }
+
+    public static bool Equal(Slice<byte> a, Slice<byte> b) => a.Length == b.Length && Compare(a, b) == 0;
+
+    // lexicographic, like `Ord for [u8]`
+    public static int Compare(Slice<byte> a, Slice<byte> b)
+    {
+        var length = Math.Min(a.Length, b.Length);
+        for (var i = 0; i < length; i++)
+        {
+            var diff = a.At(i).CompareTo(b.At(i));
+            if (diff != 0) return diff;
+        }
+        return a.Length.CompareTo(b.Length);
+    }
 }

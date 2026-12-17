@@ -88,7 +88,7 @@ public class FuturesTest
             Assert.Equal(thread, Environment.CurrentManagedThreadId);
             return values;
         });
-        Assert.Equal([1, 2, 3], result.m_AsSlice().AsSpan().ToArray());
+        Assert.Equal([1, 2, 3], result.m_AsSlice().ToArray());
     }
 
     [Fact]

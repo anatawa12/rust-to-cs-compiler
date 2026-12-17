@@ -85,7 +85,7 @@ public class IoTest
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
         var read = SingleThreadContext.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new SlowStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
         Assert.Equal(5u, Ok(read));
-        Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().AsSpan().ToArray());
+        Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
     }
 
     [Fact]

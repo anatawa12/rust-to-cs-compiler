@@ -9,11 +9,11 @@ namespace r2CsRuntime.Tests;
 public class CustomIteratorTest
 {
     private static IEnumerator<PathMod.s_Component> Components(string path) =>
-        PathMod.s_Path.m_New(Str(System.Text.Encoding.UTF8.GetBytes(path))).m_Components();
+        PathMod.s_Path.m_New(Str(path)).m_Components();
 
     private static string Describe(PathMod.s_Component component) => component.Value switch
     {
-        PathMod.s_Component.v_Normal { f_0: var name } => System.Text.Encoding.UTF8.GetString(name.f_0.AsSpan()),
+        PathMod.s_Component.v_Normal { f_0: var name } => System.Text.Encoding.UTF8.GetString(name.f_0.ToArray()),
         PathMod.s_Component.v_ParentDir => "..",
         PathMod.s_Component.v_CurDir => ".",
         PathMod.s_Component.v_RootDir => "/",
@@ -54,7 +54,7 @@ public class SliceSplitnTest
     private static List<string> Pieces(IEnumerator<Slice<byte>> iter)
     {
         var list = new List<string>();
-        while (iter.MoveNext()) list.Add(System.Text.Encoding.UTF8.GetString(iter.Current.AsSpan()));
+        while (iter.MoveNext()) list.Add(System.Text.Encoding.UTF8.GetString(iter.Current.ToArray()));
         return list;
     }
 

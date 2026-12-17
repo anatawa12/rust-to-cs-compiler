@@ -17,7 +17,7 @@ public static partial class FuturesIoExt
             IoTasks.Catch(async () =>
             {
                 var bytes = await IoTasks.Await(ct => ReadToEndAsync(self.AsStream(), ct));
-                buf.ExtendFromSpan(bytes);
+                buf.ExtendFromSlice(bytes);
                 return (nuint)bytes.Length;
             });
 

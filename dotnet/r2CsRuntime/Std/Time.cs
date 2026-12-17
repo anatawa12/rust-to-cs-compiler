@@ -37,7 +37,7 @@ public partial class crt_Std
                     _ => ((double)nanos, "ns"),
                 };
                 var text = value.ToString("0.#########", CultureInfo.InvariantCulture) + unit;
-                return p_0.m_WriteStr(r2CsRuntime.Helpers.Str(System.Text.Encoding.UTF8.GetBytes(text)));
+                return p_0.m_WriteStr(r2CsRuntime.Helpers.Str(text));
             }
         }
     }

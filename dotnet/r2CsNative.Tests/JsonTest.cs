@@ -55,7 +55,7 @@ public sealed class JsonTest : IDisposable
 
     private static crt_Core.mod_Result.s_Result<JsonValue, s_Error> Parse(string text) => Parse(Encoding.UTF8.GetBytes(text));
 
-    private static string Write(JsonValue value) => Encoding.UTF8.GetString(Ok(Json.m_ToVecPrettyOsEol(value)).m_Deref().AsSpan().ToArray());
+    private static string Write(JsonValue value) => Encoding.UTF8.GetString(Ok(Json.m_ToVecPrettyOsEol(value)).m_Deref().ToArray());
 
     [Fact]
     public void RoundTripKeepsOrderAndValues()
@@ -218,7 +218,7 @@ public sealed class RepositoryJsonTest
         Assert.True(repo.f_url.Value is crt_Core.mod_Option.s_Option<System.Uri>.v_Some { f_0: var url } && url.ToString() == "https://example.com/index.json");
         Assert.True(repo.f_packages.m_Len() == 1);
 
-        var written = Encoding.UTF8.GetString(Unwrap(crt_VrcGetVpm.mod_Utils.mod_Json.m_ToVecPrettyOsEol(repo.m_ToJsonValue())).m_Deref().AsSpan().ToArray());
+        var written = Encoding.UTF8.GetString(Unwrap(crt_VrcGetVpm.mod_Utils.mod_Json.m_ToVecPrettyOsEol(repo.m_ToJsonValue())).m_Deref().ToArray());
         Assert.Contains("\"extra\": 1.5", written);
         Assert.Contains("Pkg あ", written);
         Assert.Contains("\"com.example.dep\": \">=1.0.0\"", written);
