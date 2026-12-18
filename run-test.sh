@@ -13,21 +13,26 @@ done
 
 cargo build --release
 
-time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd/excore --crate-name=excore > dotnet/r2CsRuntime/Core/Generated.cs.tmp \
-  && cat < dotnet/r2CsRuntime/Core/Generated.cs.tmp > dotnet/r2CsRuntime/Core/Generated.cs
-rm dotnet/r2CsRuntime/Core/Generated.cs.tmp
+# Transpiles a crate into $3. The transpiler exits with 1 when it reported unsupported constructs:
+# the output is still written (the C# build fails at them), and this script exits with 1 at the
+# end. Any other failure (a crash) keeps the previous output and stops here.
+errors=0
+transpile() {
+  local status=0
+  time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path="$1" --crate-name="$2" > "$3.tmp" || status=$?
+  case $status in
+    0) ;;
+    1) errors=1 ;;
+    *) rm -f "$3.tmp"; echo "transpiling $2 failed with $status" >&2; exit "$status" ;;
+  esac
+  cat < "$3.tmp" > "$3"
+  rm "$3.tmp"
+}
 
-time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd/exalloc --crate-name=exalloc > dotnet/r2CsRuntime/Alloc/Generated.cs.tmp \
-  && cat < dotnet/r2CsRuntime/Alloc/Generated.cs.tmp > dotnet/r2CsRuntime/Alloc/Generated.cs
-rm dotnet/r2CsRuntime/Alloc/Generated.cs.tmp
-
-time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd/exstd --crate-name=exstd > dotnet/r2CsRuntime/Std/Generated.cs.tmp \
-  && cat < dotnet/r2CsRuntime/Std/Generated.cs.tmp > dotnet/r2CsRuntime/Std/Generated.cs
-rm dotnet/r2CsRuntime/Std/Generated.cs.tmp
-
-time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path=exstd/exindexmap --crate-name=exindexmap > dotnet/r2CsRuntime/Indexmap/Generated.cs.tmp \
-  && cat < dotnet/r2CsRuntime/Indexmap/Generated.cs.tmp > dotnet/r2CsRuntime/Indexmap/Generated.cs
-rm dotnet/r2CsRuntime/Indexmap/Generated.cs.tmp
+transpile exstd/excore excore dotnet/r2CsRuntime/Core/Generated.cs
+transpile exstd/exalloc exalloc dotnet/r2CsRuntime/Alloc/Generated.cs
+transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
+transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated
@@ -39,9 +44,9 @@ for fixture in tests/fixtures/run/*/; do
     || { cat "dotnet/r2CsFixture.Tests/Generated/$name.log"; exit 1; }
 done
 
-time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler \
-  --manifest-path="./vrc-get/vrc-get-vpm/Cargo.toml" \
-  --crate-name="vrc_get_vpm" \
-  > dotnet/r2CsNative/Out.cs.tmp \
-  && cat < dotnet/r2CsNative/Out.cs.tmp > dotnet/r2CsNative/Out.cs \
-&& git diff --no-index -R dotnet/r2CsNative/Out.cs dotnet/r2CsNative/Out.bak.cs -U10
+transpile ./vrc-get/vrc-get-vpm/Cargo.toml vrc_get_vpm dotnet/r2CsNative/Out.cs
+
+# the changes from the last ./copy.sh (not a failure)
+git diff --no-index -R dotnet/r2CsNative/Out.cs dotnet/r2CsNative/Out.bak.cs -U10 || true
+
+exit "$errors"

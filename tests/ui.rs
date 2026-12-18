@@ -84,9 +84,17 @@ fn show(errors: &Errors) -> String {
 fn ui() {
     let mut failures = Vec::new();
     for (name, dir) in common::fixtures("ui") {
-        let output = common::transpile(&name, &dir);
+        let output = common::transpile_with_errors(&name, &dir);
         let expected = expected_errors(&dir);
         let reported = reported_errors(&dir, &String::from_utf8_lossy(&output.stderr));
+        // the transpiler exits with 1 if and only if it reported an error
+        if output.status.success() != reported.is_empty() {
+            failures.push(format!(
+                "{name}: exit status {} with {} error(s)",
+                output.status,
+                reported.len()
+            ));
+        }
         if expected != reported {
             failures.push(format!(
                 "{name}:\nexpected:\n{}reported:\n{}transpiler stderr:\n{}",

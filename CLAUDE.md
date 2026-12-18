@@ -19,7 +19,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。
   - `tests/fixtures/ui/`: 変換できないコードのエラーのテスト (`tests/ui.rs`)。報告されるエラーの (行, ID) が、ソースの `//~ ERROR <ID>` 注釈と一致することを確かめる。
   - `tests/fixtures/run/`: 変換結果の実行テスト。`#[cfg_attr(test, test)] pub fn test_*()` の中で `assert!` する。Rust では `cargo test` (`tests/run.rs`)、C# では `run-test.sh` が `dotnet/r2CsFixture.Tests/Generated/` に変換したものを `dotnet/r2CsFixture.Tests/` が実行する。
-- 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。
+- 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 
 ## vrc-get submodule
@@ -46,7 +46,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 ## 作業ループ
 
-1. `./run-test.sh`: トランスパイラをビルドし、exstd と vrc-get-vpm を変換する。最後に `Out.bak.cs` との diff を表示する。diff があると `git diff --no-index` が終了コード 1 を返すが、失敗ではない。
+1. `./run-test.sh`: トランスパイラをビルドし、exstd と vrc-get-vpm を変換する。最後に `Out.bak.cs` との diff を表示する。変換エラーがあると、出力は更新したうえで終了コード 1 で終わる (diff の有無は終了コードに影響しない)。
 2. `cd dotnet && dotnet build` などで検証する。トランスパイラを変えたら `cargo test` と `dotnet test r2CsFixture.Tests` も実行する。
 3. 検証が済んだら `./copy.sh` で `Out.bak.cs` を更新する。更新を溜めると diff の範囲が追えなくなるので、区切りごとに行う。
 

@@ -162,6 +162,13 @@ fn main() {
         }
     });
     println!("{}", code.finish());
+
+    let errors = codegen::diagnostics::error_count();
+    if errors != 0 {
+        eprintln!("error: {errors} unsupported construct(s); the C# output does not build");
+        std::io::Write::flush(&mut std::io::stdout()).unwrap();
+        std::process::exit(1);
+    }
 }
 
 fn code_header(root_namespace: &str) -> Code {
