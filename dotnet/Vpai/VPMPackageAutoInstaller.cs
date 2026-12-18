@@ -25,19 +25,13 @@
  */
 
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Net.Http;
-using System.Runtime.CompilerServices;
 using System.Text;
-using System.Threading.Tasks;
-using Anatawa12.SimpleJson;
-using JetBrains.Annotations;
 using UnityEditor;
 using UnityEngine;
-
-[assembly: InternalsVisibleTo("com.anatawa12.vpm-package-auto-installer.tester")]
+using r2CsRuntime;
+using VrcGetVpm;
+using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 
 namespace Anatawa12.VpmPackageAutoInstaller
 {
@@ -45,6 +39,10 @@ namespace Anatawa12.VpmPackageAutoInstaller
     public static class VpmPackageAutoInstaller
     {
         private const string ConfigGuid = "9028b92d14f444e2b8c389be130d573f";
+
+        private const string UserAgent =
+            "VpmPackageAutoInstaller/0.3 (github:anatawa12/VpmPackageAutoInstaller) " +
+            "vrc-get-vpm (github:vrc-get/vrc-get, transpiled to C# by github:anatawa12/rust-to-cs-compiler)";
 
         private static readonly string[] ToBeRemoved =
         {
@@ -72,7 +70,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
                 return;
             }
 
-            await Task.Delay(1);
+            await System.Threading.Tasks.Task.Delay(1);
 
             bool installSuccessfull = DoInstall();
 
@@ -82,43 +80,44 @@ namespace Anatawa12.VpmPackageAutoInstaller
                 AssetDatabase.Refresh();
         }
 
-        internal static bool IsDevEnv()
+        internal static bool IsDevEnv() => HasDefine("VPM_PACKAGE_AUTO_INSTALLER_DEV_ENV");
+
+        private static bool IsNoPrompt() => HasDefine("VPM_PACKAGE_AUTO_INSTALLER_NO_PROMPT");
+
+        private static bool HasDefine(string define)
         {
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
             BuildTargetGroup buildTargetGroup = BuildPipeline.GetBuildTargetGroup(target);
-            return PlayerSettings.GetScriptingDefineSymbolsForGroup(buildTargetGroup)
-                .Contains("VPM_PACKAGE_AUTO_INSTALLER_DEV_ENV");
+            return PlayerSettings.GetScriptingDefineSymbolsForGroup(buildTargetGroup).Contains(define);
         }
 
-        private enum Progress
+        private sealed class EditorUi : IInstallerUi
         {
-            LoadingConfigJson,
-            LoadingVpmManifestJson,
-            LoadingGlobalSettingsJson,
-            DownloadingRepositories,
-            DownloadingNewRepositories,
-            ResolvingDependencies,
-            Prompting,
-            SavingRemoteRepositories,
-            DownloadingAndExtractingPackages,
-            SavingConfigChanges,
-            RefreshingUnityPackageManger,
-            Finish
-        }
+            private readonly bool _noPrompt = IsNoPrompt();
 
-        private static void ShowProgress(string message, Progress progress)
-        {
-            var ratio = (float)progress / (float)Progress.Finish;
-            EditorUtility.DisplayProgressBar("VPAI Installer", message, ratio);
-        }
+            public void ShowProgress(string message, Progress progress)
+            {
+                var ratio = (float)progress / (float)Progress.Finish;
+                EditorUtility.DisplayProgressBar("VPAI Installer", message, ratio);
+            }
 
+            public void Fatal(string message) => EditorUtility.DisplayDialog("ERROR", message, "OK");
 
-        private static bool IsNoPrompt()
-        {
-            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
-            BuildTargetGroup buildTargetGroup = BuildPipeline.GetBuildTargetGroup(target);
-            return PlayerSettings.GetScriptingDefineSymbolsForGroup(buildTargetGroup)
-                .Contains("VPM_PACKAGE_AUTO_INSTALLER_NO_PROMPT");
+            public void Error(string message)
+            {
+                if (!_noPrompt)
+                    EditorUtility.DisplayDialog("ERROR!", message, "OK");
+                Debug.LogError(message);
+            }
+
+            public void NothingToDo()
+            {
+                if (!_noPrompt)
+                    EditorUtility.DisplayDialog("Nothing TO DO!", "All Packages are Installed!", "OK");
+            }
+
+            public bool Confirm(string message) =>
+                _noPrompt || EditorUtility.DisplayDialog("Confirm", message, "Install", "Cancel");
         }
 
         public static bool DoInstall()
@@ -126,7 +125,29 @@ namespace Anatawa12.VpmPackageAutoInstaller
             EditorUtility.DisplayProgressBar("VPAI Installer", "Starting Installer...", 0.0f);
             try
             {
-                return DoInstallImpl().Execute();
+                var ui = new EditorUi();
+                ui.ShowProgress("Loading VPAI config...", Progress.LoadingConfigJson);
+                var configJson = AssetDatabase.GUIDToAssetPath(ConfigGuid);
+                if (string.IsNullOrEmpty(configJson))
+                {
+                    ui.Fatal("config.json not found. installing package failed.");
+                    return false;
+                }
+
+                var config = new VpaiConfig(File.ReadAllText(configJson, Encoding.UTF8));
+
+                using var client = NetHttpClient.CreateDefaultClient(UserAgent);
+                var installer = new Installer(DefaultEnvironmentIo.m_NewDefault(), new NetHttpClient(client),
+                    Directory.GetCurrentDirectory(), ui);
+                // Unity's main thread runs the installer to the end (the editor waits for it)
+                if (!SingleThreadContext.Run(() => installer.Install(config, Application.unityVersion)))
+                    return false;
+
+                ui.ShowProgress("Refreshing Unity Package Manager...", Progress.RefreshingUnityPackageManger);
+                ResolveUnityPackageManger();
+
+                ui.ShowProgress("Almost done!", Progress.Finish);
+                return true;
             }
             catch (Exception e)
             {
@@ -139,207 +160,6 @@ namespace Anatawa12.VpmPackageAutoInstaller
                 EditorUtility.ClearProgressBar();
             }
         }
-
-        private static async SyncedTask<bool> DoInstallImpl()
-        {
-            ShowProgress("Loading VPAI config...", Progress.LoadingConfigJson);
-            var configJson = AssetDatabase.GUIDToAssetPath(ConfigGuid);
-            if (string.IsNullOrEmpty(configJson))
-            {
-                EditorUtility.DisplayDialog("ERROR", "config.json not found. installing package failed.", "ok");
-                return false;
-            }
-
-            var config =
-                new VpaiConfig(new JsonParser(File.ReadAllText(configJson, Encoding.UTF8)).Parse(JsonType.Obj));
-
-            var unityVersion = VrcGet.UnityVersion.parse(Application.unityVersion);
-            if (unityVersion != null && config.minimumUnity != null)
-            {
-                var minUnity = new VrcGet.UnityVersion(config.minimumUnity.major, config.minimumUnity.minor, 0,
-                    VrcGet.ReleaseType.Alpha, 0);
-                if (unityVersion < minUnity)
-                {
-                    EditorUtility.DisplayDialog("ERROR",
-                        MinimumUnityVersionMessage(config.minimumUnity.major, config.minimumUnity.minor), "OK");
-                    return false;
-                }
-            }
-
-            var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("User-Agent",
-                "VpmPackageAutoInstaller/0.3 (github:anatawa12/VpmPackageAutoInstaller) " +
-                "vrc-get/0.1.10 (github:anatawa12/vrc-get, VPAI is based on vrc-get but reimplemented in C#)");
-            ShowProgress("Loading Packages/vpm-manifest.json...", Progress.LoadingVpmManifestJson);
-            var env = await VrcGet.Environment.load_default(client);
-            ShowProgress("Loading settings.json...", Progress.LoadingGlobalSettingsJson);
-            var unityProject = await VrcGet.UnityProject.find_unity_project(new VrcGet.Path(Directory.GetCurrentDirectory()));
-            ShowProgress("Downloading package information...", Progress.DownloadingRepositories);
-            await env.load_package_infos(true);
-
-            ShowProgress("Downloading new repositories...", Progress.DownloadingNewRepositories);
-            await Task.WhenAll(config.vpmRepositories.Select(repoUrl => env.AddPendingRepository(repoUrl.url, null, repoUrl.headers)));
-
-            ShowProgress("Resolving dependencies...", Progress.ResolvingDependencies);
-            var includePrerelease = config.includePrerelease;
-
-            var unityIncompatibles = new Dictionary<string, VrcGet.VersionRange>();
-            VrcGet.PartialUnityVersion min_unity_version = null;
-            var dependencies = config.VpmDependencies.SelectMany(kvp =>
-            {
-                var exact = Version.TryParse(kvp.Value.ToString(), out _);
-                var package = env.find_package_by_name(kvp.Key, VrcGet.PackageSelector.range_for_pre(unityProject.unity_version, kvp.Value, includePrerelease));
-                if (package == null)
-                {
-                    var withoutUnity = env.find_package_by_name(kvp.Key, VrcGet.PackageSelector.range_for_pre(null, kvp.Value, includePrerelease));
-                    if (withoutUnity == null)
-                        throw new Exception($"package not found: {kvp.Key} version {kvp.Value}");
-                    unityIncompatibles[kvp.Key] = kvp.Value;
-                    return Array.Empty<(VrcGet.PackageInfo, bool)>();
-                }
-                return new[] { (package.Value, exact) };
-            }).ToList();
-
-            if (unityIncompatibles.Count != 0)
-            {
-                var message = UnityIncompatibleMessage(env, unityIncompatibles, includePrerelease);
-                // we found some package requires newer version of unity
-                if (!IsNoPrompt())
-                    EditorUtility.DisplayDialog("ERROR!", message, "OK");
-                Debug.LogError(message);
-                return false;
-            }
-
-            VrcGet.AddPackageRequest request;
-            try
-            {
-                request = await unityProject.add_package_request(env, dependencies, true, includePrerelease);
-            }
-            catch (VrcGet.VrcGetException e)
-            {
-                if (!IsNoPrompt())
-                    EditorUtility.DisplayDialog("ERROR!",
-                        "Installing package failed due to conflicts:\n" +
-                        e.Message + "\n\n" +
-                        "Please see console for more details", "OK");
-                Debug.LogException(e);
-                return false;
-            }
-
-            if (request.unity_conflicts().Length != 0)
-            {
-                var confirmMessage = new StringBuilder("The following packages are incompatible with current unity!\n");
-                foreach (var conflict in request.unity_conflicts())
-                    confirmMessage.Append("- ").Append(conflict).Append("\n");
-                confirmMessage.Append("\nPlease change unity version before installing packages!");
-                var message = confirmMessage.ToString();
-                // we found some package requires newer version of unity
-                if (!IsNoPrompt())
-                    EditorUtility.DisplayDialog("ERROR!", message, "OK");
-                Debug.LogError(message);
-                return false;
-            }
-
-            if (request.locked().Count == 0)
-            {
-                if (!IsNoPrompt() && !config.silentIfInstalled)
-                    EditorUtility.DisplayDialog("Nothing TO DO!", "All Packages are Installed!", "OK");
-                return false;
-            }
-
-            ShowProgress("Prompting to user...", Progress.Prompting);
-            if (!IsNoPrompt())
-            {
-                var confirmMessage = new StringBuilder("You're installing the following packages:");
-
-                foreach (var (name, version) in 
-                         request.locked().Select(x => (Name: x.name(), Version: x.version()))
-                             .Concat(request.dependencies().Select(x => (Name: x.name, Version: x.dep.version.as_single_version())))
-                             .Distinct())
-                    confirmMessage.Append('\n').Append(name).Append(" version ").Append(version);
-
-                if (env.PendingRepositories.Count != 0)
-                {
-                    confirmMessage.Append("\n\nThis will add following repositories:");
-                    foreach (var (_, url) in env.PendingRepositories)
-                        // ReSharper disable once PossibleNullReferenceException
-                        confirmMessage.Append('\n').Append(url);
-                }
-
-                if (request.legacy_folders().Count != 0 || request.legacy_files().Count != 0)
-                {
-                    confirmMessage.Append("\n\nYou're also deleting the following files/folders:");
-                    foreach (var path in request.legacy_folders().Concat(request.legacy_files()))
-                        confirmMessage.Append('\n').Append(path);
-                }
-
-                if (request.legacy_packages().Count != 0)
-                {
-                    confirmMessage.Append("\n\nYou're also deleting the following legacy Packages:");
-                    foreach (var name in request.legacy_packages())
-                        confirmMessage.Append("\n- ").Append(name);
-                }
-
-                if (!EditorUtility.DisplayDialog("Confirm", confirmMessage.ToString(), "Install", "Cancel"))
-                    return false;
-            }
-
-            // user confirm got. now, edit settings
-
-            ShowProgress("Saving remote repositories...", Progress.SavingRemoteRepositories);
-            await env.SavePendingRepositories();
-
-            ShowProgress("Downloading & Extracting packages...", Progress.DownloadingAndExtractingPackages);
-
-            await unityProject.do_add_package_request(env, request);
-
-            ShowProgress("Saving config changes...", Progress.SavingConfigChanges);
-            await unityProject.save();
-            await env.save();
-
-            ShowProgress("Refreshing Unity Package Manager...", Progress.RefreshingUnityPackageManger);
-            ResolveUnityPackageManger();
-
-            ShowProgress("Almost done!", Progress.Finish);
-            return true;
-        }
-
-        private static string UnityIncompatibleMessage(VrcGet.Environment env,
-            Dictionary<string, VrcGet.VersionRange> unityIncompatibles, bool includePrerelease)
-        {
-            if (unityIncompatibles.ContainsKey("com.vrchat.avatars")
-                || unityIncompatibles.ContainsKey("com.vrchat.worlds")
-                || unityIncompatibles.ContainsKey("com.vrchat.base")
-                || unityIncompatibles.ContainsKey("com.vrchat.core.vpm-resolver"))
-            {
-                // VRCSDK has both upper and lower limit. it might hit upper limit
-                if (!Application.unityVersion.StartsWith("2019.", StringComparison.Ordinal))
-                {
-                    // it's not unity 2019 so the tool looks requires 2019.x SDK but not 2019.x
-                    return "You're installing tools that require VRCSDK for Unity 2019.x " +
-                           "but you're using other versions of VRCSDK!\n" +
-                           "Please use older VRCSDK or wait for tool updates!";
-                }
-            }
-
-            // otherwise, Upgrade Unity is required.
-            var minimumVersion = unityIncompatibles
-                .Select(p => MinimumUnityVersionForPackage(p.Key, p.Value))
-                .Max();
-
-            return MinimumUnityVersionMessage(minimumVersion.major, minimumVersion.minor);
-
-            VrcGet.PartialUnityVersion MinimumUnityVersionForPackage(string package, VrcGet.VersionRange range) =>
-                env.find_packages(package)
-                    .Where(x => range.match_pre(x.version(), includePrerelease))
-                    .Where(x => x.unity() != null)
-                    .Select(x => x.unity())
-                    .Min();
-        }
-
-        private static string MinimumUnityVersionMessage(ushort major, byte minor) =>
-            $"You're installing packages requires unity {major}.{minor} or later! \n" +
-            $"Please upgrade your unity to {major}.{minor} or later!";
 
         internal static void ResolveUnityPackageManger()
         {
@@ -399,57 +219,6 @@ namespace Anatawa12.VpmPackageAutoInstaller
         {
             var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(path);
             if (asset != null) EditorUtility.SetDirty(asset);
-        }
-    }
-
-    static class Extensions
-    {
-        public static void Deconstruct<TKey, TValue>(this KeyValuePair<TKey, TValue> self, out TKey key,
-            out TValue value) => (key, value) = (self.Key, self.Value);
-    }
-
-    sealed class VpaiConfig
-    {
-        [NotNull] public readonly VpaiRepository[] vpmRepositories;
-        public readonly bool includePrerelease;
-        public readonly bool silentIfInstalled;
-        public readonly VrcGet.PartialUnityVersion minimumUnity;
-        [NotNull] public readonly Dictionary<string, VrcGet.VersionRange> VpmDependencies;
-
-        public VpaiConfig(JsonObj json)
-        {
-            vpmRepositories = json.Get("vpmRepositories", JsonType.List, true)?.Select(v => new VpaiRepository(v))?.ToArray() ?? Array.Empty<VpaiRepository>();
-            includePrerelease = json.Get("includePrerelease", JsonType.Bool, true);
-            silentIfInstalled = json.Get("silentIfInstalled", JsonType.Bool, true);
-            VpmDependencies = json.Get("vpmDependencies", JsonType.Obj, true)
-                                  ?.ToDictionary(x => x.Item1, x => VrcGet.VersionRange.Parse((string)x.Item2))
-                              ?? new Dictionary<string, VrcGet.VersionRange>();
-            var unityVersion = json.Get("minimumUnity", JsonType.String, true);
-            minimumUnity = unityVersion != null
-                ? VrcGet.PartialUnityVersion.parse(unityVersion) ?? throw new Exception("invalid minimumUnity")
-                : null;
-        }
-    }
-
-    sealed class VpaiRepository
-    {
-        public readonly string url;
-        public readonly Dictionary<string, string> headers;
-
-        public VpaiRepository(object obj)
-        {
-            if (obj is string s)
-            {
-                url = s;
-                headers = new Dictionary<string, string>();
-            }
-            else if (obj is JsonObj json)
-            {
-                url = json.Get("url", JsonType.String);
-                headers = json.Get("vpmDependencies", JsonType.Obj, true)
-                              ?.ToDictionary(x => x.Item1, x => (string)x.Item2)
-                          ?? new Dictionary<string, string>();
-            }
         }
     }
 }
