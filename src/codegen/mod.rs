@@ -3,6 +3,7 @@ use crate::codegen::simple_extensions::*;
 pub mod output;
 #[macro_use]
 mod impl_from;
+mod literals;
 mod body;
 mod constructable;
 pub mod decl;
@@ -43,7 +44,7 @@ use hir::{
 use ra_internal::function::FunctionExt;
 use ra_internal::*;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use vfs::Vfs;
 
 pub struct CodeGenerator<'db> {
@@ -61,6 +62,8 @@ pub struct CodeGenerator<'db> {
     special_types: RefCell<HashMap<TypeParam, Box<dyn (Fn(&CodeGenerator<'db>) -> String) + 'db>>>,
     // This map holds 'replaced' types to map `Self` type in trait default impls.
     type_map: TyMap<'db>,
+    /// String literals by their C# field name (see `literals`).
+    string_literals: RefCell<BTreeMap<String, String>>,
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -98,6 +101,7 @@ impl<'db> CodeGenerator<'db> {
             impl_ty_param_id: IdMap::new("impl_"),
             special_types: RefCell::new(HashMap::new()),
             type_map: TyMap::new(),
+            string_literals: RefCell::new(BTreeMap::new()),
         }
     }
 }
@@ -127,6 +131,7 @@ impl<'db> CodeGenerator<'db> {
         }
 
         self.emit_module(out, krate.root_module(db), &adt_impls);
+        self.emit_literals(out);
     }
 
     fn emit_module(&self, out: &mut Code, module: Module, adt_impls: &HashMap<String, Vec<Impl>>) {

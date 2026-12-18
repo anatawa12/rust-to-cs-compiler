@@ -3,6 +3,7 @@ mod emitter;
 mod semantics;
 mod transformer;
 
+pub(crate) use emitter::escape_cs;
 pub use emitter::EirEmitter;
 pub use emitter::EirStatic;
 pub use emitter::ItemInBody;

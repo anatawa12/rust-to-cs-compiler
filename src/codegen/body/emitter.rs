@@ -1873,7 +1873,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 c => fcode!("Rune.Of(0x{:x})", c as u32),
             },
             eir::LiteralKind::String(s) => {
-                fcode!("Str(\"{}\")", escape_cs(&s.value().unwrap()))
+                self.cg.string_literal(&s.value().unwrap()).into()
             }
             eir::LiteralKind::Byte(b) => b.value().unwrap().to_string().into(),
             eir::LiteralKind::ByteString(b) => {
