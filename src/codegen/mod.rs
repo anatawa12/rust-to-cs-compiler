@@ -80,11 +80,16 @@ impl<'db> CodeGenerator<'db> {
         if let Some(iterator) = lang_items.Iterator() {
             trait_first_traits.push(iterator);
         }
-        let disposable_traits = (krate.modules(db).into_iter())
+        let mut disposable_traits = (krate.modules(db).into_iter())
             .flat_map(|m| m.declarations(db))
             .filter_map(|def| variant_or_none!(def, hir::ModuleDef::Trait))
             .filter(|&t| item_exclusion::has_attr(t, "r2cs_disposable", db))
             .collect::<Vec<_>>();
+        // AsyncRead holds a resource (e.g. the connection of an HTTP response) that Rust releases
+        // on drop. Its interface is hand-written (FuturesIo.cs) and extends IDisposable.
+        if let Some(async_read) = lang_items.AsyncRead() {
+            disposable_traits.push(async_read);
+        }
         eprintln!("trait_first_traits: ");
         for &trait_ in &trait_first_traits {
             eprintln!("  {}", trait_.debug_display(db));

@@ -171,8 +171,22 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 }))
             }
         } else if Some(macro_) == self.eir_sem.lang_items.pin() {
+            // `pin!(x)` moves x into a temporary dropped at the end of the block (or of the `let`
+            // scope): for drop, it is the same as borrowing x. As a move, nobody would dispose x.
             let mut parser = MacroParser::new(self.eir_sem, &tt);
-            self.lower(parser.next_expr().unwrap())
+            let expr = self.lower(parser.next_expr().unwrap());
+            // the type of `Pin<&mut T>` with the adjustments of the macro call
+            let ty = self.eir_sem.type_of_ast_expr(&macro_expr.clone().into());
+            let info = self.eir_sem.new_synthetic(SyntheticInfo {
+                origin: Some(macro_expr.syntax().clone()),
+                ty: ty.as_ref().map(|t| t.original.clone()),
+                adjusted: ty.and_then(|t| t.adjusted),
+                ..Default::default()
+            });
+            From::from(new_eir_node!(eir::RefExpr {
+                expr,
+                node_info: eir::NodeInfo::Synthetic(info),
+            }))
         } else if Some(macro_) == self.eir_sem.lang_items.format_args()
             || Some(macro_) == self.eir_sem.lang_items.format()
         {

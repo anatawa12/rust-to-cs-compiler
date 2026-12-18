@@ -8,7 +8,8 @@ namespace VrcGetVpm
     {
         public static partial class mod_IfStd
         {
-            public interface t_AsyncRead : r2CsRuntime.IAsStream
+            // always r2cs_disposable (see CodeGenerator::new): disposed where Rust drops it
+            public interface t_AsyncRead : r2CsRuntime.IAsStream, System.IDisposable
             {
             }
 

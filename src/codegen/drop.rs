@@ -8,7 +8,9 @@
 //!   including type parameters, associated types and `dyn` of the trait
 //! - a struct holding one of them by value (not of core / alloc / std, whose containers own their
 //!   elements by pointer): its `Dispose` disposes the fields
-//! - `Box` of one of them
+//! - `Box` or `Pin` of one of them (`Pin<&mut T>` of `pin!` borrows T, so it is not disposed)
+//!
+//! `futures::io::AsyncRead` is always disposable, like a trait with `r2cs_disposable`.
 
 use super::*;
 use hir::Type;
@@ -25,8 +27,11 @@ impl<'db> CodeGenerator<'db> {
         if depth > 16 || ty.is_reference() || ty.is_raw_ptr() || ty.contains_unknown() {
             return false;
         }
+        // `Pin<P>` is disposed as P: `Pin<Box<T>>` owns T, `Pin<&mut T>` (of `pin!`) borrows it.
+        // Pin<P> implements AsyncRead etc. when P's target does, but it is not the owner.
         if let Some((adt, args)) = ty.as_adt_with_args()
-            && Some(adt) == self.lang_items.OwnedBox().map(Into::into)
+            && (Some(adt) == self.lang_items.OwnedBox().map(Into::into)
+                || Some(adt) == self.lang_items.Pin().map(Into::into))
         {
             return (args.into_iter().flatten().next())
                 .is_some_and(|inner| self.needs_dispose_impl(&inner, depth + 1));
@@ -35,6 +40,15 @@ impl<'db> CodeGenerator<'db> {
             return true;
         }
         if (self.disposable_traits.iter()).any(|&t| ty.impls_trait(db, t, &[])) {
+            return true;
+        }
+        // `impl Trait`, e.g. the `impl AsyncRead + Send` an async trait method returns
+        if let Some(traits) = ty.as_impl_traits_with_params(db)
+            && (traits.iter()).any(|&(t, _)| {
+                self.disposable_traits.contains(&t)
+                    || (t.all_supertraits(db).iter()).any(|t| self.disposable_traits.contains(t))
+            })
+        {
             return true;
         }
         let Some(adt) = ty.as_adt() else {

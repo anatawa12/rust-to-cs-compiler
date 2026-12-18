@@ -42,7 +42,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `r2cs_name_override = "Name"`: 関数や crate の C# 名を指定する。
 - `r2cs_trait_first`: trait に付けると、それを実装する型を C# 上でその trait (interface) 型として表す。`Future` と `Iterator` は常に trait first。
 - `r2cs_no_trait_first`: 型に付けると、trait first の対象から外す。
-- `r2cs_disposable`: trait に付けると、その interface が `IDisposable` を継承し、それを実装する型 (型パラメータや関連型を含む) の値を Rust が drop する位置で `Dispose` する。
+- `r2cs_disposable`: trait に付けると、その interface が `IDisposable` を継承し、それを実装する型 (型パラメータや関連型、`impl Trait` を含む) の値を Rust が drop する位置で `Dispose` する。`futures::io::AsyncRead` は常に disposable (interface は手書きの `FuturesIo.cs`)。
 
 ## 作業ループ
 

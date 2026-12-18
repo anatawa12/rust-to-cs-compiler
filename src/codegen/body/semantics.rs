@@ -237,6 +237,11 @@ impl<'db> EirSemantics<'db> {
         self.type_of_expr_impl(expr).unwrap()
     }
 
+    /// The type of a syntax node, for a synthetic node that stands for it.
+    pub fn type_of_ast_expr(&self, expr: &ast::Expr) -> Option<hir::TypeInfo<'db>> {
+        self.hir.type_of_expr(expr)
+    }
+
     #[track_caller]
     pub fn type_of_expr_opt(&self, expr: &eir::Expr) -> Option<hir::TypeInfo<'db>> {
         self.type_of_expr_impl(expr).ok()

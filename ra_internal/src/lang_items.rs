@@ -141,6 +141,7 @@ our_lang_items! {
     // core
     ready = core::task::ready as Macro;
     pin = core::pin::pin as Macro;
+    Pin = core::pin::Pin as Struct;
     unreachable = core::unreachable as Macro;
     matches = core::matches as Macro;
     write = core::write as Macro;
@@ -194,6 +195,7 @@ our_lang_items! {
     try_join = futures::try_join as Macro;
     TryFuture = futures::TryFuture as Trait;
     FusedFuture = futures::FusedFuture as Trait;
+    AsyncRead = futures::io::AsyncRead as Trait;
 
     // either
     Either = either::Either as Enum;
