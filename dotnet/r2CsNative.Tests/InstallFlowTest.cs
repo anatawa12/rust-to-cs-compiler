@@ -5,6 +5,10 @@ using VrcGetVpm;
 using static r2CsNative.Tests.NetHttpClientTest;
 using static r2CsNative.Tests.VpmFlow;
 using AddPackageErr = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_AddPackageErr;
+using AddPackageOperation = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_AddPackageOperation;
+using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
+using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
+using Settings = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_Settings.s_Settings;
 
 namespace r2CsNative.Tests;
 
@@ -286,5 +290,102 @@ public sealed class InstallFlowTest : IDisposable
         var notFound = Assert.IsType<AddPackageErr.v_DependenciesNotFound>(error.Value);
         var (name, _) = Assert.Single(notFound.f_dependencies.m_AsSlice().ToArray());
         Assert.Equal("com.example.nonexistent", name.ToString());
+    }
+
+    private string[] RepoCacheFiles() =>
+        Directory.Exists(Path.Combine(Env, "Repos")) ? Directory.GetFiles(Path.Combine(Env, "Repos"), "*.json") : [];
+
+    private Environment.s_PendingRemoteRepo DownloadPending() =>
+        OkOf(Run(() => Environment.m_DownloadRemoteRepo(_server.Url("vpm.json"),
+            crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(), _flow.Http)));
+
+    // VPAI: a repository is used before the user confirms, and saved only after that
+    [Fact]
+    public void PendingRepository()
+    {
+        ServeRepository();
+        var settings = OkOf(Run(() => Settings.m_Load(_flow.EnvIo)));
+        var pending = DownloadPending();
+        Assert.True(settings.m_CanAddRemoteRepo(pending.m_Url(), pending.m_Repo().m_Repo()));
+
+        var collection = OkOf(Run(() => PackageCollection.m_Load(settings, _flow.EnvIo,
+            crt_Core.mod_Option.s_Option<RecordingHttpClient>.v_Some.ctor(_flow.Http))));
+        collection.m_AddPendingRepo(pending);
+        var project = _flow.LoadProject();
+        var changes = OkOf(AddRequest(project, collection, Find(collection, "com.example.a")));
+        // nothing is written for the repository until it is saved
+        Assert.Empty(RepoCacheFiles());
+        Assert.False(File.Exists(Path.Combine(Env, "settings.json")));
+
+        OkOf(Run(() => Environment.m_SavePendingRepo(settings, pending, _flow.EnvIo)));
+        OkOf(Run(() => settings.m_Save(_flow.EnvIo)));
+        OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+        Assert.Equal("1.1.0", ProjectFile("Packages/com.example.b/b.txt"));
+
+        // saved as a normal repository, named by its id
+        var repoCache = Assert.Single(RepoCacheFiles());
+        Assert.Equal("com.example.repo.json", Path.GetFileName(repoCache));
+        Assert.Contains("com.example.repo", File.ReadAllText(Path.Combine(Env, "settings.json")));
+        Find(_flow.LoadCollection(), "com.example.a");
+    }
+
+    [Fact]
+    public void PendingRepositoryAlreadyAdded()
+    {
+        ServeRepository();
+        AddRepository();
+        var settings = OkOf(Run(() => Settings.m_Load(_flow.EnvIo)));
+        var pending = DownloadPending();
+        Assert.False(settings.m_CanAddRemoteRepo(pending.m_Url(), pending.m_Repo().m_Repo()));
+        var error = ErrOf(Run(() => Environment.m_SavePendingRepo(settings, pending, _flow.EnvIo)));
+        Assert.IsType<Environment.s_AddRepositoryErr.v_AlreadyAdded>(error.Value);
+        Assert.Single(RepoCacheFiles());
+    }
+
+    private void InstallWithExact(string name, string version, params string[] exact)
+    {
+        var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<RustStr>.m_New();
+        foreach (var package in exact) exactPackages.m_Insert(S(package));
+        var collection = _flow.LoadCollection();
+        var project = _flow.LoadProject();
+        var operation = new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });
+        var changes = OkOf(Run(() => project.m_AddPackageRequest(collection, new[] { Find(collection, name, version) }, operation, false)));
+        OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+    }
+
+    [Fact]
+    public void ExactDowngrades()
+    {
+        ServeRepository();
+        AddRepository();
+        Install("com.example.b", "1.1.0");
+
+        InstallWithExact("com.example.b", "1.0.0", "com.example.b");
+        Assert.Equal("1.0.0", ProjectFile("Packages/com.example.b/b.txt"));
+        Assert.Equal("1.0.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
+        Assert.Equal("1.0.0", (string?)VpmManifest()["dependencies"]!["com.example.b"]!["version"]);
+    }
+
+    [Fact]
+    public void NotExactKeepsNewer()
+    {
+        ServeRepository();
+        AddRepository();
+        Install("com.example.b", "1.1.0");
+
+        InstallWithExact("com.example.b", "1.0.0");
+        Assert.Equal("1.1.0", ProjectFile("Packages/com.example.b/b.txt"));
+        Assert.Equal("1.1.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
+        Assert.Equal("1.1.0", (string?)VpmManifest()["dependencies"]!["com.example.b"]!["version"]);
+    }
+
+    [Fact]
+    public void ExactInstallsNew()
+    {
+        ServeRepository();
+        AddRepository();
+        InstallWithExact("com.example.b", "1.0.0", "com.example.b");
+        Assert.Equal("1.0.0", ProjectFile("Packages/com.example.b/b.txt"));
+        Assert.Equal("1.0.0", (string?)VpmManifest()["dependencies"]!["com.example.b"]!["version"]);
     }
 }
