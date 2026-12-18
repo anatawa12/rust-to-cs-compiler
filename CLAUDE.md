@@ -14,7 +14,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   パッチはすべて rust-analyzer に upstream 済みまたは upstream 中のもの。ra (`ra_ap_*`) を更新するときは、新しいバージョンに取り込まれたパッチを `prepare.sh` から外す。全部取り込まれていれば `prepare.sh` の呼び出しと `[patch.crates-io]` を削除し、パッチなしに戻す。
 - `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
-- `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、DLL ビルド用の Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。semver.net と SimpleJson は含めていない。
+- `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/r2CsRuntime.Tests/`: ランタイムのテスト。`dotnet/r2CsNative.Tests/`: `dotnet/r2CsNative/` の手書き実装 (IO、HTTP など) のテストと、変換した vrc-get-vpm でパッケージをインストールする E2E テスト (`InstallFlowTest` はローカルの HTTP サーバ、`RealRepositoryTest` は vpm.anatawa12.com を使う)。ビルドに `Out.cs` が必要。ネットワークなしでは `--filter Category!=Network` で実行する。
 - `test_ra_analyze_only/`: rust-analyzer の解析だけを試す別ツール。変換処理には関与しない。
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。

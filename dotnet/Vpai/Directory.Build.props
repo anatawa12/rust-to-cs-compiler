@@ -1,0 +1,6 @@
+<Project>
+  <!-- The stub projects share a directory; keep their intermediate outputs apart -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

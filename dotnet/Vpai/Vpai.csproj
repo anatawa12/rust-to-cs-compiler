@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds VPAI, the r2cs runtime, the hand-written native layer and the transpiled vrc-get-vpm (Out.cs) into one DLL -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>com.anatawa12.vpm-package-auto-installer</AssemblyName>
+    <RootNamespace>Anatawa12.VpmPackageAutoInstaller</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../r2CsRuntime/**/*.cs" Exclude="../r2CsRuntime/obj/**;../r2CsRuntime/bin/**" />
+    <Compile Include="../r2CsNative/*.cs" Exclude="../r2CsNative/Out.bak*.cs" />
+  </ItemGroup>
+
+  <!-- Unity API stubs: separate assemblies so that the references resolve to Unity's real assemblies -->
+  <ItemGroup>
+    <ProjectReference Include="UnityStubs/UnityEngine.csproj" />
+    <ProjectReference Include="UnityStubs/UnityEditor.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="JetBrains.Annotations" Version="2022.3.1">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>
