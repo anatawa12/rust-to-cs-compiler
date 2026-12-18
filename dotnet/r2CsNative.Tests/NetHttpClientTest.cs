@@ -23,7 +23,7 @@ public sealed class NetHttpClientTest : IDisposable
         _server.Dispose();
     }
 
-    private static T Run<T>(Func<RustTask<T>> body) => SingleThreadContext.Run(body);
+    private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
     internal static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
 

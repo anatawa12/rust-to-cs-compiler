@@ -52,7 +52,7 @@ public class FuturesTest
             _index < items.Length ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(items[_index++]) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
     }
 
-    private static List<T> Collect<T>(crt_FuturesCore.mod_Stream.t_Stream<T> stream) => SingleThreadContext.Run(async () =>
+    private static List<T> Collect<T>(crt_FuturesCore.mod_Stream.t_Stream<T> stream) => TestTasks.Run(async () =>
     {
         var result = new List<T>();
         while ((await stream.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item }) result.Add(item);
@@ -82,7 +82,7 @@ public class FuturesTest
         var c = new Pending<int>();
         Later(() => c.Complete(3), () => a.Complete(1), () => b.Complete(2));
         var thread = Environment.CurrentManagedThreadId;
-        var result = SingleThreadContext.Run(async () =>
+        var result = TestTasks.Run(async () =>
         {
             var values = await crt_FuturesUtil.mod_Future.mod_JoinAll.m_JoinAll(new[] { a.Task, b.Task, c.Task }.AsEnumerable().GetEnumerator());
             Assert.Equal(thread, Environment.CurrentManagedThreadId);
@@ -97,7 +97,7 @@ public class FuturesTest
         var a = new Pending<int>();
         var b = new Pending<int>();
         Later(() => a.Fail(new InvalidOperationException("boom")));
-        var e = Assert.Throws<InvalidOperationException>(() => SingleThreadContext.Run(() =>
+        var e = Assert.Throws<InvalidOperationException>(() => TestTasks.Run(() =>
             crt_FuturesUtil.mod_Future.mod_JoinAll.m_JoinAll(new[] { a.Task, b.Task }.AsEnumerable().GetEnumerator())));
         Assert.Equal("boom", e.Message);
         Assert.True(b.Cancelled);
@@ -110,7 +110,7 @@ public class FuturesTest
         var b = new Pending<int>();
         var timer = new Pending<int>();
         Later(() => timer.Complete(0));
-        SingleThreadContext.Run(async () =>
+        TestTasks.Run(async () =>
         {
             var join = crt_FuturesUtil.mod_Future.mod_Join.m_Join(a.Task, b.Task);
             var awaiter = join.GetAwaiter();
@@ -130,13 +130,13 @@ public class FuturesTest
         var a = new Pending<IoResult>();
         var b = new Pending<IoResult>();
         Later(() => b.Complete(Ok(2)), () => a.Complete(Ok(1)));
-        var ok = SingleThreadContext.Run(() => crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<int, s_Error, int>(a.Task, b.Task));
+        var ok = TestTasks.Run(() => crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<int, s_Error, int>(a.Task, b.Task));
         Assert.True(ok.Value is crt_Core.mod_Result.s_Result<(int, int), s_Error>.v_Ok { f_0: (1, 2) });
 
         a = new Pending<IoResult>();
         b = new Pending<IoResult>();
         Later(() => b.Complete(Err("b failed")));
-        var err = SingleThreadContext.Run(() => RustTask.TryJoin(a.Task, b.Task));
+        var err = TestTasks.Run(() => RustTask.TryJoin(a.Task, b.Task));
         Assert.Equal("b failed", ErrorMessage(err));
         Assert.True(a.Cancelled);
     }
@@ -177,7 +177,7 @@ public class FuturesTest
         var maxRunning = 0;
         var done = new List<int>();
         var stream = new ListStream<IoResult>(Ok(1), Ok(2), Ok(3), Ok(4), Ok(5));
-        var result = SingleThreadContext.Run(() => stream.m_TryForEachConcurrent(
+        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent(
             crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)limit),
             x => RustTask.New(async () =>
             {
@@ -199,13 +199,13 @@ public class FuturesTest
         var failing = new Pending<UnitResult>();
         Later(() => failing.Complete(UnitErr("failed")));
         var stream = new ListStream<IoResult>(Ok(1), Ok(2));
-        var result = SingleThreadContext.Run(() => stream.m_TryForEachConcurrent(NoLimit, x => x == 1 ? slow.Task : failing.Task));
+        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent(NoLimit, x => x == 1 ? slow.Task : failing.Task));
         Assert.Equal("failed", ErrorMessage(result));
         Assert.True(slow.Cancelled);
 
         var errorStream = new ListStream<IoResult>(Ok(1), Err("stream error"), Ok(3));
         var called = new List<int>();
-        result = SingleThreadContext.Run(() => errorStream.m_TryForEachConcurrent(NoLimit, x =>
+        result = TestTasks.Run(() => errorStream.m_TryForEachConcurrent(NoLimit, x =>
         {
             called.Add(x);
             return crt_Core.mod_Future.mod_Ready.m_Ready(UnitOk());

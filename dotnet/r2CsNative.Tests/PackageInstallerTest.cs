@@ -32,7 +32,7 @@ public sealed class PackageInstallerTest : IDisposable
     private static s_Path P(string path) => s_Path.m_New(((crt_Alloc.mod_String.s_String)path).m_AsStr());
     private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
     private string Full(string path) => Path.Combine(_root, path);
-    private static T Run<T>(Func<RustTask<T>> body) => SingleThreadContext.Run(body);
+    private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
     private static T Ok<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) => result.Value switch
     {

@@ -27,7 +27,7 @@ public sealed class WalkDirTest : IDisposable
         {
             var io = DefaultProjectIo.m_New(s_Path.m_New(((crt_Alloc.mod_String.s_String)_root).m_AsStr()));
             var stream = crt_VrcGetVpm.mod_Utils.m_WalkDirRelative(io, new[] { P("Assets"), P("Missing") }.AsEnumerable().GetEnumerator());
-            var found = SingleThreadContext.Run(async () =>
+            var found = TestTasks.Run(async () =>
             {
                 var result = new List<(string, bool)>();
                 while ((await stream.m_Next()).Value is crt_Core.mod_Option.s_Option<(s_PathBuf, DirEntry)>.v_Some { f_0: var (path, entry) })

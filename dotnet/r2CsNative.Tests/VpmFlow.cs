@@ -55,7 +55,7 @@ public sealed class VpmFlow : IDisposable
 
     public static s_Path P(string path) => s_Path.m_New(S(path));
 
-    public static T Run<T>(Func<RustTask<T>> body) => SingleThreadContext.Run(body);
+    public static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
     public static T OkOf<T, TE>(crt_Core.mod_Result.s_Result<T, TE> result) => result.Value switch
     {

@@ -26,7 +26,7 @@ public sealed class IoTest : IDisposable
     private string Full(string path) => Path.Combine(_root, path);
     private static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
-    private static T Run<T>(Func<RustTask<T>> body) => SingleThreadContext.Run(body);
+    private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
     private static T Ok<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) => result.Value switch
     {
