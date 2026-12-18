@@ -100,7 +100,7 @@ public partial class crt_VrcGetVpm
                         Logging.debug($"Download started for {l_url_0.AbsoluteUri}");
                         var response = IoTasks.Unwrap(await http.m_Get(l_url_0, l_headers_0));
                         byte[] hash;
-                        using (response as IDisposable)
+                        using (response)
                             hash = await IoTasks.Await(ct => CopyWithHash(response.AsStream(), cacheFile.AsStream(), ct));
                         Logging.debug($"finished downloading {l_url_0.AbsoluteUri}");
 

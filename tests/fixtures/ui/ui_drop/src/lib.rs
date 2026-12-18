@@ -58,6 +58,11 @@ pub fn extended_temporary() -> u32 {
     id(resource)
 }
 
+pub fn pinned_binding() -> u32 {
+    let resource = std::pin::pin!(make()); //~ ERROR r2cs_unsupported_drop_pinned_binding
+    id(&resource)
+}
+
 pub fn temporary_in_while_let() {
     // the temporaries of `while let` live through the body
     while let 1 = id(&make()) {} //~ ERROR r2cs_unsupported_drop_temporary

@@ -318,6 +318,8 @@ impl<'db> CodeGenerator<'db> {
             || Some(adt) == self.lang_items.Rc().map(Into::into)
             || Some(adt) == self.lang_items.Mutex().map(Into::into)
             || Some(adt) == self.lang_items.RwLock().map(Into::into)
+            // `Pin<&mut T>` (of `pin!`) is the T itself
+            || Some(adt) == self.lang_items.Pin().map(Into::into)
         {
             let inner = args.first()?.as_ref()?;
             Some(self.rust_type_to_cs(inner))

@@ -1797,6 +1797,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::RawCodeExpr(raw_cod) => raw_cod.code().clone(),
             eir::Expr::DropTrackExpr(track) => self.emit_drop_track(track),
             eir::Expr::DropMoveExpr(drop_move) => self.emit_drop_move(drop_move),
+            // a Pin<&mut T> is the T itself
+            eir::Expr::PinExpr(pin) => self.emit_expr_str_ast(pin.expr()),
             eir::Expr::DropCloseExpr(close) => self.emit_drop_close(close),
             eir::Expr::DropDeclExpr(decl) => self.emit_drop_decl(decl),
             eir::Expr::MacroStmts(_) => panic!("Unexpected macro stmts"),

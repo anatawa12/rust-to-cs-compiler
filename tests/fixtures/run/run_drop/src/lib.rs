@@ -4,6 +4,7 @@
 //! A `Tracker` appends its id to the log digits when dropped, so the log shows the order.
 
 use std::cell::Cell;
+use std::pin::pin;
 
 pub struct Tracker<'a> {
     id: u32,
@@ -169,6 +170,45 @@ pub fn test_fields() {
         mark(&log, 5);
     }
     assert!(log.get() == 512);
+}
+
+/// An `impl Trait` of a trait method (an opaque type the caller sees as `impl Resource`).
+pub trait Factory {
+    fn create<'a>(&self, id: u32, log: &'a Cell<u32>) -> impl Resource + 'a;
+}
+
+struct TrackerFactory;
+
+impl Factory for TrackerFactory {
+    fn create<'a>(&self, id: u32, log: &'a Cell<u32>) -> impl Resource + 'a {
+        Tracker::new(id, log)
+    }
+}
+
+fn use_created<F: Factory>(factory: &F, log: &Cell<u32>) -> u32 {
+    let resource = factory.create(1, log);
+    mark(log, 5);
+    resource.resource_id()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_impl_trait_of_trait_method() {
+    let log = Cell::new(0);
+    let id = use_created(&TrackerFactory, &log);
+    assert!(id == 1);
+    assert!(log.get() == 51);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_pin() {
+    let log = Cell::new(0);
+    {
+        let tracker = Tracker::new(1, &log);
+        // `pin!` moves the tracker into a temporary dropped at the end of the statement
+        let id = pin!(tracker).id();
+        mark(&log, id + 4);
+    }
+    assert!(log.get() == 15);
 }
 
 #[cfg_attr(test, test)]

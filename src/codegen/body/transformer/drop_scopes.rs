@@ -288,6 +288,18 @@ impl<'db> Walker<'_, '_, 'db> {
                             location,
                         );
                     }
+                    // `let x = pin!(value);` also extends the temporary, but x is a `Pin<&mut T>`
+                    if binds
+                        && let Expr::PinExpr(pin) = &*initializer
+                        && self.is_temporary(initializer)
+                    {
+                        let location = self.t.eir_sem.location(pin.expr());
+                        self.report(
+                            "r2cs_unsupported_drop_pinned_binding",
+                            "a value to dispose cannot be pinned into a binding with `pin!`",
+                            location,
+                        );
+                    }
                     let use_ = if binds { Use::Move } else { Use::Discard };
                     self.walk_expr(initializer, use_);
                 }
@@ -519,8 +531,13 @@ impl<'db> Walker<'_, '_, 'db> {
             Expr::PrefixExpr(prefix) => prefix.op_kind() != UnaryOp::Deref,
             _ => true,
         };
+        // the temporary of `pin!(x)` is x, not the `Pin<&mut T>`
+        let value_expr = match expr {
+            Expr::PinExpr(pin) => pin.expr(),
+            _ => expr,
+        };
         value
-            && (self.t.eir_sem.type_of_expr_opt(expr))
+            && (self.t.eir_sem.type_of_expr_opt(value_expr))
                 .is_some_and(|info| self.t.needs_dispose(&info.original))
     }
 
@@ -553,7 +570,9 @@ impl<'db> Walker<'_, '_, 'db> {
             }
             return;
         }
-        let temporary = use_ != Use::Move && self.is_temporary(expr);
+        // `pin!` gives a `Pin<&mut T>`: moving it does not move the temporary
+        let temporary =
+            (use_ != Use::Move || matches!(expr, Expr::PinExpr(_))) && self.is_temporary(expr);
 
         self.walk_children(expr, use_);
 
@@ -767,6 +786,8 @@ impl<'db> Walker<'_, '_, 'db> {
                 self.walk_expr(&mut e.index, Use::Move);
             }
             Expr::RefExpr(e) => self.walk_expr(&mut e.as_mut().expr, Use::Borrow),
+            // `pin!(x)` moves x into its temporary (see `is_temporary`)
+            Expr::PinExpr(e) => self.walk_expr(&mut e.as_mut().expr, Use::Move),
             Expr::RecordExpr(record) => {
                 let list = record.as_mut().record_expr_field_list.as_mut();
                 for field in list.fields.as_mut().iter_mut() {

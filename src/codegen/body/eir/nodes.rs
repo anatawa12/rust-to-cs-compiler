@@ -157,6 +157,14 @@ def_eir!(
         PanicExpr {
             message: Expr,
         },
+        // `pin!(expr)`: moves `expr` into a temporary pinned in place, emitted as `expr`. The node
+        // has the type information of the macro call (`Pin<&mut T>`). For drop, the temporary
+        // is dropped at the end of the statement (see `transformer::drop_scopes`).
+        #[manual_construct]
+        #[common_info_ast_ty = ast::MacroExpr]
+        PinExpr {
+            expr: Expr,
+        },
         // Drop (see `transformer::drop_scopes`)
         // `scope.Track(expr)`: the temporary is disposed at the end of its statement. The node
         // has the type information of `expr`.

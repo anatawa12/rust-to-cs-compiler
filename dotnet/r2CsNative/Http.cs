@@ -98,9 +98,8 @@ public sealed class NetHttpClient(HttpClient client) : crt_VrcGetVpm.mod_Traits.
             $"HTTP status {kind} error ({status} {response.ReasonPhrase}) for url ({url})");
     }
 
-    // The response body as AsyncRead. It disposes the response at the end of the body, since the
-    // transpiled code does not dispose AsyncRead values (the trait is not r2cs_disposable).
-    // TODO: a body that is not read to the end keeps the connection until the response is collected
+    // The response body as AsyncRead. The transpiled code disposes it where Rust drops it
+    // (AsyncRead is always r2cs_disposable), which releases the connection like reqwest.
     private sealed class ResponseBody : Stream, t_AsyncRead
     {
         private readonly HttpResponseMessage _response;
@@ -120,13 +119,13 @@ public sealed class NetHttpClient(HttpClient client) : crt_VrcGetVpm.mod_Traits.
 
         public Stream AsStream() => this;
 
-        public override int Read(byte[] buffer, int offset, int count) => Ended(Wrap(() => _inner.Read(buffer, offset, count)));
+        public override int Read(byte[] buffer, int offset, int count) => Wrap(() => _inner.Read(buffer, offset, count));
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
             try
             {
-                return Ended(await _inner.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false));
+                return await _inner.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
             }
             catch (HttpRequestException e)
             {
@@ -145,12 +144,6 @@ public sealed class NetHttpClient(HttpClient client) : crt_VrcGetVpm.mod_Traits.
                 // a connection lost in the middle of the body is an IO error, as in reqwest
                 throw new IOException(e.Message, e);
             }
-        }
-
-        private int Ended(int read)
-        {
-            if (read == 0) Dispose();
-            return read;
         }
 
         protected override void Dispose(bool disposing)
