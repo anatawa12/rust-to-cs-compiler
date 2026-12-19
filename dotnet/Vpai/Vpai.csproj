@@ -11,6 +11,8 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <!-- the reference assembly would keep the types PostProcess makes internal -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,5 +32,14 @@
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
   </ItemGroup>
+
+  <!-- Only VPAI's entry points stay public in the DLL; see PostProcess/Program.cs -->
+  <ItemGroup>
+    <ProjectReference Include="../PostProcess/PostProcess.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <Target Name="PostProcessAssembly" AfterTargets="CoreCompile" Condition="'@(IntermediateAssembly)' != ''">
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../PostProcess/bin/$(Configuration)/net10.0/PostProcess.dll&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --keep-public Anatawa12.VpmPackageAutoInstaller" />
+  </Target>
 
 </Project>

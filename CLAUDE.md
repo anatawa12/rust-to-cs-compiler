@@ -16,6 +16,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
+- `dotnet/PostProcess/`: ビルドした DLL を Mono.Cecil で書き換えるツール。`Vpai.csproj` がコンパイル直後に実行し、`Anatawa12.VpmPackageAutoInstaller` 名前空間以外の public 型を internal にする (Unity プロジェクトの他のアセンブリから見えず、衝突もしないように)。
 - `dotnet/r2CsRuntime.Tests/`: ランタイムのテスト。`dotnet/r2CsNative.Tests/`: `dotnet/r2CsNative/` の手書き実装 (IO、HTTP など) のテストと、変換した vrc-get-vpm でパッケージをインストールする E2E テスト (`InstallFlowTest` はローカルの HTTP サーバ、`RealRepositoryTest` は vpm.anatawa12.com を使う)。ビルドに `Out.cs` が必要。ネットワークなしでは `--filter Category!=Network` で実行する。
 - `test_ra_analyze_only/`: rust-analyzer の解析だけを試す別ツール。変換処理には関与しない。
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。
