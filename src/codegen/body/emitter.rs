@@ -980,7 +980,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             )
                         }
                         StructKind::Tuple => {
-                            let ret_ty = expr_type.as_callable(self.db).unwrap().return_type();
+                            let ret_ty = expr_type.as_callable(self.db).unwrap().return_type(self.db);
                             let ty_args = ret_ty.expect_adt_of(def.adt(self.db));
                             fcode!(
                                 "{}.ctor",
@@ -1009,7 +1009,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             )
                         }
                         StructKind::Tuple => {
-                            let ret_ty = expr_type.as_callable(self.db).unwrap().return_type();
+                            let ret_ty = expr_type.as_callable(self.db).unwrap().return_type(self.db);
                             let ty_args = ret_ty.expect_adt_of(def.adt(self.db));
                             fcode!(
                                 "{}.ctor",
@@ -1606,7 +1606,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 // the FnOnce::Output projection may stay unnormalized: ask the closure signature
                 let output = (self.eir_sem.type_of_expr_opt(expr))
                     .and_then(|t| t.original().as_callable(self.db))
-                    .map(|c| c.return_type())
+                    .map(|c| c.return_type(self.db))
                     .unwrap_or(output);
                 let output_is_unit = output.is_unit();
                 let _scope = self.new_ctx(CodeContext {

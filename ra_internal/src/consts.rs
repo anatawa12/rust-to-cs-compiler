@@ -28,14 +28,13 @@ impl ConstExt for hir::Const {
         self,
         db: &'db dyn HirDatabase,
     ) -> Result<ConstValue<'db>, hir::ConstEvalError<'db>> {
-        let interner = DbInterner::new_no_crate(db);
         let id = ConstId::from(self);
         let ty = db
             .value_ty(id.into())
             .unwrap()
             .instantiate_identity()
             .skip_norm_wip();
-        db.const_eval(id, GenericArgs::empty(interner), None)
+        db.const_eval(id, GenericArgs::empty(), None)
             .map(|it| ConstValue {
                 db,
                 source: self,
@@ -66,9 +65,9 @@ impl<'db> ConstValue<'db> {
         DbInterner::new_with(db, self.source.module(db).krate(db).base())
     }
 
-    fn param_env(&self, interner: DbInterner<'db>) -> ParamEnvAndCrate<'db> {
+    fn param_env(&self) -> ParamEnvAndCrate<'db> {
         let db = self.db;
-        let param_env = ParamEnv::empty(interner);
+        let param_env = ParamEnv::empty();
         let krate = self.source.krate(db).base();
         ParamEnvAndCrate { param_env, krate }
     }
@@ -131,7 +130,7 @@ impl<'db> ConstValue<'db> {
         let db = self.db;
         let ty = self.ty;
         let interner = self.interner();
-        let param_env = self.param_env(interner);
+        let param_env = self.param_env();
         let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
         let ty = infcx
             .at(&ObligationCause::dummy(), param_env.param_env)
@@ -427,7 +426,7 @@ impl<'db, T: hir_variant::HirVariant> ConstVariantValue<'db, T> {
         let ty = (field_types[id].ty())
             .instantiate(interner, self.args)
             .skip_norm_wip();
-        let param_env = ParamEnv::empty(interner);
+        let param_env = ParamEnv::empty();
         let krate = self.upstream.source.krate(self.upstream.db).base();
         let param_env = ParamEnvAndCrate { param_env, krate };
         let Ok(layout) = self.upstream.db.layout_of_ty(ty.store(), param_env.store()) else {
@@ -467,7 +466,7 @@ impl<'db> ConstArrayValue<'db> {
     pub fn get(&self, index: usize) -> Option<ConstValue<'db>> {
         let Ok(layout) = (self.upstream.db).layout_of_ty(
             self.element.store(),
-            self.upstream.param_env(self.upstream.interner()).store(),
+            self.upstream.param_env().store(),
         ) else {
             unreachable!("already validated before construct");
         };
@@ -542,7 +541,7 @@ impl<'db> ConstTupleValue<'db> {
         let ty = self.tys[index];
         let Ok(layout) = self.upstream.db.layout_of_ty(
             ty.store(),
-            self.upstream.param_env(self.upstream.interner()).store(),
+            self.upstream.param_env().store(),
         ) else {
             return None;
         };

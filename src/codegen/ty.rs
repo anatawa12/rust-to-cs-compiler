@@ -250,10 +250,10 @@ impl<'db> CodeGenerator<'db> {
             && let Some(callable) = ty.as_callable(db)
         {
             // fn pointers, fn items and closures — use Action/Func
-            let mut types = (callable.params().iter())
+            let mut types = (callable.params(db).iter())
                 .map(|param| self.rust_type_to_cs(param.ty()))
                 .collect::<Vec<_>>();
-            let output = callable.return_type();
+            let output = callable.return_type(db);
             if output.is_unit() {
                 generic_args("global::System.Action".to_string(), types)
             } else {
@@ -486,7 +486,7 @@ impl<'db> CodeGenerator<'db> {
         let ty = ty.as_reference().map(|x| x.0).unwrap_or_else(|| ty.clone());
         ty.as_type_param(self.db)?;
         self.special_bounds_cs(&self.special_type_param(&ty), |bound_ty| {
-            self.rust_type_to_cs(&bound_ty.instantiate(generics).with_owner(owner))
+            self.rust_type_to_cs(&bound_ty.instantiate(self.db, generics).with_owner(owner))
         })
     }
 }
@@ -739,7 +739,7 @@ impl<'db> CodeGenerator<'db> {
         let mut path = self.rust_type_to_cs_options(
             &Adt::Enum(v.parent_enum(self.db))
                 .ty(self.db)
-                .instantiate(generic),
+                .instantiate(self.db, generic),
             CsTypeOption::constructing(),
         );
         path.push('.');
@@ -750,7 +750,7 @@ impl<'db> CodeGenerator<'db> {
     pub fn constructable_name_cs(&self, c: &Constructable<'db>) -> String {
         match c.def {
             ConstructableDef::Struct(s) => self.rust_type_to_cs_options(
-                &Adt::Struct(s).ty(self.db).instantiate(c.args.clone()),
+                &Adt::Struct(s).ty(self.db).instantiate(self.db, c.args.clone()),
                 CsTypeOption::constructing(),
             ),
             ConstructableDef::EnumVariant(v) => self.enum_variant_cs2(v, c.args.clone()),

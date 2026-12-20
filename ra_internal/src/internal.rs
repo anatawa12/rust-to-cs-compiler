@@ -2,7 +2,7 @@ use hir::{HasContainer, HasCrate};
 use hir_def::lang_item::lang_items;
 use hir_def::{AdtId, BuiltinDeriveImplId, GenericDefId, TypeAliasId};
 use hir_ty::ParamEnvAndCrate;
-use hir_ty::db::{AnonConstId, HirDatabase};
+use hir_ty::db::HirDatabase;
 use hir_ty::next_solver::{
     AnyImplId, Clause, ClauseKind, DbInterner, EarlyBinder, GenericArgs, ParamEnv, TermId,
     TermKind, TraitAssocTermId, TraitAssocTyId, TraitRef, Ty, TyKind, Unnormalized,
@@ -13,28 +13,32 @@ use rustc_type_ir::{AliasTyKind, Interner, PredicatePolarity};
 
 pub(crate) trait TyFromType<'db> {
     fn ns_ty(&self) -> EarlyBinder<'db, Ty<'db>>;
-    fn owner_id(&self) -> TypeOwnerId<'db>;
-    fn from_ty_owner(ty: EarlyBinder<'db, Ty<'db>>, owner: impl Into<TypeOwnerId<'db>>) -> Self;
+    fn owner_id(&self) -> TypeOwnerId;
+    fn from_ty_owner(ty: EarlyBinder<'db, Ty<'db>>, owner: impl Into<TypeOwnerId>) -> Self;
 
     fn env(&self, db: &'db dyn HirDatabase) -> ParamEnvAndCrate<'db>;
     fn derived(&self, ty: Ty<'db>) -> Self;
 }
 
+// Mirrors hir's private `TypeOwnerId` and `Type`, which are transmuted to and from these.
+// The variants, their order and the field order must match hir's: check them when updating ra.
 #[allow(dead_code)]
 #[derive(Debug, Copy, Clone)]
-pub enum TypeOwnerId<'db> {
+pub enum TypeOwnerId {
     GenericDefId(GenericDefId),
     BuiltinDeriveImplId(BuiltinDeriveImplId),
-    AnonConstId(AnonConstId<'db>),
     // FIXME: What do when we unify two different crates? Currently we just randomly keep one.
     NoParams(base_db::Crate),
 }
 
 #[allow(dead_code)]
 struct TypeRepr<'db> {
-    owner: TypeOwnerId<'db>,
+    owner: TypeOwnerId,
     ty: EarlyBinder<'db, Ty<'db>>,
 }
+
+// catches some, not all, layout changes of hir::Type
+const _: () = assert!(size_of::<TypeRepr<'static>>() == size_of::<hir::Type<'static>>());
 
 impl<'db> TyFromType<'db> for hir::Type<'db> {
     fn ns_ty(&self) -> EarlyBinder<'db, Ty<'db>> {
@@ -43,11 +47,11 @@ impl<'db> TyFromType<'db> for hir::Type<'db> {
         unsafe { std::mem::transmute::<&Self, &TypeRepr<'db>>(self).ty }
     }
 
-    fn owner_id(&self) -> TypeOwnerId<'db> {
+    fn owner_id(&self) -> TypeOwnerId {
         unsafe { std::mem::transmute::<&Self, &TypeRepr<'db>>(self).owner }
     }
 
-    fn from_ty_owner(ty: EarlyBinder<'db, Ty<'db>>, owner: impl Into<TypeOwnerId<'db>>) -> Self {
+    fn from_ty_owner(ty: EarlyBinder<'db, Ty<'db>>, owner: impl Into<TypeOwnerId>) -> Self {
         unsafe {
             std::mem::transmute::<TypeRepr<'db>, Self>(TypeRepr {
                 ty,
@@ -57,7 +61,6 @@ impl<'db> TyFromType<'db> for hir::Type<'db> {
     }
 
     fn env(&self, db: &'db dyn HirDatabase) -> ParamEnvAndCrate<'db> {
-        let interner = DbInterner::new_no_crate(db);
         let krate = self.krate(db).into();
         match self.owner_id() {
             TypeOwnerId::GenericDefId(def) => ParamEnvAndCrate {
@@ -65,15 +68,11 @@ impl<'db> TyFromType<'db> for hir::Type<'db> {
                 krate,
             },
             TypeOwnerId::BuiltinDeriveImplId(def) => ParamEnvAndCrate {
-                param_env: hir_ty::builtin_derive::param_env(interner, def),
-                krate,
-            },
-            TypeOwnerId::AnonConstId(def) => ParamEnvAndCrate {
-                param_env: db.trait_environment(def.loc(db).owner.generic_def(db)),
+                param_env: hir_ty::builtin_derive::param_env(DbInterner::new_with(db, krate), def),
                 krate,
             },
             TypeOwnerId::NoParams(_) => ParamEnvAndCrate {
-                param_env: ParamEnv::empty(interner),
+                param_env: ParamEnv::empty(),
                 krate,
             },
         }
@@ -84,12 +83,12 @@ impl<'db> TyFromType<'db> for hir::Type<'db> {
     }
 }
 
-impl<'db> From<hir::Crate> for TypeOwnerId<'db> {
+impl<'db> From<hir::Crate> for TypeOwnerId {
     fn from(value: hir::Crate) -> Self {
         TypeOwnerId::NoParams(value.base())
     }
 }
-impl<'db> From<hir::GenericDef> for TypeOwnerId<'db> {
+impl<'db> From<hir::GenericDef> for TypeOwnerId {
     fn from(value: hir::GenericDef) -> Self {
         match value {
             hir::GenericDef::Adt(hir::Adt::Struct(hir)) => {

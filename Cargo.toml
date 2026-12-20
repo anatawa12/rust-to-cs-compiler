@@ -33,24 +33,25 @@ disallowed_methods = "deny"
 
 [workspace.dependencies]
 # ra-ap
-hir = { package = "ra_ap_hir", version = "0.0.351" }
-hir_def = { package = "ra_ap_hir_def", version = "0.0.351" }
-hir_ty = { package = "ra_ap_hir_ty", version = "0.0.351" }
-syntax = { package = "ra_ap_syntax", version = "0.0.351" }
-cfg = { package = "ra_ap_cfg", version = "0.0.351" }
-ide_db = { package = "ra_ap_ide_db", version = "0.0.351" }
-base_db = { package = "ra_ap_base_db", version = "0.0.351" }
-load-cargo = { package = "ra_ap_load-cargo", version = "0.0.351" }
-vfs = { package = "ra_ap_vfs", version = "0.0.351" }
-project_model = { package = "ra_ap_project_model", version = "0.0.351" }
+hir = { package = "ra_ap_hir", version = "0.0.372" }
+hir_def = { package = "ra_ap_hir_def", version = "0.0.372" }
+# renamed from ra_ap_hir_ty upstream; kept as hir_ty in this crate
+hir_ty = { package = "ra_ap_hir-ide", version = "0.0.372" }
+syntax = { package = "ra_ap_syntax", version = "0.0.372" }
+cfg = { package = "ra_ap_cfg", version = "0.0.372" }
+ide_db = { package = "ra_ap_ide_db", version = "0.0.372" }
+base_db = { package = "ra_ap_base_db", version = "0.0.372" }
+load-cargo = { package = "ra_ap_load-cargo", version = "0.0.372" }
+vfs = { package = "ra_ap_vfs", version = "0.0.372" }
+project_model = { package = "ra_ap_project_model", version = "0.0.372" }
 
 # ra-ap-rustc
-rustc_type_ir = { package = "ra-ap-rustc_type_ir", version = "0.166.0" }
-rustc_next_trait_solver = { package = "ra-ap-rustc_next_trait_solver", version = "0.166.0" }
+rustc_type_ir = { package = "ra-ap-rustc_type_ir", version = "0.167.1" }
+rustc_next_trait_solver = { package = "ra-ap-rustc_next_trait_solver", version = "0.167.1" }
 
 # ra base lib
-salsa = "0.28.2"
-salsa-macros = "0.28.2"
+salsa = "0.28.6"
+salsa-macros = "0.28.6"
 
 # other utils
 itertools = "0.15.0"
@@ -59,8 +60,6 @@ tracing = "0.1.44"
 [profile.release]
 debug = true
 
-[patch.crates-io]
-ra_ap_hir = { path = "patched/ra_ap_hir-0.0.351" }
 
 [profile.dev.package."*"]
 opt-level = 3

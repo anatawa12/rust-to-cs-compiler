@@ -51,7 +51,7 @@ impl TypeToString<'_> {
                                     f.debug_tuple("InternedOpaqueTyId")
                                         .field(&def_id.0)
                                         .field(&def_id.0.loc(self.db))
-                                        .field(&def_id.0.loc(self.db).predicates(self.db))
+                                        .field(&def_id.0.predicates(self.db))
                                         .finish()
                                 }),
                             )

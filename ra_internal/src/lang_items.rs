@@ -81,7 +81,7 @@ macro_rules! our_lang_items {
         }
         $($name: ident = $($path: ident)::* as $ty: ident;)*
     ) => {
-        #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
+        #[derive(Debug, Default, Clone, PartialEq, Eq)]
         pub struct LangItems {
             inner: HirDefLangItems,
             $($name: Option<hir::$ty>,)*

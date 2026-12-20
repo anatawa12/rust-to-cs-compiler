@@ -200,7 +200,7 @@ impl<'db> CodeGenerator<'db> {
         // generic way
         match f.container(db) {
             hir::ItemContainer::Impl(impl_) => {
-                let self_ty = (impl_.self_ty(db)).instantiate(parent_args.as_ref().unwrap());
+                let self_ty = (impl_.self_ty(db)).instantiate(db, parent_args.as_ref().unwrap());
 
                 if f.self_param(db).is_some() {
                     ResolvedFunction::Method {
@@ -299,7 +299,7 @@ fn resolve_trait_impl<'db>(
                 .enumerate()
                 .filter(|(_, x)| matches!(x, hir::GenericParam::TypeParam(_)))
                 .flat_map(|(i, _)| trait_ref.get_type_argument(i))
-                .map(move |x| x.instantiate(parent_args))
+                .map(move |x| x.instantiate(db, parent_args))
                 .collect(),
         )
     } else {

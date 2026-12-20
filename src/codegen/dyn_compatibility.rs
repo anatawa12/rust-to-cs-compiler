@@ -8,7 +8,7 @@ use tracing::trace;
 
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::trait_assoc_types::collect_assoc_type_params;
-pub use hir::MethodViolationCode;
+pub use hir::MethodViolation as MethodViolationCode;
 use hir::{HasContainer, HasCrate, sym};
 
 impl<'db> CodeGenerator<'db> {
@@ -36,6 +36,7 @@ impl<'db> CodeGenerator<'db> {
                 MethodViolationCode::ReferencesSelfOutput => false,
                 MethodViolationCode::WhereClauseReferencesSelf => false,
                 MethodViolationCode::UndispatchableReceiver => false,
+                MethodViolationCode::CVariadic => false,
             },
             DynCompatibilityViolation::AssocConst(_) => false,
             //DynCompatibilityViolation::GAT(_) => false,

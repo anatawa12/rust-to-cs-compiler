@@ -23,7 +23,7 @@ impl<'db> CodeGenerator<'db> {
 
         let (all_params, constraints) = self.generic_def_params_cs(t.into());
 
-        if t.dyn_compatibility_all_violations(db).is_some() {
+        if !t.dyn_compatibility_violations(db).is_empty() {
             out.wln("// dyn incompatible");
         } else {
             out.wln("// dyn compatible");
@@ -253,7 +253,7 @@ impl<'db> CodeGenerator<'db> {
 
         let is_async = f.is_async(db);
         let ret_ty = (f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db)))
-            .try_instantiate(instanciate.map(|x| x.0))
+            .try_instantiate(db, instanciate.map(|x| x.0))
             .try_with_owner(instanciate.map(|x| x.1));
         let cs_ret = self.cs_ret_type(is_async, &ret_ty);
         let m_name = self.function_name(f);
@@ -419,7 +419,7 @@ impl<'db> CodeGenerator<'db> {
         let params = params.iter().enumerate().map(|(i, param)| {
             let cs_ty = if let Some((generics, krate)) = instanciate {
                 (self.instantiated_special_param_cs(param.ty(), generics, krate)).unwrap_or_else(
-                    || self.rust_type_to_cs(&param.ty().instantiate(generics).with_owner(krate)),
+                    || self.rust_type_to_cs(&param.ty().instantiate(self.db, generics).with_owner(krate)),
                 )
             } else {
                 self.rust_type_to_cs(param.ty())

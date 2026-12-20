@@ -315,7 +315,7 @@ impl<'db> TyEq<'db> {
 
 pub fn generic_args_types<'db>(
     args: GenericArgs<'db>,
-    owner: impl Into<TypeOwnerId<'db>>,
+    owner: impl Into<TypeOwnerId>,
 ) -> Vec<hir::Type<'db>> {
     use crate::internal::TyFromType;
     let owner = owner.into();

@@ -10,8 +10,9 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 - `src/`: トランスパイラ本体 (`src/codegen/`)
 - `ra_internal/`: rust-analyzer の内部 API (`hir_ty` など API 境界でない crate) にアクセスしてよい唯一の crate。本体からは直接使わない。
-- `patched/`: `prepare.sh` が生成するパッチ済み `ra_ap_hir`。`Cargo.toml` の `[patch.crates-io]` から参照される。
-  パッチはすべて rust-analyzer に upstream 済みまたは upstream 中のもの。ra (`ra_ap_*`) を更新するときは、新しいバージョンに取り込まれたパッチを `prepare.sh` から外す。全部取り込まれていれば `prepare.sh` の呼び出しと `[patch.crates-io]` を削除し、パッチなしに戻す。
+  `hir_ty` は upstream で `ra_ap_hir-ide` (`hir_ty` を re-export する) に改名されたが、`Cargo.toml` で `hir_ty` の名前のまま使っている。
+  `internal.rs` は hir の private な `Type` / `TypeOwnerId` を同じ形の型 (`TypeRepr` / `TypeOwnerId`) と transmute している。ra (`ra_ap_*`) を更新するときは、variant の並びとフィールドの順が hir と一致しているか確かめる。ずれると型の owner を読み違えて、hir の中で panic する。
+  ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
 - `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。

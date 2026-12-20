@@ -45,8 +45,11 @@ pub trait TypeExt<'db> {
     #[allow(dead_code)]
     fn expect_adt_with_args(&self) -> (Adt, Vec<Option<Type<'db>>>);
     fn expect_adt_of(&self, adt: Adt) -> Vec<Type<'db>>;
-    fn try_instantiate(self, args: Option<impl IntoIterator<Item: Borrow<Type<'db>>>>)
-    -> Type<'db>;
+    fn try_instantiate(
+        self,
+        db: &'db dyn HirDatabase,
+        args: Option<impl IntoIterator<Item: Borrow<Type<'db>>>>,
+    ) -> Type<'db>;
     fn try_with_owner(self, args: Option<impl Into<hir::GenericDef>>) -> Type<'db>;
 
     /// Returns Some if this type is `<SomeParam as Trait>::AssociatedType` or nested it
@@ -77,9 +80,10 @@ impl<'db> TypeExt<'db> for Type<'db> {
 
     fn try_instantiate(
         self,
+        db: &'db dyn HirDatabase,
         args: Option<impl IntoIterator<Item: Borrow<Type<'db>>>>,
     ) -> Type<'db> {
-        args.map(|args| self.instantiate(args))
+        args.map(|args| self.instantiate(db, args))
             .unwrap_or(self.clone())
     }
 
@@ -161,6 +165,7 @@ impl TypeParamExt for hir::TypeParam {
                     // The t is expected to be associated type of self (generic of impl item) so
                     // making error types for impl generics is valid
                     let t_as_trait = t.instantiate(
+                        db,
                         generic_types(&GenericDef::from(impl_).params0(db))
                             .map(|_| Type::error(db, impl_.krate(db)))
                             .chain(
@@ -178,7 +183,7 @@ impl TypeParamExt for hir::TypeParam {
                                 for (_, args) in &mut traits_base {
                                     for ty in args {
                                         *ty = ty /*.with_owner(self_def)*/
-                                            .instantiate(&generic_args);
+                                            .instantiate(db, &generic_args);
                                     }
                                 }
 
@@ -221,7 +226,7 @@ impl TypeParamExt for hir::TypeParam {
                                 .unwrap()
                                 .as_type_param(db)
                         {
-                            let t_as_impl = t.instantiate(impl_self_args.into_iter().flatten());
+                            let t_as_impl = t.instantiate(db, impl_self_args.into_iter().flatten());
 
                             match type_param.trait_bounds_of_nested_type_with_args(&t_as_impl, db) {
                                 Either::Right(projection) => {
@@ -236,7 +241,7 @@ impl TypeParamExt for hir::TypeParam {
                                             .collect::<Vec<_>>();
                                         for (_, args) in &mut this_impl_bounds {
                                             for ty in args {
-                                                *ty = ty.instantiate(&impl_args_maps_adt);
+                                                *ty = ty.instantiate(db, &impl_args_maps_adt);
                                             }
                                         }
                                     }
@@ -476,7 +481,7 @@ impl FunctionExt for hir::Function {
             #[allow(clippy::disallowed_methods)]
             self.ret_type(db)
                 //.with_owner(impl_)
-                .instantiate(trait_ref.generic_types(db).flatten())
+                .instantiate(db, trait_ref.generic_types(db).flatten())
         } else {
             #[allow(clippy::disallowed_methods)]
             self.ret_type(db)

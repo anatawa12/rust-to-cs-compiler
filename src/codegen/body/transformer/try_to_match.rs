@@ -67,7 +67,7 @@ impl<'db> TryToMatchImpl<'_, 'db> {
             Expr::ClosureExpr(_) => {
                 // the FnOnce::Output projection may stay unnormalized: ask the closure signature
                 let ty = t.eir_sem.type_of_expr_opt(expr)?.original;
-                Some(ty.as_callable(t.db)?.return_type())
+                Some(ty.as_callable(t.db)?.return_type(t.db))
             }
             Expr::BlockExpr(block) if matches!(block.modifier(), Some(BlockModifier::Async)) => t
                 .eir_sem
