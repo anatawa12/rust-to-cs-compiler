@@ -157,7 +157,14 @@ namespace Anatawa12.VpmPackageAutoInstaller
                     continue;
                 }
 
-                if (IsSatisfied(project, dependency, package)) continue;
+                if (SatisfiedVersion(project, dependency, package) is { } satisfied)
+                {
+                    // keep the installed version, but request it so that vrc-get-vpm installs it and its
+                    // dependencies again if they are missing from Packages
+                    var installed = Some(collection.m_FindPackageByName(S(dependency.Name), VersionSelector.m_SpecificVersion(satisfied)));
+                    if (installed is null) continue;
+                    package = installed;
+                }
                 packages.Add(package);
                 if (dependency.Exact) exactPackages.m_Insert(S(dependency.Name));
             }
@@ -248,18 +255,20 @@ namespace Anatawa12.VpmPackageAutoInstaller
             return collection;
         }
 
-        // VPAI does not touch a dependency that is already installed and listed in the dependencies:
-        // an exact one at the version, or a range one at a version in the range.
-        private static bool IsSatisfied(UnityProject project, VpaiDependency dependency, PackageInfo package)
+        // VPAI does not change a dependency that is listed in the dependencies and locked at a version
+        // satisfying the config: an exact one at the version, or a range one at a version in the range.
+        // Returns the locked version then.
+        private static crt_VrcGetVpm.mod_Version.mod_Version_.s_Version? SatisfiedVersion(UnityProject project, VpaiDependency dependency, PackageInfo package)
         {
-            if (!Seq(project.m_Dependencies()).Any(x => x.ToString() == dependency.Name)) return false;
+            if (!Seq(project.m_Dependencies()).Any(x => x.ToString() == dependency.Name)) return null;
             var locked = project.m_GetLocked(S(dependency.Name)).Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_UnityProject.s_LockedDependencyInfo>.v_Some some
                 ? some.f_0
                 : null;
-            if (locked is null) return false;
-            return dependency.Exact
+            if (locked is null) return null;
+            var satisfied = dependency.Exact
                 ? locked.m_Version().Equals(package.m_Version())
                 : dependency.Range.m_Matches(locked.m_Version());
+            return satisfied ? locked.m_Version() : null;
         }
 
         private static string ConfirmMessage(crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_PendingProjectChanges changes,

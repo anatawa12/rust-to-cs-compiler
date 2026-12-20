@@ -175,6 +175,22 @@ public sealed class InstallFlowTest : IDisposable
     }
 
     [Fact]
+    public void InstallRestoresMissingPackages()
+    {
+        ServeRepository();
+        AddRepository();
+        Install("com.example.a");
+        // locked but removed from Packages, as in a broken project
+        Directory.Delete(Path.Combine(Project, "Packages/com.example.a"), true);
+        Directory.Delete(Path.Combine(Project, "Packages/com.example.b"), true);
+
+        Install("com.example.a");
+        Assert.Equal("a", ProjectFile("Packages/com.example.a/a.txt"));
+        Assert.Equal("1.1.0", ProjectFile("Packages/com.example.b/b.txt"));
+        Assert.Equal("1.1.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
+    }
+
+    [Fact]
     public void Remove()
     {
         ServeRepository();

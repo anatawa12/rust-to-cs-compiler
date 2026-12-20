@@ -204,6 +204,33 @@ public sealed class InstallerTest : IDisposable
     }
 
     [Fact]
+    public void ReinstallsMissingPackage()
+    {
+        ServeRepository();
+        Assert.True(Install(Config("""  "com.example.a": "^1.0.0" """)));
+        // locked in vpm-manifest.json but removed from Packages
+        Directory.Delete(Path.Combine(Project, "Packages/com.example.a"), true);
+
+        Assert.True(Install(Config("""  "com.example.a": "^1.0.0" """)));
+        Assert.Equal("1.0.0", Installed("com.example.a"));
+        Assert.Contains("com.example.a version 1.0.0", _ui.Confirms.Last());
+    }
+
+    [Fact]
+    public void ReinstallsMissingDependency()
+    {
+        ServeRepository();
+        Assert.True(Install(Config("""  "com.example.a": "^1.0.0" """)));
+        Directory.Delete(Path.Combine(Project, "Packages/com.example.b"), true);
+
+        Assert.True(Install(Config("""  "com.example.a": "^1.0.0" """)));
+        Assert.Equal("1.0.0", Installed("com.example.a"));
+        Assert.Equal("1.1.0", Installed("com.example.b"));
+        Assert.Contains("com.example.b version 1.1.0", _ui.Confirms.Last());
+        Assert.DoesNotContain("com.example.a version", _ui.Confirms.Last());
+    }
+
+    [Fact]
     public void SilentIfInstalled()
     {
         ServeRepository();

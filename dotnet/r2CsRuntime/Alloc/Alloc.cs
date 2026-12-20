@@ -30,6 +30,13 @@ public static partial class crt_Alloc
                     return result;
                 }
 
+                public void m_Extend(IEnumerator<T> iterator)
+                {
+                    using var iteratorInner = iterator;
+                    while (iteratorInner.MoveNext())
+                        m_PushBack(iteratorInner.Current);
+                }
+
                 private int m_PhysicalIndex(int index)
                 {
                     return (_head + index) % _buffer.Length;
