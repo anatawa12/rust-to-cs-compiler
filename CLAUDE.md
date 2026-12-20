@@ -11,7 +11,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `src/`: トランスパイラ本体 (`src/codegen/`)
 - `ra_internal/`: rust-analyzer の内部 API (`hir_ty` など API 境界でない crate) にアクセスしてよい唯一の crate。本体からは直接使わない。
   `hir_ty` は upstream で `ra_ap_hir-ide` (`hir_ty` を re-export する) に改名されたが、`Cargo.toml` で `hir_ty` の名前のまま使っている。
-  `internal.rs` は hir の private な `Type` / `TypeOwnerId` を同じ形の型 (`TypeRepr` / `TypeOwnerId`) と transmute している。ra (`ra_ap_*`) を更新するときは、variant の並びとフィールドの順が hir と一致しているか確かめる。ずれると型の owner を読み違えて、hir の中で panic する。
+  ra の private な型を、同じ形に書いた型と transmute している箇所がある (`internal.rs` の `TypeRepr` / `TypeOwnerId`、`consts.rs` の `ComplexMemoryMap`)。ra (`ra_ap_*`) を更新するときは `grep -rn transmute ra_internal` で全箇所を見て、variant の並びとフィールドの順が ra と一致しているか確かめる。ずれると、たとえば型の owner を読み違えて hir の中で panic する。
   ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
 - `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。

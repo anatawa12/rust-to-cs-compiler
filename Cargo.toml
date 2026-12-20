@@ -33,6 +33,9 @@ disallowed_methods = "deny"
 
 [workspace.dependencies]
 # ra-ap
+# When updating ra, check every transmute in ra_internal (`grep -rn transmute ra_internal`):
+# the mirrored types (TypeRepr / TypeOwnerId in internal.rs, ComplexMemoryMap in consts.rs)
+# must still match ra's private types variant by variant and field by field.
 hir = { package = "ra_ap_hir", version = "0.0.372" }
 hir_def = { package = "ra_ap_hir_def", version = "0.0.372" }
 # renamed from ra_ap_hir_ty upstream; kept as hir_ty in this crate
