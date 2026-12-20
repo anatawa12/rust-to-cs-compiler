@@ -435,6 +435,9 @@ impl<'db> CodeGenerator<'db> {
                     cs_constraints.push(self.cs_path_with_args(trait_, args));
                 }
             }
+            // the bounds come in an order that changes between runs (supertraits of `impl Trait`)
+            let first = usize::from(source.is_static_container());
+            cs_constraints[first..].sort();
             if !cs_constraints.is_empty() {
                 constraints.push(format!("{name} : {}", cs_constraints.join(", ")));
             }
