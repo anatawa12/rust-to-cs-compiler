@@ -785,7 +785,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let else_branch = let_stmt.let_else().map(|x| x.block_expr());
 
                     if let Some(init) = initializer {
-                        let init_str = self.emit_expr_str_ast(init);
+                        let init_str = self.emit_coerced_expr(init, "let");
                         if else_branch.is_none()
                             && let Some((binding, cs_type)) = self.callable_binding(pat)
                         {
@@ -1190,7 +1190,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Expr::BinExpr(bin_expr) => {
                 let lhs_code = self.emit_expr_str_ast(bin_expr.lhs());
-                let mut rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
+                let mut rhs_code = if bin_expr.op_kind() == (BinaryOp::Assignment { op: None }) {
+                    self.emit_coerced_expr(bin_expr.rhs(), "assignment")
+                } else {
+                    self.emit_expr_str_ast(bin_expr.rhs())
+                };
                 if let BinaryOp::ArithOp(ArithOp::Shl | ArithOp::Shr)
                 | BinaryOp::Assignment {
                     op: Some(ArithOp::Shl | ArithOp::Shr),
@@ -1397,7 +1401,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 if tuple_expr.fields().next().is_none() {
                     "default(global::System.ValueTuple)".into()
                 } else {
-                    let parts = tuple_expr.fields().map(|e| self.emit_expr_str_ast(e));
+                    let parts = tuple_expr.fields().map(|e| self.emit_coerced_expr(e, "tuple"));
                     code!("(", join(parts, ", "), ")")
                 }
             }
@@ -1439,7 +1443,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let _cs_ty = field
                             .map(|f| self.rust_type_to_cs(&f.ty(self.db)))
                             .unwrap_or_else(|| "object /*unknown field type*/".into());
-                        let val = self.emit_expr_str_ast(f.expr());
+                        let val = self.emit_coerced_expr(f.expr(), "field");
                         code!(cs_f, " = (", val, ")")
                     });
                 let construction = code!(
@@ -1546,7 +1550,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     panic!("");
                 };
                 let cg = self.cg;
-                let parts = elem_list.elements().map(|e| self.emit_expr_str_ast(e));
+                let parts = elem_list.elements().map(|e| self.emit_coerced_expr(e, "element"));
                 code!(
                     "new ",
                     cg.rust_type_to_cs(&element),
@@ -1777,7 +1781,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let element = generics[0].as_ref().unwrap().clone();
                 let cg = self.cg;
                 if elem_list.elements().next().is_some() {
-                    let parts = elem_list.elements().map(|e| self.emit_expr_str_ast(e));
+                    let parts = elem_list.elements().map(|e| self.emit_coerced_expr(e, "element"));
                     code!(
                         "NewVec<",
                         cg.rust_type_to_cs(&element),
@@ -2115,6 +2119,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 code!(comment, "(", value, ")")
             }
         }
+    }
+
+    /// Emits an expression at a coercion site, such as `&String` to `&str` where `&str` is
+    /// expected.
+    fn emit_coerced_expr(&self, e: &eir::Expr, site: &'static str) -> Code {
+        let mut code = self.emit_expr_str_ast(e);
+        if let Some(ty) = self.eir_sem.type_of_expr_opt(e) {
+            code.w(self.emit_adjuster(ty, || site.to_string()));
+        }
+        code
     }
 
     fn emit_adjuster(

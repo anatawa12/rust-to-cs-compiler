@@ -393,7 +393,8 @@ impl<'db> CodeGenerator<'db> {
                         ", "
                     ),
                     ") => new ",
-                    cs_name,
+                    // a struct is generic itself, an enum variant is nested in the generic enum
+                    if matches!(s, ConstructableDef::Struct(_)) { cs_type } else { cs_name },
                     "() {\n",
                     indent,
                     join(
