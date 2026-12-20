@@ -35,6 +35,13 @@ impl<T> Option<T> {
         }
     }
 
+    pub fn expect(self, msg: &str) -> T {
+        match self {
+            Option::Some(value) => value,
+            Option::None => panic!("{}", msg),
+        }
+    }
+
     pub fn unwrap_or(self, or: T) -> T {
         match self {
             Option::Some(value) => value,

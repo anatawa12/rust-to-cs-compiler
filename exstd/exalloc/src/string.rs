@@ -36,6 +36,14 @@ impl String {
     }
 }
 
+impl Clone for String {
+    fn clone(&self) -> Self {
+        let mut s = String::new();
+        s.push_str(self.as_str());
+        s
+    }
+}
+
 #[allow(clippy::derivable_impls)]
 impl Default for String {
     fn default() -> Self {

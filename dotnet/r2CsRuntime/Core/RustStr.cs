@@ -125,6 +125,11 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
 
     // Box<RustStr>
     public RustStr m_Clone() => this;
+    public bool m_StartsWith(RustStr prefix) => m_StripPrefix(prefix) is crt_Core.mod_Option.s_Option<RustStr>.v_Some;
+    public bool m_StartsWith(Rune prefix) => m_StartsWith(new RustStr(prefix.ToBytes()));
+    public bool m_EndsWith(Rune suffix) => m_EndsWith(new RustStr(suffix.ToBytes()));
+    public bool m_EndsWith(RustStr suffix) =>
+        m_Len() >= suffix.m_Len() && _slice.Index(Range<nuint>.NewRangeFrom(m_Len() - suffix.m_Len())).SequenceEqual(suffix._slice);
     public RustStr m_IntoBoxedStr() => this;
 
     public bool m_Contains(Rune c) => ByteSlice.IndexOf(_slice, c.ToBytes()) >= 0;
