@@ -11,6 +11,7 @@ public class PanicTest
     [
         [nameof(crt_RunPanic.m_PanicWithoutMessage), "explicit panic"],
         [nameof(crt_RunPanic.m_PanicWithFormat), "too large: 5"],
+        [nameof(crt_RunPanic.m_PanicDisplay), "value: 7"],
         [nameof(crt_RunPanic.m_PanicUnreachable), "internal error: entered unreachable code"],
         [nameof(crt_RunPanic.m_PanicUnreachableWithFormat), "internal error: entered unreachable code: value is 1"],
         [nameof(crt_RunPanic.m_PanicAssert), "assertion failed: pick(0) == 11"],

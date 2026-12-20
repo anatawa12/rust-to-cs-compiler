@@ -663,8 +663,10 @@ fn parse_rest_as_format_args_with_prefix(
     parser: &mut MacroParser<impl Iterator<Item = TokenTreeElement> + Clone>,
     prefix: &str,
 ) -> eir::FormatArgsExpr {
-    let format = if let ast::Expr::Literal(format_literal) = parser.next_expr().unwrap()
-        && let ast::LiteralKind::String(s) = format_literal.kind()
+    // read from the token, not from the expansion: `panic!("{}", x)` expands to
+    // `panic_display(&x)`, where the format string is gone
+    let format = if let Some(token) = parser.take_token_value(SyntaxKind::STRING)
+        && let Some(s) = <ast::String as syntax::AstToken>::cast(token)
         && let Ok(format) = s.value()
     {
         format!("{prefix}{format}")

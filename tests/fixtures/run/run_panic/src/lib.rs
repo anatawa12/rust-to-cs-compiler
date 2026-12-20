@@ -29,6 +29,13 @@ pub fn panic_with_format() {
     pick(5);
 }
 
+// `panic!("{}", x)` expands to `panic_display(&x)`, without the format string
+#[cfg_attr(test, test, should_panic(expected = "value: 7"))]
+pub fn panic_display() {
+    let message = "value: 7";
+    panic!("{}", message);
+}
+
 #[cfg_attr(test, test, should_panic(expected = "internal error: entered unreachable code"))]
 pub fn panic_unreachable() {
     let value = 2;
