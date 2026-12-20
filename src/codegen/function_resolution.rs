@@ -25,6 +25,9 @@ pub enum ResolvedFunction<'db> {
         function_name: String,
         generic_sources: Vec<CsTypeParamSource<'db>>,
         generic_args: Vec<hir::Type<'db>>,
+        /// Whether to write the type arguments. C# can infer only those that appear in the
+        /// parameters, but the generic parameters of hand-written methods may differ from ours.
+        explicit_generics: bool,
         args_map: Option<(ArgSource, Vec<ArgSource>)>,
     },
     ModuleFunction {
@@ -140,6 +143,7 @@ impl<'db> CodeGenerator<'db> {
                 function_name: "ToString/*converted from encode_utf8*/".into(),
                 generic_sources: vec![],
                 generic_args: vec![],
+                explicit_generics: false,
                 args_map: Some((ArgSource::Source(0), vec![])),
             };
         }
@@ -184,6 +188,7 @@ impl<'db> CodeGenerator<'db> {
                 function_name: "m_UnwrapOrElse".into(),
                 generic_sources: vec![],
                 generic_args: vec![],
+                explicit_generics: false,
                 args_map: Some((
                     ArgSource::Source(0),
                     vec![ArgSource::CustomExpr(
@@ -208,6 +213,7 @@ impl<'db> CodeGenerator<'db> {
                         function_name: self.function_name(f),
                         generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
                         generic_args: f_args,
+                        explicit_generics: self.is_transpiled_here(f),
                         args_map: None,
                     }
                 } else {
@@ -228,6 +234,7 @@ impl<'db> CodeGenerator<'db> {
                         function_name: self.function_name(f),
                         generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
                         generic_args: f_args,
+                        explicit_generics: self.is_transpiled_here(f),
                         args_map: None,
                     }
                 } else {
@@ -268,6 +275,7 @@ impl<'db> CodeGenerator<'db> {
                 function_name: "ToString".into(),
                 generic_sources: vec![],
                 generic_args: vec![],
+                explicit_generics: false,
                 args_map: Some((ArgSource::Source(0), vec![])),
             }),
             eir::BuiltinItem::DebugStr => Some(ResolvedFunction::Method {
@@ -275,9 +283,17 @@ impl<'db> CodeGenerator<'db> {
                 function_name: "DebugStr".into(),
                 generic_sources: vec![],
                 generic_args: vec![],
+                explicit_generics: false,
                 args_map: Some((ArgSource::Source(0), vec![])),
             }),
         }
+    }
+}
+
+impl CodeGenerator<'_> {
+    /// Whether `f` is transpiled in this run, so its C# generic parameters are the ones we compute.
+    fn is_transpiled_here(&self, f: hir::Function) -> bool {
+        f.krate(self.db) == self.krate && !crate::codegen::item_exclusion::is_r2cs_native(f, self.db)
     }
 }
 

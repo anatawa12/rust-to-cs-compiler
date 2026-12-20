@@ -41,7 +41,7 @@ public class SmallCratesTest
         }
         else
         {
-            Assert.True(result.Value is crt_Core.mod_Result.s_Result<System.Uri, crt_Url.s_ParseError>.v_Ok ok
+            Assert.True(result.Value is crt_Core.mod_Result.s_Result<System.Uri, crt_Url.mod_Parser.s_ParseError>.v_Ok ok
                         && ok.f_0.m_AsStr().ToString() == expected);
         }
     }

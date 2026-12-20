@@ -2019,9 +2019,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 function_name,
                 generic_sources,
                 generic_args: generics,
+                explicit_generics,
                 args_map,
             } => {
-                let reference = if matches!(
+                let reference = if explicit_generics || matches!(
                     function_name.as_str(),
                     "m_VisitStr"
                         | "m_VisitBorrowedStr"
