@@ -1,0 +1,204 @@
+//! Traits of the crate, whose bounds are passed as witnesses in C#.
+
+trait Named {
+    fn name(&self) -> u32;
+}
+
+trait Show: Named {
+    fn show(&self) -> u32;
+    fn kind() -> u32;
+    fn twice(&self) -> u32 {
+        self.show() * 2 + Self::kind() + self.name()
+    }
+}
+
+struct Apple {
+    weight: u32,
+}
+
+impl Named for Apple {
+    fn name(&self) -> u32 {
+        1000
+    }
+}
+
+impl Show for Apple {
+    fn show(&self) -> u32 {
+        self.weight
+    }
+    fn kind() -> u32 {
+        1
+    }
+}
+
+impl Named for u32 {
+    fn name(&self) -> u32 {
+        2000
+    }
+}
+
+impl Show for u32 {
+    fn show(&self) -> u32 {
+        *self + 1
+    }
+    fn kind() -> u32 {
+        2
+    }
+    fn twice(&self) -> u32 {
+        *self * 10
+    }
+}
+
+struct Pair<T> {
+    a: T,
+    b: T,
+}
+
+impl<T: Named> Named for Pair<T> {
+    fn name(&self) -> u32 {
+        self.a.name() + self.b.name()
+    }
+}
+
+impl<T: Show> Show for Pair<T> {
+    fn show(&self) -> u32 {
+        self.a.show() + self.b.show()
+    }
+    fn kind() -> u32 {
+        T::kind() * 100
+    }
+}
+
+fn show_twice<T: Show>(value: &T) -> u32 {
+    value.twice()
+}
+
+fn kind_of<T: Show>() -> u32 {
+    T::kind()
+}
+
+fn names(value: &impl Named) -> u32 {
+    value.name()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_method_calls() {
+    let apple = Apple { weight: 3 };
+    assert!(apple.show() == 3);
+    assert!(apple.twice() == 3 * 2 + 1 + 1000);
+    assert!(5u32.show() == 6);
+    assert!(5u32.twice() == 50);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_generic_functions() {
+    let apple = Apple { weight: 3 };
+    assert!(show_twice(&apple) == 1007);
+    assert!(kind_of::<Apple>() == 1);
+    assert!(kind_of::<u32>() == 2);
+    assert!(names(&apple) == 1000);
+    assert!(names(&7u32) == 2000);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_generic_impls() {
+    let pair = Pair { a: Apple { weight: 3 }, b: Apple { weight: 4 } };
+    assert!(pair.show() == 7);
+    assert!(kind_of::<Pair<Apple>>() == 100);
+    assert!(show_twice(&pair) == 7 * 2 + 100 + 2000);
+    let nested = Pair { a: Pair { a: 1u32, b: 2u32 }, b: Pair { a: 3u32, b: 4u32 } };
+    assert!(show_twice(&nested) == (2 + 3 + 4 + 5) * 2 + 20000 + 8000);
+}
+
+trait Convert<T> {
+    fn convert(&self) -> T;
+}
+
+impl Convert<u64> for Apple {
+    fn convert(&self) -> u64 {
+        self.weight as u64 * 10
+    }
+}
+
+impl Convert<u32> for Apple {
+    fn convert(&self) -> u32 {
+        self.weight
+    }
+}
+
+fn convert_sum<T: Convert<u64> + Convert<u32>>(value: &T) -> u64 {
+    let a: u64 = value.convert();
+    let b: u32 = value.convert();
+    a + b as u64
+}
+
+#[cfg_attr(test, test)]
+pub fn test_trait_arguments() {
+    assert!(convert_sum(&Apple { weight: 2 }) == 22);
+}
+
+trait Container {
+    type Item;
+    fn first(&self) -> Self::Item;
+}
+
+impl Container for Pair<u32> {
+    type Item = u32;
+    fn first(&self) -> u32 {
+        self.a
+    }
+}
+
+fn first_shown<C: Container>(c: &C) -> u32
+where
+    C::Item: Show,
+{
+    c.first().show()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_associated_types() {
+    assert!(first_shown(&Pair { a: 4u32, b: 5u32 }) == 5);
+}
+
+struct Wrapper<T> {
+    inner: T,
+}
+
+impl<T: Show> Wrapper<T> {
+    fn shown(&self) -> u32 {
+        self.inner.show()
+    }
+
+    fn with<U: Named>(&self, other: &U) -> u32 {
+        self.inner.show() + other.name()
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_inherent_impl_bounds() {
+    let wrapper = Wrapper { inner: Apple { weight: 9 } };
+    assert!(wrapper.shown() == 9);
+    assert!(wrapper.with(&1u32) == 2009);
+}
+
+trait Visit {
+    fn visit<T: Show>(&self, value: &T) -> u32;
+}
+
+struct Visitor;
+
+impl Visit for Visitor {
+    fn visit<T: Show>(&self, value: &T) -> u32 {
+        value.show() + 1
+    }
+}
+
+fn run_visit<V: Visit>(v: &V) -> u32 {
+    v.visit(&Apple { weight: 1 }) + v.visit(&1u32)
+}
+
+#[cfg_attr(test, test)]
+pub fn test_generic_methods() {
+    assert!(run_visit(&Visitor) == 2 + 3);
+}

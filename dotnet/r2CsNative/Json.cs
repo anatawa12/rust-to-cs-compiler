@@ -85,14 +85,15 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            public static async RustTask<s_Result<T, IoError>> m_LoadJson<T, A_DirEntry, A_ReadDirStream, A_FileStream>(
-                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io,
+            public static async RustTask<s_Result<T, IoError>> m_LoadJson<T, P_IO, A_DirEntry, A_ReadDirStream, A_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(
+                P_IO io,
                 crt_Std.mod_Path.s_Path path, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
-                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
                 where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
                 where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+                where W_IO_IoTrait : struct, crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream>
+                where W_IO_DirEntry_DirEntry : struct, crt_VrcGetVpm.mod_Io.t_DirEntry<A_DirEntry>
             {
-                switch ((await io.m_Open(path)).Value)
+                switch ((await default(W_IO_IoTrait).m_Open(io, path)).Value)
                 {
                     case s_Result<A_FileStream, IoError>.v_Err { f_0: var error }:
                         return s_Result<T, IoError>.v_Err.ctor(error);
@@ -103,14 +104,15 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            public static async RustTask<s_Result<s_Option<T>, IoError>> m_TryLoadJson<T, A_DirEntry, A_ReadDirStream, A_FileStream>(
-                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io,
+            public static async RustTask<s_Result<s_Option<T>, IoError>> m_TryLoadJson<T, P_IO, A_DirEntry, A_ReadDirStream, A_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(
+                P_IO io,
                 crt_Std.mod_Path.s_Path path, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
-                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
                 where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
                 where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+                where W_IO_IoTrait : struct, crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream>
+                where W_IO_DirEntry_DirEntry : struct, crt_VrcGetVpm.mod_Io.t_DirEntry<A_DirEntry>
             {
-                switch ((await io.m_Open(path)).Value)
+                switch ((await default(W_IO_IoTrait).m_Open(io, path)).Value)
                 {
                     case s_Result<A_FileStream, IoError>.v_Err { f_0: var error }:
                         return error.m_Kind() == IoErrorKind.v_NotFound.instance
@@ -160,21 +162,22 @@ public partial class crt_VrcGetVpm
                 s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Ok.ctor(
                     new crt_Alloc.mod_Vec.s_Vec<byte>(StrictUtf8.GetBytes(JsonWriter.Write(value._json))));
 
-            public static async RustTask<s_Result<ValueTuple, IoError>> m_SaveJson<A_DirEntry, A_ReadDirStream, A_FileStream>(
-                crt_VrcGetVpm.mod_Io.t_IoTrait<A_DirEntry, A_ReadDirStream, A_FileStream> io, crt_Std.mod_Path.s_Path path, s_JsonValue data)
-                where A_DirEntry : crt_VrcGetVpm.mod_Io.t_DirEntry
+            public static async RustTask<s_Result<ValueTuple, IoError>> m_SaveJson<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(
+                P_IO io, crt_Std.mod_Path.s_Path path, s_JsonValue data)
                 where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
                 where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+                where W_IO_IoTrait : struct, crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream>
+                where W_IO_DirEntry_DirEntry : struct, crt_VrcGetVpm.mod_Io.t_DirEntry<A_DirEntry>
             {
                 var parent = path.m_Parent().m_UnwrapOr(Helpers.Str(""));
-                if ((await io.m_CreateDirAll(parent)).Value is s_Result<ValueTuple, IoError>.v_Err { f_0: var createError })
+                if ((await default(W_IO_IoTrait).m_CreateDirAll(io, parent)).Value is s_Result<ValueTuple, IoError>.v_Err { f_0: var createError })
                     return s_Result<ValueTuple, IoError>.v_Err.ctor(createError);
                 switch (m_ToVecPrettyOsEol(data).Value)
                 {
                     case s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Err { f_0: var error }:
                         return s_Result<ValueTuple, IoError>.v_Err.ctor(error);
                     case s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Ok { f_0: var bytes }:
-                        return await io.m_WriteAtomic(path, bytes.m_Deref());
+                        return await default(W_IO_IoTrait).m_WriteAtomic(io, path, bytes.m_Deref());
                     default:
                         throw new InvalidOperationException();
                 }

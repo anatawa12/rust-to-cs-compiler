@@ -8,6 +8,8 @@ using AddPackageErr = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_
 using AddPackageOperation = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_AddPackageOperation;
 using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
 using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
+using CollectionWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.Impl_PackageCollection_for_PackageCollection;
+using InstallerWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.Impl_PackageInstaller_for_PackageInstaller<VrcGetVpm.IHttpClient, VrcGetVpm.HttpClientWitness>;
 using Settings = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_Settings.s_Settings;
 
 namespace r2CsNative.Tests;
@@ -267,7 +269,7 @@ public sealed class InstallFlowTest : IDisposable
         var collection = _flow.LoadCollection();
         var project = _flow.LoadProject();
         var changes = OkOf(AddRequest(project, collection, Find(collection, name)));
-        var error = ErrOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+        var error = ErrOf(Run(() => project.m_ApplyPendingChanges<VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<IHttpClient>, InstallerWitness>(_flow.Installer(), changes)));
         Assert.NotEmpty(error.f_message.ToString());
         Assert.False(ProjectExists($"Packages/{name}"));
         Assert.Null(VpmManifest()["dependencies"]![name]);
@@ -291,7 +293,7 @@ public sealed class InstallFlowTest : IDisposable
             : throw new Exception("no conflict for com.example.b");
         Assert.Equal(["com.example.a"], conflict.m_ConflictingPackages().ToArray().Select(x => x.ToString()));
 
-        OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<IHttpClient>, InstallerWitness>(_flow.Installer(), changes)));
         Assert.Equal("2.0.0", ProjectFile("Packages/com.example.b/b.txt"));
     }
 
@@ -312,7 +314,7 @@ public sealed class InstallFlowTest : IDisposable
         Directory.Exists(Path.Combine(Env, "Repos")) ? Directory.GetFiles(Path.Combine(Env, "Repos"), "*.json") : [];
 
     private Environment.s_PendingRemoteRepo DownloadPending() =>
-        OkOf(Run(() => Environment.m_DownloadRemoteRepo(_server.Url("vpm.json"),
+        OkOf(Run(() => Environment.m_DownloadRemoteRepo<IHttpClient, HttpClientWitness>(_server.Url("vpm.json"),
             crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(), _flow.Http)));
 
     // VPAI: a repository is used before the user confirms, and saved only after that
@@ -324,8 +326,8 @@ public sealed class InstallFlowTest : IDisposable
         var pending = DownloadPending();
         Assert.True(settings.m_CanAddRemoteRepo(pending.m_Url(), pending.m_Repo().m_Repo()));
 
-        var collection = OkOf(Run(() => PackageCollection.m_Load(settings, _flow.EnvIo,
-            crt_Core.mod_Option.s_Option<RecordingHttpClient>.v_Some.ctor(_flow.Http))));
+        var collection = OkOf(Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, _flow.EnvIo,
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(_flow.Http))));
         collection.m_AddPendingRepo(pending);
         var project = _flow.LoadProject();
         var changes = OkOf(AddRequest(project, collection, Find(collection, "com.example.a")));
@@ -335,7 +337,7 @@ public sealed class InstallFlowTest : IDisposable
 
         OkOf(Run(() => Environment.m_SavePendingRepo(settings, pending, _flow.EnvIo)));
         OkOf(Run(() => settings.m_Save(_flow.EnvIo)));
-        OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<IHttpClient>, InstallerWitness>(_flow.Installer(), changes)));
         Assert.Equal("1.1.0", ProjectFile("Packages/com.example.b/b.txt"));
 
         // saved as a normal repository, named by its id
@@ -365,8 +367,8 @@ public sealed class InstallFlowTest : IDisposable
         var collection = _flow.LoadCollection();
         var project = _flow.LoadProject();
         var operation = new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });
-        var changes = OkOf(Run(() => project.m_AddPackageRequest(collection, new[] { Find(collection, name, version) }, operation, false)));
-        OkOf(Run(() => project.m_ApplyPendingChanges(_flow.Installer(), changes)));
+        var changes = OkOf(Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, new[] { Find(collection, name, version) }, operation, false)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<IHttpClient>, InstallerWitness>(_flow.Installer(), changes)));
     }
 
     [Fact]

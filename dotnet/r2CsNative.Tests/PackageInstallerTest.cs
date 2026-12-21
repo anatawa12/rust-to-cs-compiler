@@ -10,6 +10,7 @@ using s_File = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
+using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_TokioIoTraitImpl_for_DefaultProjectIo>;
 using PackageInstaller = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller;
 
 namespace r2CsNative.Tests;
@@ -63,7 +64,7 @@ public sealed class PackageInstallerTest : IDisposable
     private crt_Core.mod_Result.s_Result<ValueTuple, s_Error> Extract(byte[] zip, string dest, out s_File file)
     {
         File.WriteAllBytes(Full("package.zip"), zip);
-        var opened = file = Ok(Run(() => _projectIo.m_Open(P("package.zip"))));
+        var opened = file = Ok(Run(() => default(IoWitness).m_Open(_projectIo, P("package.zip"))));
         // read a little so that extracting starts from the middle, as after hashing
         opened.AsStream().ReadByte();
         return Run(() => crt_VrcGetVpm.mod_Utils.mod_ExtractZip.m_ExtractZip(opened, _projectIo, P(dest)));
@@ -135,7 +136,7 @@ public sealed class PackageInstallerTest : IDisposable
         Assert.Null(LoadCache(None));
     }
 
-    private sealed class FakeHttp(byte[] content) : crt_VrcGetVpm.mod_Traits.t_HttpClient
+    private sealed class FakeHttp(byte[] content) : IHttpClient
     {
         public readonly List<(Uri, string)> Requests = new();
 
@@ -166,8 +167,8 @@ public sealed class PackageInstallerTest : IDisposable
         headers.m_Insert(S("Authorization"), S("token"));
         var url = new Uri("https://example.com/pkg.zip");
 
-        var (file, hash) = Ok(Run(() => PackageInstaller.m_DownloadPackageZip(
-            crt_Core.mod_Option.s_Option<FakeHttp>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url)));
+        var (file, hash) = Ok(Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url)));
         Assert.Equal([(url, "Authorization=token")], http.Requests);
         Assert.Equal(SHA256.HashData(content), hash);
         Assert.Equal(0, file.AsStream().Position);
@@ -178,8 +179,8 @@ public sealed class PackageInstallerTest : IDisposable
         // the downloaded file is then a valid cache
         LoadCache(crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(Hex(hash))))!.Dispose();
 
-        var offline = Run(() => PackageInstaller.m_DownloadPackageZip(
-            crt_Core.mod_Option.s_Option<FakeHttp>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
+        var offline = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
         Assert.True(Err(offline).m_Kind() == s_ErrorKind.v_NotFound.instance);
     }
 }

@@ -14,7 +14,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   ra の private な型を、同じ形に書いた型と transmute している箇所がある (`internal.rs` の `TypeRepr` / `TypeOwnerId`、`consts.rs` の `ComplexMemoryMap`)。ra (`ra_ap_*`) を更新するときは `grep -rn transmute ra_internal` で全箇所を見て、variant の並びとフィールドの順が ra と一致しているか確かめる。ずれると、たとえば型の owner を読み違えて hir の中で panic する。
   ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
 - `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
-- `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。
+- `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。HTTP クライアントは C# の interface `IHttpClient` で表し、`t_HttpClient` の witness `HttpClientWitness` がそれに転送する (`Http.cs`)。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
 - `dotnet/PostProcess/`: ビルドした DLL を Mono.Cecil で書き換えるツール。`Vpai.csproj` がコンパイル直後に実行し、`Anatawa12.VpmPackageAutoInstaller` 名前空間以外の public 型を internal にする (Unity プロジェクトの他のアセンブリから見えず、衝突もしないように)。
@@ -23,6 +23,10 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。
   - `tests/fixtures/ui/`: 変換できないコードのエラーのテスト (`tests/ui.rs`)。報告されるエラーの (行, ID) が、ソースの `//~ ERROR <ID>` 注釈と一致することを確かめる。
   - `tests/fixtures/run/`: 変換結果の実行テスト。`#[cfg_attr(test, test)] pub fn test_*()` の中で `assert!` する。Rust では `cargo test` (`tests/run.rs`)、C# では `run-test.sh` が `dotnet/r2CsFixture.Tests/Generated/` に変換したものを `dotnet/r2CsFixture.Tests/` が実行する。
+- trait の制約は witness で表す (`src/codegen/witness.rs`)。trait は interface `t_Trait<P_Self, …>` になり、メソッドは `self` を最初の引数に取る。impl ブロックはその interface を実装する struct `Impl_<Trait>_for_<Self>` (impl のモジュールのクラス内) になり、呼び出しは `default(W).m_F(self, …)`。型パラメータの制約は、制約ごと (supertrait も別に) の型パラメータ `W_<型>_<Trait>` で渡す。ADT のクラス自体は interface を実装しない。手書きの関数も、制約があれば witness の型パラメータを取る。
+  - 今 witness にするのは、変換中の crate で定義された trait のうち、その crate に `r2cs_name_override` が無いもの (exstd の trait、つまり std の trait は従来どおり型が interface を実装する)。次の trait も従来どおり: trait first、`r2cs_disposable`、`r2cs_native` のモジュール内、`Fn*` / `Future` / `Iterator` などの消去される lang trait、関連型しかない trait。
+  - 型パラメータへの blanket impl (`impl<T: A> B for T`) は出力しないので、witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
+  - witness trait の `dyn` / `impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 

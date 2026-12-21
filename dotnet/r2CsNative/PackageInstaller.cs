@@ -25,11 +25,11 @@ public partial class crt_VrcGetVpm
                 {
                     var result = await IoTasks.Catch(async () =>
                     {
-                        var cacheFile = IoTasks.Unwrap(await l_io_0.m_Open(l_zip_path_0));
+                        var cacheFile = IoTasks.Unwrap(await l_io_0.Tokio.m_Open(l_zip_path_0));
                         try
                         {
                             byte[]? hex;
-                            using (var shaFile = IoTasks.Unwrap(await l_io_0.m_Open(l_sha_path_0)))
+                            using (var shaFile = IoTasks.Unwrap(await l_io_0.Tokio.m_Open(l_sha_path_0)))
                                 hex = await IoTasks.Await(ct => ReadStoredHash(shaFile.AsStream(), ct));
 
                             // if stored sha doesn't match sha in repo: current cache is invalid
@@ -84,21 +84,21 @@ public partial class crt_VrcGetVpm
                     : null;
 
             // Downloads to zip_path, hashing while writing, and writes "{hash} {zip_file_name}\n" to sha_path
-            public static partial RustTask<crt_Core.mod_Result.s_Result<(s_File, byte[]), s_Error>> m_DownloadPackageZip</* implicit */ impl__2>(
-                crt_Core.mod_Option.s_Option<impl__2> l_http_0, mod_Io.mod_Tokio.s_DefaultEnvironmentIo l_io_0, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> l_headers_0,
+            public static partial RustTask<crt_Core.mod_Result.s_Result<(s_File, byte[]), s_Error>> m_DownloadPackageZip</* implicit */ impl__10, W_impl__10_HttpClient>(
+                crt_Core.mod_Option.s_Option<impl__10> l_http_0, mod_Io.mod_Tokio.s_DefaultEnvironmentIo l_io_0, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> l_headers_0,
                 s_Path l_zip_path_0, s_Path l_sha_path_0, RustStr l_zip_file_name_0, Uri l_url_0)
-                where /* implicit */ impl__2 : mod_Traits.t_HttpClient =>
+                where W_impl__10_HttpClient : struct, mod_Traits.t_HttpClient<impl__10> =>
                 IoTasks.Catch(async () =>
                 {
-                    if (l_http_0.Value is not crt_Core.mod_Option.s_Option<impl__2>.v_Some { f_0: var http })
+                    if (l_http_0.Value is not crt_Core.mod_Option.s_Option<impl__10>.v_Some { f_0: var http })
                         throw new IoErrorException(s_ErrorKind.v_NotFound.instance, "Offline mode");
 
                     // file not found: err
-                    var cacheFile = IoTasks.Unwrap(await l_io_0.m_Create(l_zip_path_0));
+                    var cacheFile = IoTasks.Unwrap(await l_io_0.Tokio.m_Create(l_zip_path_0));
                     try
                     {
                         Logging.debug($"Download started for {l_url_0.AbsoluteUri}");
-                        var response = IoTasks.Unwrap(await http.m_Get(l_url_0, l_headers_0));
+                        var response = IoTasks.Unwrap(await default(W_impl__10_HttpClient).m_Get(http, l_url_0, l_headers_0));
                         byte[] hash;
                         using (response)
                             hash = await IoTasks.Await(ct => CopyWithHash(response.AsStream(), cacheFile.AsStream(), ct));
@@ -108,7 +108,7 @@ public partial class crt_VrcGetVpm
 
                         // write sha file
                         var shaContent = (crt_Alloc.mod_String.s_String)$"{crt_Hex.m_Encode(hash)} {l_zip_file_name_0}\n";
-                        IoTasks.Unwrap(await l_io_0.m_Write(l_sha_path_0, shaContent.m_AsStr().m_AsBytes()));
+                        IoTasks.Unwrap(await l_io_0.Tokio.m_Write(l_sha_path_0, shaContent.m_AsStr().m_AsBytes()));
 
                         return (cacheFile, hash);
                     }

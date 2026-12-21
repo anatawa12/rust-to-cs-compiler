@@ -10,21 +10,23 @@ public partial class crt_VrcGetVpm
 {
     public partial class mod_Utils
     {
-        public static partial crt_FuturesCore.mod_Stream.t_Stream<(s_PathBuf, P_IO_DirEntry)> m_WalkDirRelative<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream>(
-            mod_Io.t_IoTrait<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream> l_io_0, IEnumerator<s_PathBuf> l_paths_0)
-            where P_IO_DirEntry : mod_Io.t_DirEntry
+        public static partial crt_FuturesCore.mod_Stream.t_Stream<(s_PathBuf, P_IO_DirEntry)> m_WalkDirRelative<P_IO, P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(
+            P_IO l_io_0, IEnumerator<s_PathBuf> l_paths_0)
             where P_IO_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<P_IO_DirEntry, s_Error>>
-            where P_IO_FileStream : mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+            where P_IO_FileStream : crt_FuturesIo.mod_IfStd.t_AsyncRead, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, mod_Io.t_FileStream
+            where W_IO_IoTrait : struct, mod_Io.t_IoTrait<P_IO, P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream>
+            where W_IO_DirEntry_DirEntry : struct, mod_Io.t_DirEntry<P_IO_DirEntry>
         {
             var paths = new List<s_PathBuf>();
             while (l_paths_0.MoveNext()) paths.Add(l_paths_0.Current);
-            return new WalkDir<P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream>(l_io_0, paths);
+            return new WalkDir<P_IO, P_IO_DirEntry, P_IO_ReadDirStream, P_IO_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(l_io_0, paths);
         }
 
-        private sealed class WalkDir<D, R, F>(mod_Io.t_IoTrait<D, R, F> io, List<s_PathBuf> paths) : crt_FuturesCore.mod_Stream.t_Stream<(s_PathBuf, D)>
-            where D : mod_Io.t_DirEntry
+        private sealed class WalkDir<IO, D, R, F, WIo, WD>(IO io, List<s_PathBuf> paths) : crt_FuturesCore.mod_Stream.t_Stream<(s_PathBuf, D)>
             where R : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<D, s_Error>>
-            where F : mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
+            where F : crt_FuturesIo.mod_IfStd.t_AsyncRead, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, mod_Io.t_FileStream
+            where WIo : struct, mod_Io.t_IoTrait<IO, D, R, F>
+            where WD : struct, mod_Io.t_DirEntry<D>
         {
             // read_dir_phase gives ReadDir, next_phase gives Entry (or neither at the end of a directory)
             private sealed class Step(s_PathBuf relative, R? readDir, D? entry, s_Error? error)
@@ -39,7 +41,7 @@ public partial class crt_VrcGetVpm
             private bool _started;
 
             private async RustTask<Step> ReadDirPhase(s_PathBuf relative) =>
-                (await io.m_ReadDir(relative.m_Deref())).Value switch
+                (await default(WIo).m_ReadDir(io, relative.m_Deref())).Value switch
                 {
                     crt_Core.mod_Result.s_Result<R, s_Error>.v_Ok { f_0: var readDir } => new Step(relative, readDir, default, null),
                     crt_Core.mod_Result.s_Result<R, s_Error>.v_Err { f_0: var error } => new Step(relative, default, default, error),
@@ -79,9 +81,9 @@ public partial class crt_VrcGetVpm
                         continue;
                     }
 
-                    var newRelativePath = step.Relative.m_Deref().m_Join(entry.m_FileName());
+                    var newRelativePath = step.Relative.m_Deref().m_Join(default(WD).m_FileName(entry));
                     // now_or_never: a file type not known right away is checked by reading it as a directory
-                    var fileType = entry.m_FileType();
+                    var fileType = default(WD).m_FileType(entry);
                     var awaiter = fileType.GetAwaiter();
                     var knownFile = awaiter.IsCompleted && awaiter.GetResult().Value is crt_Core.mod_Result.s_Result<mod_Io.s_FileType, s_Error>.v_Ok { f_0: var type } && !type.m_IsDir();
                     if (!awaiter.IsCompleted) fileType.Cancel();

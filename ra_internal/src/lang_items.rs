@@ -151,6 +151,11 @@ our_lang_items! {
     Into = core::convert::Into as Trait;
     From = core::convert::From as Trait;
     Display = core::fmt::Display as Trait;
+    IntoFuture = core::future::IntoFuture as Trait;
+    DoubleEndedIterator = core::iter::DoubleEndedIterator as Trait;
+    ExactSizeIterator = core::iter::ExactSizeIterator as Trait;
+    FromIterator = core::iter::FromIterator as Trait;
+    FromStr = core::str::FromStr as Trait;
     Allocator = core::alloc::Allocator as Trait;
     mem_replace = core::mem::replace as Function;
     mem_take = core::mem::take as Function;

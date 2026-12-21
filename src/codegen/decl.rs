@@ -15,6 +15,9 @@ impl<'db> CodeGenerator<'db> {
     /// Emit a trait → C# interface (non-dyn form, with Self F-bound).
     #[tracing::instrument(skip(self, out), fields(trait = %t.debug_display(self.db)))]
     pub fn emit_trait(&self, out: &mut Code, t: Trait) {
+        if self.is_witness_trait(t) {
+            return self.emit_witness_trait(out, t);
+        }
         let db = self.db;
 
         let name = t.name(db);
@@ -137,6 +140,75 @@ impl<'db> CodeGenerator<'db> {
         out.blank_line();
     }
 
+    /// Emits a witness trait (see `witness`): an interface whose functions take `self` as their
+    /// first parameter, with the default methods in `Defaults<W..>`, which takes the witnesses of
+    /// `Self` and of the parameters of the trait.
+    fn emit_witness_trait(&self, out: &mut Code, t: Trait) {
+        let db = self.db;
+
+        let cs_iface = names::trait_name(t.name(db).as_str());
+        let (all_params, constraints) = self.generic_def_params_cs(t.into());
+
+        write!(out, "public interface {cs_iface}{}", self.format_generics(&all_params));
+        if self.disposable_traits.contains(&t) {
+            out.w(" : System.IDisposable");
+        }
+        writeln!(out);
+        out.indent();
+        for constraint in constraints {
+            out.w("where ").wln(constraint);
+        }
+        out.dedent();
+        out.open_brace();
+
+        for item in t.items(db) {
+            match item {
+                AssocItem::Function(f) => {
+                    let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+                    self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+                    out.wln(";");
+                }
+                AssocItem::Const(c) => {
+                    if let Some(cn) = c.name(db) {
+                        let c_name = names::const_name(cn.as_str());
+                        let c_ty = self.rust_type_to_cs(&c.ty(db));
+                        out.wln(format!("{} {}(); // const", c_ty, c_name));
+                    }
+                }
+                AssocItem::TypeAlias(a) => {
+                    let a_name = names::assoc_type_param(a.name(db).as_str());
+                    out.wln(format!("// type {};", a_name));
+                }
+            }
+        }
+
+        let env = self.trait_env_goals(t);
+        let witness_params = env.iter().map(|g| self.witness_param_name(g)).collect::<Vec<_>>();
+        out.w("public static class Defaults").wln(self.format_generics(&witness_params));
+        out.indent();
+        for goal in &env {
+            out.w("where ").wln(self.witness_constraint_cs(goal));
+        }
+        out.dedent();
+        out.open_brace();
+        {
+            let _env = self.witness_env_scope(&env);
+            for item in t.items(db) {
+                let AssocItem::Function(f) = item else {
+                    continue;
+                };
+                if !f.has_body(db) {
+                    continue;
+                }
+                self.emit_function_inner(out, f, None, CsFunctionType::TraitDefaultImpl);
+            }
+        }
+        out.close_brace();
+
+        out.close_brace();
+        out.blank_line();
+    }
+
     pub fn emit_function(&self, out: &mut Code, f: hir::Function, impl_ctx: Option<Impl>) {
         self.emit_function_inner(out, f, impl_ctx, CsFunctionType::Normal);
     }
@@ -159,6 +231,8 @@ impl<'db> CodeGenerator<'db> {
         if !should_emit(f, db) {
             return;
         }
+
+        let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
 
         // Determine the class this method belongs to
         let cs_self = impl_ctx
@@ -262,6 +336,7 @@ impl<'db> CodeGenerator<'db> {
             CsFunctionType::Normal => !has_self,
             CsFunctionType::TraitStaticStruct => false,
             CsFunctionType::TraitDefaultImpl => true,
+            CsFunctionType::Witness => false,
         };
         let is_static_kw = if is_static { "static " } else { "" };
         let params = self.build_param_list(f, function_type, instanciate);
@@ -342,7 +417,9 @@ impl<'db> CodeGenerator<'db> {
         for impl_ in all_impls {
             let self_ty = impl_.self_ty(self.db);
             //eprintln!("impl: {:?}", self_ty);
-            if let Some(adt) = self_ty.as_adt() {
+            if let Some(adt) = self_ty.as_adt()
+                && !self.is_witness_impl(impl_)
+            {
                 //eprintln!("impl for {:?}", adt);
                 let impls = adt_impls.entry(adt).or_default();
                 if !impls.contains(&impl_) {
@@ -383,7 +460,11 @@ impl<'db> CodeGenerator<'db> {
                     &ItemInBody::Static(s) => {
                         this.emit_static(out, s);
                     }
-                    ItemInBody::Impl(_) => {}
+                    &ItemInBody::Impl(impl_) => {
+                        if this.is_witness_impl(impl_) {
+                            this.emit_witness_impl(out, impl_);
+                        }
+                    }
                     ItemInBody::EirStatic(s) => {
                         this.emit_eir_static(out, s);
                     }
@@ -400,7 +481,7 @@ impl<'db> CodeGenerator<'db> {
     fn cs_ret_type(&self, is_async: bool, ret_ty: &hir::Type<'db>) -> String {
         if is_async {
             format!("r2CsRuntime.RustTask<{}>", self.rust_type_to_cs(ret_ty))
-        } else if ret_ty.is_unit() {
+        } else if ret_ty.is_unit() || ret_ty.is_never() {
             "void".to_string()
         } else {
             self.rust_type_to_cs(ret_ty)
@@ -431,7 +512,26 @@ impl<'db> CodeGenerator<'db> {
                 .unwrap_or_else(|| format!("p_{}", i));
             format!("{} {}", cs_ty, p_name)
         });
-        (matches!(function_type, CsFunctionType::TraitDefaultImpl) && f.has_self_param(db))
+        let witness_trait_default = matches!(function_type, CsFunctionType::TraitDefaultImpl)
+            && matches!(f.container(db), hir::ItemContainer::Trait(t) if self.is_witness_trait(t));
+        let explicit_self = (matches!(function_type, CsFunctionType::Witness)
+            || witness_trait_default)
+            .then(|| f.self_param(db))
+            .flatten()
+            .map(|self_param| {
+                let ty = self_param.ty(db);
+                let ty = match instanciate {
+                    Some((generics, owner)) => ty.instantiate(db, generics).with_owner(owner),
+                    None => ty,
+                };
+                format!("{} self", self.rust_type_to_cs(&ty))
+            });
+        explicit_self
+            .into_iter()
+            .chain(
+        (matches!(function_type, CsFunctionType::TraitDefaultImpl)
+            && !witness_trait_default
+            && f.has_self_param(db))
             .then(|| {
                 let hir::ItemContainer::Trait(trait_) = f.container(db) else {
                     unreachable!()
@@ -443,13 +543,13 @@ impl<'db> CodeGenerator<'db> {
                     "{} self",
                     generic_args(self.trait_itf_cs(trait_), all_params)
                 )
-            })
-            .into_iter()
+            }),
+            )
             .chain(params)
             .join(", ")
     }
 
-    fn format_generics(&self, tp_names: &[String]) -> String {
+    pub(crate) fn format_generics(&self, tp_names: &[String]) -> String {
         if tp_names.is_empty() {
             String::new()
         } else {
@@ -537,4 +637,7 @@ pub enum CsFunctionType {
     Normal,
     TraitStaticStruct,
     TraitDefaultImpl,
+    /// A function of a witness trait or of its impl: an instance method of the interface or of the
+    /// witness struct, with `self` as its first parameter.
+    Witness,
 }

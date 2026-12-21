@@ -8,6 +8,11 @@ using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using s_String = VrcGetVpm.crt_Alloc.mod_String.s_String;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
+using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_TokioIoTraitImpl_for_DefaultEnvironmentIo>;
+using DirEntryWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_DirEntry_for_DirEntry;
+using DirEntry = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DirEntry;
+using ReadDir = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_ReadDir;
+using FileStream = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
 using Json = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_Json;
 using JsonValue = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_Json.s_JsonValue;
 using JsonObject = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_Json.s_JsonObject;
@@ -155,27 +160,27 @@ public sealed class JsonTest : IDisposable
     [Fact]
     public void TryLoadJsonReturnsNoneForMissingOrBlankFile()
     {
-        Assert.True(Ok(Run(() => Json.m_TryLoadJson(_io, P("missing.json"), Identity))).Value is crt_Core.mod_Option.s_Option<JsonValue>.v_None);
+        Assert.True(Ok(Run(() => Json.m_TryLoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("missing.json"), Identity))).Value is crt_Core.mod_Option.s_Option<JsonValue>.v_None);
 
         File.WriteAllBytes(Full("blank.json"), [(byte)' ', 0, 0, (byte)' ']);
-        Assert.True(Ok(Run(() => Json.m_TryLoadJson(_io, P("blank.json"), Identity))).Value is crt_Core.mod_Option.s_Option<JsonValue>.v_None);
+        Assert.True(Ok(Run(() => Json.m_TryLoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("blank.json"), Identity))).Value is crt_Core.mod_Option.s_Option<JsonValue>.v_None);
 
         File.WriteAllText(Full("broken.json"), "{");
-        Assert.True(Err(Run(() => Json.m_TryLoadJson(_io, P("broken.json"), Identity))).m_Kind() == s_ErrorKind.v_InvalidData.instance);
+        Assert.True(Err(Run(() => Json.m_TryLoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("broken.json"), Identity))).m_Kind() == s_ErrorKind.v_InvalidData.instance);
     }
 
     [Fact]
     public void LoadJsonFailsForMissingFile() =>
-        Assert.True(Err(Run(() => Json.m_LoadJson(_io, P("missing.json"), Identity))).m_Kind() == s_ErrorKind.v_NotFound.instance);
+        Assert.True(Err(Run(() => Json.m_LoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("missing.json"), Identity))).m_Kind() == s_ErrorKind.v_NotFound.instance);
 
     [Fact]
     public void SaveJsonCreatesParentAndLoadsBack()
     {
         var value = Ok(Parse("{\"name\": \"x\", \"list\": [1, 2]}"));
-        Ok(Run(() => Json.m_SaveJson(_io, P("dir/sub/test.json"), value)));
+        Ok(Run(() => Json.m_SaveJson<DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("dir/sub/test.json"), value)));
 
         Assert.Equal(Write(value), File.ReadAllText(Full("dir/sub/test.json")));
-        Assert.Equal(Write(value), Write(Ok(Run(() => Json.m_LoadJson(_io, P("dir/sub/test.json"), Identity)))));
+        Assert.Equal(Write(value), Write(Ok(Run(() => Json.m_LoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("dir/sub/test.json"), Identity)))));
         // the file is closed after loading
         File.Delete(Full("dir/sub/test.json"));
     }

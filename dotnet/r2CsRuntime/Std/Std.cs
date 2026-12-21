@@ -18,8 +18,11 @@ public partial class crt_Std
                 public bool m_EndsWith(RustStr l_suffix_0) => m_EndsWith(s_OsStr.m_New(l_suffix_0));
             }
 
-            public partial class s_OsString
+            // `impl AsRef<Path> for OsString`: C# names both AsRef impls m_AsRef
+            public partial class s_OsString : crt_Core.mod_Convert.t_AsRef<mod_Path.s_Path>
             {
+                mod_Path.s_Path crt_Core.mod_Convert.t_AsRef<mod_Path.s_Path>.m_AsRef() => mod_Path.s_Path.m_New(m_Deref());
+
                 public void m_Push(RustStr l_other_0) => m_Push(s_OsStr.m_New(l_other_0));
                 public void m_Push(s_OsString l_other_0) => m_Push(l_other_0.m_Deref());
 
@@ -76,6 +79,7 @@ public partial class crt_Std
             public static implicit operator s_Path(s_PathBuf buf) => buf.m_Deref();
             public void m_Push(mod_Ffi.mod_OsStr.s_OsStr component) => m_Push(s_Path.m_New(component));
             public void m_Push(RustStr component) => m_Push(mod_Ffi.mod_OsStr.s_OsStr.m_New(component));
+            public void m_Push(crt_Core.mod_Convert.t_AsRef<s_Path> component) => m_Push(component.m_AsRef());
             public void m_SetExtension(RustStr extension) => m_SetExtension(mod_Ffi.mod_OsStr.s_OsStr.m_New(extension));
             public s_PathBuf m_Joined(mod_Ffi.mod_OsStr.s_OsString path) => m_Joined(s_Path.m_New(path.m_AsRef()));
             public s_PathBuf m_Joined(RustStr path) => m_Joined(s_Path.m_New(path));

@@ -76,7 +76,8 @@ impl<'db> CodeGenerator<'db> {
             return "global::System.ValueTuple".to_string();
         }
         if ty.is_never() {
-            return "void".to_string();
+            // a function returning `!` is `void` (see `cs_ret_type`)
+            return "r2CsRuntime.Never".to_string();
         }
 
         let mapped = self.type_map.map_type_recursively(ty, db);
@@ -170,6 +171,9 @@ impl<'db> CodeGenerator<'db> {
                 path
             }
         } else if let Some(trait_) = ty.as_dyn_trait() {
+            if self.is_witness_trait(trait_) {
+                return unsupported_witness_trait_value(ty, db);
+            }
             // dyn Trait → T_TraitName (dyn interface)
             self.trait_itf_cs(trait_)
         } else if let Some(param) = ty.as_type_param(db) {
@@ -241,6 +245,9 @@ impl<'db> CodeGenerator<'db> {
                 )
             } else {
                 let (trait_, args) = { traits }.swap_remove(0);
+                if self.is_witness_trait(trait_) {
+                    return unsupported_witness_trait_value(ty, db);
+                }
 
                 self.cs_path_with_args(trait_, args)
             }
@@ -338,9 +345,16 @@ impl<'db> CodeGenerator<'db> {
         let instances = generic_types(params)
             .map(|param| param.ty(db))
             .collect::<Vec<_>>();
-        let sources = self.generic_params_cs_sources(def, &instances);
-        let type_params = self
-            .map_cs_type_param_source(&sources, &instances)
+        let sources = self.generic_params_cs_sources(def, &[], &instances);
+        // the declaration names the witness type parameters
+        let type_params = (sources.iter())
+            .map(|source| match source {
+                generic_params::CsTypeParamSource::Witness(goal) => self.witness_param_name(goal),
+                _ => self
+                    .map_cs_type_param_source(std::slice::from_ref(source), &instances)
+                    .next()
+                    .unwrap(),
+            })
             .collect();
         let constraints = self.generic_params_cs_constraints(&sources, params);
 
@@ -409,24 +423,34 @@ impl<'db> CodeGenerator<'db> {
         let type_prams = generic_types(params).collect::<Vec<_>>();
         let types = type_prams.iter().map(|x| x.ty(db)).collect::<Vec<_>>();
 
+        let mut witness_constraints = vec![];
         for source in cs_sources {
+            let Some(index) = source.index() else {
+                let generic_params::CsTypeParamSource::Witness(goal) = source else {
+                    unreachable!()
+                };
+                witness_constraints.push(self.witness_constraint_cs(goal));
+                continue;
+            };
             let param_type = resolve_cs_type_param_source(source, &types, db);
-            let param = type_prams[source.index()];
+            let param = type_prams[index];
 
             let name = self.rust_type_to_cs_options(
                 &param_type,
                 CsTypeOption::static_container(source.is_static_container()),
             );
 
-            let traits = param
-                .trait_bounds_of_nested_type_with_args(&param_type, db)
-                .expect_left("generic params assoc types must not be a projection");
+            let traits = self.legacy_bounds(
+                param
+                    .trait_bounds_of_nested_type_with_args(&param_type, db)
+                    .expect_left("generic params assoc types must not be a projection"),
+            );
 
             let mut cs_constraints = vec![];
             if source.is_static_container() {
                 cs_constraints.push("struct".into());
                 for (trait_, args) in traits {
-                    if trait_.needs_statics(db) {
+                    if self.needs_statics_cs(trait_, args.clone()) {
                         cs_constraints.push(self.cs_path_with_args(trait_, args) + ".Statics");
                     }
                 }
@@ -442,6 +466,7 @@ impl<'db> CodeGenerator<'db> {
                 constraints.push(format!("{name} : {}", cs_constraints.join(", ")));
             }
         }
+        constraints.extend(witness_constraints);
 
         constraints
     }
@@ -573,6 +598,7 @@ impl<'db> CodeGenerator<'db> {
 
             if aliases.is_empty()
                 && !self.with_self_in_cs(trait_)
+                && !self.is_witness_trait(trait_)
                 && let GenericDef::Function(f) = param.parent(db)
                 && !includes_type_in_type(&f.ret_ty(db), db, &|ty| ty == instance)
                 && f.params_without_self(db).iter().any(|p| {
@@ -796,7 +822,7 @@ impl<'db> CodeGenerator<'db> {
         generic_args(
             value.cs_path(self),
             self.map_cs_type_param_source(
-                &self.generic_params_cs_sources(as_def, &generics),
+                &self.generic_params_cs_sources(as_def, &[], &generics),
                 &generics,
             ),
         )
@@ -877,6 +903,19 @@ pub fn is_omit_trait_assoc_type(db: &dyn HirDatabase, alias: hir::TypeAlias) -> 
         return true;
     }
     false
+}
+
+/// `dyn Trait` and `impl Trait` (not as a type parameter) of a witness trait: the C# types do not
+/// implement its interface.
+// TODO: a wrapper of the value and its witness
+fn unsupported_witness_trait_value<'db>(ty: &Type<'db>, db: &'db dyn HirDatabase) -> String {
+    unsupported_type(
+        "r2cs_unsupported_witness_trait_value",
+        format!(
+            "`{}`: a trait object or a returned impl trait of a trait of this crate",
+            ty.debug_display(db)
+        ),
+    )
 }
 
 /// Reports a type that cannot be converted, and returns the id to write as the C# type so that the

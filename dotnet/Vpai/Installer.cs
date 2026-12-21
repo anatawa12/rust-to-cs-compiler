@@ -13,13 +13,14 @@ using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, Vrc
 using PackageChange = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_PackageChange;
 using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
 using PackageInfo = VrcGetVpm.crt_VrcGetVpm.s_PackageInfo;
-using PackageInstaller = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<VrcGetVpm.crt_VrcGetVpm.mod_Traits.t_HttpClient>;
+using CollectionWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.Impl_PackageCollection_for_PackageCollection;
+using PackageInstaller = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<VrcGetVpm.IHttpClient>;
+using InstallerWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.Impl_PackageInstaller_for_PackageInstaller<VrcGetVpm.IHttpClient, VrcGetVpm.HttpClientWitness>;
 using PartialUnityVersion = VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest.mod_PartialUnityVersion.s_PartialUnityVersion;
 using PendingRemoteRepo = VrcGetVpm.crt_VrcGetVpm.mod_Environment.s_PendingRemoteRepo;
 using PrereleaseAcceptance = VrcGetVpm.crt_VrcGetVpm.mod_Version.mod_Range.s_PrereleaseAcceptance;
 using RemoveReason = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_RemoveReason;
 using Settings = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_Settings.s_Settings;
-using t_HttpClient = VrcGetVpm.crt_VrcGetVpm.mod_Traits.t_HttpClient;
 using UnityProject = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.s_UnityProject;
 using UnityVersion = VrcGetVpm.crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion;
 using VersionRange = VrcGetVpm.crt_VrcGetVpm.mod_Version.mod_Range.s_VersionRange;
@@ -66,11 +67,11 @@ namespace Anatawa12.VpmPackageAutoInstaller
     internal sealed class Installer
     {
         private readonly DefaultEnvironmentIo _envIo;
-        private readonly t_HttpClient _http;
+        private readonly IHttpClient _http;
         private readonly string _projectDir;
         private readonly IInstallerUi _ui;
 
-        public Installer(DefaultEnvironmentIo envIo, t_HttpClient http, string projectDir, IInstallerUi ui)
+        public Installer(DefaultEnvironmentIo envIo, IHttpClient http, string projectDir, IInstallerUi ui)
         {
             _envIo = envIo;
             _http = http;
@@ -128,7 +129,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
             {
                 var headers = Headers.m_New();
                 foreach (var header in repo.Headers) headers.m_Insert(S(header.Key), S(header.Value));
-                var pending = Ok(await Environment.m_DownloadRemoteRepo(new Uri(repo.Url),
+                var pending = Ok(await Environment.m_DownloadRemoteRepo<IHttpClient, HttpClientWitness>(new Uri(repo.Url),
                     crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, headers, _http));
                 // already added repositories are allowed
                 if (!settings.m_CanAddRemoteRepo(pending.m_Url(), pending.m_Repo().m_Repo())) continue;
@@ -145,11 +146,11 @@ namespace Anatawa12.VpmPackageAutoInstaller
             var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<RustStr>.m_New();
             foreach (var dependency in config.VpmDependencies)
             {
-                var package = Some(collection.m_FindPackageByName(S(dependency.Name),
+                var package = Some(default(CollectionWitness).m_FindPackageByName(collection, S(dependency.Name),
                     VersionSelector.m_RangeFor(crt_Core.mod_Option.s_Option<UnityVersion>.v_Some.ctor(unity), dependency.Range, acceptance)));
                 if (package is null)
                 {
-                    var withoutUnity = Some(collection.m_FindPackageByName(S(dependency.Name),
+                    var withoutUnity = Some(default(CollectionWitness).m_FindPackageByName(collection, S(dependency.Name),
                         VersionSelector.m_RangeFor(crt_Core.mod_Option.s_Option<UnityVersion>.v_None.instance, dependency.Range, acceptance)));
                     if (withoutUnity is null)
                         throw new Exception($"package not found: {dependency.Name} version {dependency.Range}");
@@ -161,7 +162,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
                 {
                     // keep the installed version, but request it so that vrc-get-vpm installs it and its
                     // dependencies again if they are missing from Packages
-                    var installed = Some(collection.m_FindPackageByName(S(dependency.Name), VersionSelector.m_SpecificVersion(satisfied)));
+                    var installed = Some(default(CollectionWitness).m_FindPackageByName(collection, S(dependency.Name), VersionSelector.m_SpecificVersion(satisfied)));
                     if (installed is null) continue;
                     package = installed;
                 }
@@ -182,7 +183,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
             }
 
             var operation = new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });
-            var requested = await project.m_AddPackageRequest(collection, packages.ToArray(), operation, config.IncludePrerelease);
+            var requested = await project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, packages.ToArray(), operation, config.IncludePrerelease);
             if (requested.Value is crt_Core.mod_Result.s_Result<crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_PendingProjectChanges, crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_AddPackageErr>.v_Err addError)
             {
                 _ui.Error("Installing package failed:\n" + addError.f_0 + "\n\nPlease see console for more details");
@@ -238,8 +239,8 @@ namespace Anatawa12.VpmPackageAutoInstaller
 
             // the changes to Packages/vpm-manifest.json and manifest.json are saved by apply_pending_changes
             _ui.ShowProgress("Downloading & Extracting packages...", Progress.DownloadingAndExtractingPackages);
-            var installer = PackageInstaller.m_New(_envIo, crt_Core.mod_Option.s_Option<t_HttpClient>.v_Some.ctor(_http));
-            Ok(await project.m_ApplyPendingChanges(installer, changes));
+            var installer = PackageInstaller.m_New<HttpClientWitness>(_envIo, crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(_http));
+            Ok(await project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(installer, changes));
 
             return true;
         }
@@ -247,7 +248,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
         // vrc-get's load_collection: load with updating the caches, and remove repositories with the same id
         private async RustTask<PackageCollection> LoadCollection(Settings settings)
         {
-            var collection = Ok(await PackageCollection.m_Load(settings, _envIo, crt_Core.mod_Option.s_Option<t_HttpClient>.v_Some.ctor(_http)));
+            var collection = Ok(await PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, _envIo, crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(_http)));
             var updated = settings.m_UpdateId(collection);
             var removed = settings.m_RemoveIdDuplication();
             if (removed.m_Len() != 0) await collection.m_RemoveRepositories(removed.m_AsSlice(), _envIo);
@@ -339,7 +340,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
 
             PartialUnityVersion? MinimumUnityVersionForPackage(string package, VersionRange range)
             {
-                return Seq(collection.m_FindPackages(S(package)))
+                return Seq(default(CollectionWitness).m_FindPackages(collection, S(package)))
                     .Where(x => range.m_MatchPre(x.m_Version(), acceptance))
                     .Select(x => Some(x.m_PackageJson().m_Unity()))
                     .Where(x => x is not null)

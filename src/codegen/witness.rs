@@ -1,0 +1,328 @@
+//! Witnesses: how trait bounds are represented in C#.
+//!
+//! A trait is a C# interface whose methods take `self` as their first parameter, and an impl
+//! block is a struct implementing it (the witness of the impl). A trait bound `T: Trait` is a
+//! type parameter `W_T_Trait : struct, t_Trait<P_T, ..>` next to `P_T`, and a call of a trait
+//! method is `default(W).m_Method(self, ..)`, with `W` the witness type parameter or the struct
+//! of the impl that proves the bound.
+//!
+//! The other traits stay as they were (legacy traits): the C# types implement their interfaces,
+//! and their bounds are interface constraints. Those are the traits of other crates, the
+//! trait-first traits, the traits erased to C# types (Fn*, Future, Iterator, IntoIterator) and
+//! the marker traits.
+//!
+//! TODO: witnesses for the traits of std (and the crates of exstd), which needs the hand-written
+//! runtime to provide witness structs. Until then the crates of exstd have no witness traits, so
+//! that a trait of exstd is the same in their C# and in the C# of the crates using std.
+
+use crate::codegen::CodeGenerator;
+use crate::codegen::simple_extensions::*;
+use crate::codegen::ty::{generic_types, ignored_trait};
+use hir::{HasContainer, HasCrate};
+use ra_internal::*;
+use std::collections::HashSet;
+
+/// A trait obligation `args[0]: trait_<args[1..]>`.
+#[derive(Clone, Debug)]
+pub struct WitnessGoal<'db> {
+    pub trait_: hir::Trait,
+    pub args: Vec<hir::Type<'db>>,
+}
+
+impl<'db> WitnessGoal<'db> {
+    pub fn new(trait_: hir::Trait, args: Vec<hir::Type<'db>>) -> Self {
+        Self { trait_, args }
+    }
+
+    pub fn self_ty(&self) -> &hir::Type<'db> {
+        &self.args[0]
+    }
+
+    pub fn instantiate(&self, db: &'db dyn hir::db::HirDatabase, generics: &[hir::Type<'db>]) -> Self {
+        Self {
+            trait_: self.trait_,
+            args: (self.args.iter()).map(|x| x.instantiate(db, generics)).collect(),
+        }
+    }
+}
+
+impl<'db> CodeGenerator<'db> {
+    /// Whether the bounds of the trait are passed as witnesses (see the module documentation).
+    pub fn is_witness_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        if trait_.krate(db) != self.krate
+            || crate::codegen::item_exclusion::r2cs_name_override(self.krate, db).is_some()
+        {
+            return false;
+        }
+        // a trait in a hand-written module keeps the representation of the hand-written C#
+        let mut module = Some(trait_.module(db));
+        while let Some(m) = module {
+            if crate::codegen::item_exclusion::is_r2cs_native(m, db) {
+                return false;
+            }
+            module = m.parent(db);
+        }
+        // the values of a disposable trait are disposed through its interface
+        if ignored_trait(trait_, db)
+            || self.trait_first_traits.contains(&trait_)
+            || self.disposable_traits.contains(&trait_)
+        {
+            return false;
+        }
+        let lang_items = self.lang_items;
+        let erased = [
+            lang_items.Fn(),
+            lang_items.FnMut(),
+            lang_items.FnOnce(),
+            lang_items.Future(),
+            lang_items.IntoFuture(),
+            lang_items.Iterator(),
+            lang_items.IntoIterator(),
+            lang_items.DoubleEndedIterator(),
+            lang_items.ExactSizeIterator(),
+        ];
+        if erased.contains(&Some(trait_)) {
+            return false;
+        }
+        // a marker trait (e.g. `Eq`): nothing to call, its supertraits have their own witnesses
+        !trait_.items(db).iter().all(|x| x.as_type_alias().is_some())
+    }
+
+    /// The bounds that are interface constraints in C#: the legacy traits of the bounds, and those
+    /// of the supertraits of the witness traits.
+    pub fn legacy_bounds(
+        &self,
+        bounds: impl IntoIterator<Item = (hir::Trait, Vec<hir::Type<'db>>)>,
+    ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)> {
+        let mut result = vec![];
+        let mut stack = bounds.into_iter().collect::<Vec<_>>();
+        stack.reverse();
+        let mut visited = HashSet::new();
+        while let Some((trait_, args)) = stack.pop() {
+            if !self.is_witness_trait(trait_) {
+                result.push((trait_, args));
+                continue;
+            }
+            if !visited.insert(trait_) {
+                continue;
+            }
+            let mut supers = (self.super_trait_goals(&WitnessGoal::new(trait_, args)).into_iter())
+                .map(|g| (g.trait_, g.args))
+                .collect::<Vec<_>>();
+            supers.reverse();
+            stack.extend(supers);
+        }
+        result
+    }
+
+    /// The goals with their supertraits, without the goals of traits that are not witnessed and
+    /// without duplicates.
+    pub fn elaborate_witness_goals(
+        &self,
+        goals: impl IntoIterator<Item = WitnessGoal<'db>>,
+    ) -> Vec<WitnessGoal<'db>> {
+        let mut result = vec![];
+        let mut seen = HashSet::new();
+        let mut stack = goals.into_iter().collect::<Vec<_>>();
+        stack.reverse();
+        let mut visited_traits = HashSet::new();
+        while let Some(goal) = stack.pop() {
+            let name = self.witness_param_name(&goal);
+            if !visited_traits.insert(name.clone()) {
+                continue;
+            }
+            if self.is_witness_trait(goal.trait_) && seen.insert(name) {
+                result.push(goal.clone());
+            }
+            let mut supers = self.super_trait_goals(&goal);
+            supers.reverse();
+            stack.extend(supers);
+        }
+        result
+    }
+
+    /// The supertraits of the goal, with the arguments of the goal.
+    pub fn super_trait_goals(&self, goal: &WitnessGoal<'db>) -> Vec<WitnessGoal<'db>> {
+        let db = self.db;
+        let trait_ = goal.trait_;
+        let Some(self_param) = generic_types(&hir::GenericDef::from(trait_).params0(db)).next()
+        else {
+            return vec![];
+        };
+        (self_param.trait_bounds_with_args(db).into_iter())
+            .filter(|&(super_trait, _)| super_trait != trait_)
+            .map(|(super_trait, args)| {
+                WitnessGoal::new(super_trait, args).instantiate(db, &goal.args)
+            })
+            .collect()
+    }
+
+    /// The name of the witness type parameter for the goal, e.g. `W_T_Clone`.
+    pub fn witness_param_name(&self, goal: &WitnessGoal<'db>) -> String {
+        let db = self.db;
+        let mut name = format!(
+            "W_{}_{}",
+            self.mangle_type(goal.self_ty()),
+            goal.trait_.name(db).as_str()
+        );
+        for arg in &goal.args[1..] {
+            name.push('_');
+            name.push_str(&self.mangle_type(arg));
+        }
+        name
+    }
+
+    /// The name of the witness struct of a trait impl, e.g. `Impl_From_Ref_str_for_String`.
+    pub fn impl_witness_name(&self, impl_: hir::Impl) -> String {
+        let db = self.db;
+        let trait_ref = impl_.trait_ref(db).expect("trait impl");
+        let mut name = format!("Impl_{}", trait_ref.trait_().name(db).as_str());
+        for arg in trait_ref.generic_types(db).flatten().skip(1) {
+            name.push('_');
+            name.push_str(&self.mangle_type(&arg));
+        }
+        name.push_str("_for_");
+        name.push_str(&self.mangle_type(&impl_.self_ty(db)));
+        name
+    }
+
+    /// A short identifier for a type, for the names of witnesses.
+    pub fn mangle_type(&self, ty: &hir::Type<'db>) -> String {
+        let db = self.db;
+        let join = |head: &str, parts: Vec<String>| {
+            std::iter::once(head.to_string()).chain(parts).collect::<Vec<_>>().join("_")
+        };
+        if ty.is_unit() {
+            "Unit".into()
+        } else if ty.is_never() {
+            "Never".into()
+        } else if let Some(builtin) = ty.as_builtin() {
+            builtin.name().as_str().to_string()
+        } else if let Some((inner, mutability)) = ty.as_reference() {
+            let head = if mutability == hir::Mutability::Mut { "RefMut" } else { "Ref" };
+            join(head, vec![self.mangle_type(&inner)])
+        } else if let Some((inner, _)) = ty.as_raw_ptr() {
+            join("Ptr", vec![self.mangle_type(&inner)])
+        } else if let Some(inner) = ty.as_slice() {
+            join("Slice", vec![self.mangle_type(&inner)])
+        } else if let Some(inner) = ty.as_array_unsized(db) {
+            join("Array", vec![self.mangle_type(&inner)])
+        } else if ty.is_tuple() {
+            join("Tuple", ty.tuple_fields(db).iter().map(|x| self.mangle_type(x)).collect())
+        } else if let Some((adt, args)) = ty.as_adt_with_args() {
+            let params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+            let args = (args.iter().zip(params))
+                .filter(|(_, param)| !param.is_ignored(db))
+                .filter_map(|(arg, _)| arg.as_ref().map(|x| self.mangle_type(x)))
+                .collect();
+            join(adt.name(db).as_str(), args)
+        } else if let Some(trait_) = ty.as_dyn_trait() {
+            join("Dyn", vec![trait_.name(db).as_str().to_string()])
+        } else if let Some(param) = ty.as_type_param(db) {
+            if param.is_implicit(db) && param.name(db) != hir::sym::Self_ {
+                self.impl_ty_param_id.id_name(&param)
+            } else {
+                param.name(db).as_str().to_string()
+            }
+        } else if let Some((param, aliases)) = ty.as_assoc_of_type_param(db) {
+            let base = self.mangle_type(&param.ty(db));
+            join(&base, aliases.iter().map(|(alias, _)| alias.name(db).as_str().to_string()).collect())
+        } else if let Some(traits) = ty.as_impl_traits_with_params(db) {
+            join(
+                "Impl",
+                (traits.iter())
+                    .filter(|(t, _)| !ignored_trait(*t, db))
+                    .map(|(t, _)| t.name(db).as_str().to_string())
+                    .collect(),
+            )
+        } else if ty.is_fn() || ty.is_closure() {
+            "Fn".into()
+        } else {
+            "X".into()
+        }
+    }
+
+    /// The C# type of the witness that proves the goal where the code is emitted.
+    pub fn witness_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        let db = self.db;
+        let name = self.witness_param_name(goal);
+        if self.witness_env.borrow().iter().any(|env| env.contains(&name)) {
+            return name;
+        }
+        if let Some(trait_) = goal.self_ty().as_dyn_trait()
+            && trait_ == goal.trait_
+        {
+            return format!("{}.DynImpl", self.cs_path_with_args(goal.trait_, goal.args.clone()));
+        }
+        match select_trait_impl(db, goal.trait_, &goal.args) {
+            TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
+            TraitSelection::NoImpl => {
+                self.unsupported_witness(goal, "no impl or where clause proves it")
+            }
+            TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
+        }
+    }
+
+    /// The C# type of the witness struct of an impl with the given type arguments.
+    pub fn impl_witness_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
+        let mut path = self.module_class_cs(impl_.module(self.db));
+        path.push('.');
+        path.push_str(&self.impl_witness_name(impl_));
+        let sources = self.generic_params_cs_sources(impl_.into(), &[], args);
+        // the witnesses of the impl are resolved where the impl is used
+        super::generic_args(path, self.map_cs_type_param_source(&sources, args))
+    }
+
+    /// The C# interface of the trait of the goal, e.g. `t_From<P_T, uint>`.
+    pub fn witness_interface_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        self.cs_path_with_args(goal.trait_, goal.args.clone())
+    }
+
+    /// The constraint of a witness type parameter, e.g. `W_T_Clone : struct, t_Clone<P_T>`.
+    pub fn witness_constraint_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        format!(
+            "{} : struct, {}",
+            self.witness_param_name(goal),
+            self.witness_interface_cs(goal)
+        )
+    }
+
+    /// Makes the witness type parameters of the goals visible to `witness_cs` while the guard
+    /// lives.
+    pub fn witness_env_scope(&self, goals: &[WitnessGoal<'db>]) -> impl Drop + '_ {
+        struct Guard<'a, 'db>(&'a CodeGenerator<'db>);
+        impl Drop for Guard<'_, '_> {
+            fn drop(&mut self) {
+                self.0.witness_env.borrow_mut().pop();
+            }
+        }
+        let names = goals.iter().map(|g| self.witness_param_name(g)).collect();
+        self.witness_env.borrow_mut().push(names);
+        Guard(self)
+    }
+
+    fn unsupported_witness(&self, goal: &WitnessGoal<'db>, reason: &str) -> String {
+        let db = self.db;
+        let id = "r2cs_unsupported_witness";
+        crate::codegen::diagnostics::error(
+            id,
+            format!(
+                "`{}: {}`: {reason}",
+                goal.self_ty().debug_display(db),
+                goal.trait_.name(db).as_str(),
+            ),
+            "<unknown>",
+        );
+        id.to_string()
+    }
+}
+
+/// The trait of an item in a trait, if any.
+#[allow(dead_code)]
+pub fn container_trait(f: hir::Function, db: &dyn hir::db::HirDatabase) -> Option<hir::Trait> {
+    match f.container(db) {
+        hir::ItemContainer::Trait(t) => Some(t),
+        _ => None,
+    }
+}

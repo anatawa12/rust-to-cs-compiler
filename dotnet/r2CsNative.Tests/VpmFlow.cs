@@ -11,7 +11,9 @@ using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultE
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
 using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
-using PackageInstaller = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<r2CsNative.Tests.RecordingHttpClient>;
+using PackageInstaller = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<VrcGetVpm.IHttpClient>;
+using CollectionWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.Impl_PackageCollection_for_PackageCollection;
+using InstallerWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.Impl_PackageInstaller_for_PackageInstaller<VrcGetVpm.IHttpClient, VrcGetVpm.HttpClientWitness>;
 using Settings = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_Settings.s_Settings;
 using UnityProject = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.s_UnityProject;
 using PackageInfo = VrcGetVpm.crt_VrcGetVpm.s_PackageInfo;
@@ -88,7 +90,7 @@ public sealed class VpmFlow : IDisposable
     public crt_Core.mod_Result.s_Result<ValueTuple, AddRepositoryErr> TryAddRepository(Uri url, params (string name, string value)[] headers)
     {
         var settings = OkOf(Run(() => Settings.m_Load(EnvIo)));
-        var result = Run(() => Environment.m_AddRemoteRepo(settings, url,
+        var result = Run(() => Environment.m_AddRemoteRepo<IHttpClient, HttpClientWitness>(settings, url,
             crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(headers), EnvIo, Http));
         OkOf(Run(() => settings.m_Save(EnvIo)));
         return result;
@@ -100,8 +102,8 @@ public sealed class VpmFlow : IDisposable
     public PackageCollection LoadCollection()
     {
         var settings = OkOf(Run(() => Settings.m_Load(EnvIo)));
-        var collection = OkOf(Run(() => PackageCollection.m_Load(settings, EnvIo,
-            crt_Core.mod_Option.s_Option<RecordingHttpClient>.v_Some.ctor(Http))));
+        var collection = OkOf(Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, EnvIo,
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http))));
         settings.m_UpdateId(collection);
         var removed = settings.m_RemoveIdDuplication();
         Run(() => collection.m_RemoveRepositories(removed.m_AsSlice(), EnvIo));
@@ -112,21 +114,21 @@ public sealed class VpmFlow : IDisposable
     public UnityProject LoadProject() => OkOf(Run(() => UnityProject.m_Load(DefaultProjectIo.m_New(P(Project)))));
 
     public PackageInstaller Installer() =>
-        PackageInstaller.m_New(EnvIo, crt_Core.mod_Option.s_Option<RecordingHttpClient>.v_Some.ctor(Http));
+        PackageInstaller.m_New<HttpClientWitness>(EnvIo, crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http));
 
     public static PackageInfo Find(PackageCollection collection, string name, string? version = null)
     {
         var selector = version == null
             ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.v_None.instance, false)
             : VersionSelector.m_SpecificVersion(OkOf(Version.m_FromStr(S(version))));
-        return collection.m_FindPackageByName(S(name), selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
+        return default(CollectionWitness).m_FindPackageByName(collection, S(name), selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
             ? some.f_0
             : throw new Exception($"package not found: {name}");
     }
 
     public static crt_Core.mod_Result.s_Result<PendingProjectChanges, AddPackageErr> AddRequest(
         UnityProject project, PackageCollection collection, params PackageInfo[] packages) =>
-        Run(() => project.m_AddPackageRequest(collection, packages, AddPackageOperation.v_InstallToDependencies.instance, false));
+        Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, packages, AddPackageOperation.v_InstallToDependencies.instance, false));
 
     // Install
     public void Install(string name, string? version = null)
@@ -134,7 +136,7 @@ public sealed class VpmFlow : IDisposable
         var collection = LoadCollection();
         var project = LoadProject();
         var changes = OkOf(AddRequest(project, collection, Find(collection, name, version)));
-        OkOf(Run(() => project.m_ApplyPendingChanges(Installer(), changes)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
     }
 
     // Resolve
@@ -142,8 +144,8 @@ public sealed class VpmFlow : IDisposable
     {
         var collection = LoadCollection();
         var project = LoadProject();
-        var changes = OkOf(Run(() => project.m_ResolveRequest(collection)));
-        OkOf(Run(() => project.m_ApplyPendingChanges(Installer(), changes)));
+        var changes = OkOf(Run(() => project.m_ResolveRequest<PackageCollection, CollectionWitness>(collection)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
     }
 
     // Remove
@@ -151,7 +153,7 @@ public sealed class VpmFlow : IDisposable
     {
         var project = LoadProject();
         var changes = OkOf(Run(() => project.m_RemoveRequest(names.Select(S).ToArray())));
-        OkOf(Run(() => project.m_ApplyPendingChanges(Installer(), changes)));
+        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
     }
 
     public string ProjectFile(string path) => File.ReadAllText(Path.Combine(Project, path));
@@ -160,7 +162,7 @@ public sealed class VpmFlow : IDisposable
 }
 
 // Records the requests vrc-get-vpm makes, and whether get_with_etag found the cache up to date
-public sealed class RecordingHttpClient(crt_VrcGetVpm.mod_Traits.t_HttpClient inner) : crt_VrcGetVpm.mod_Traits.t_HttpClient
+public sealed class RecordingHttpClient(IHttpClient inner) : IHttpClient
 {
     public sealed record Request(Uri Url, string? Etag, bool NotModified);
 

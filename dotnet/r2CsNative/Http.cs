@@ -8,11 +8,34 @@ using t_AsyncRead = VrcGetVpm.crt_FuturesIo.mod_IfStd.t_AsyncRead;
 
 namespace VrcGetVpm;
 
+// vrc-get-vpm's HttpClient (src/traits.rs) as a C# interface, for the callers that choose the
+// client at run time. HttpClientWitness is the witness of HttpClient for it: pass IHttpClient and
+// HttpClientWitness as the type arguments of vrc-get-vpm's functions taking an HttpClient.
+public interface IHttpClient
+{
+    RustTask<crt_Core.mod_Result.s_Result<t_AsyncRead, s_Error>> m_Get(
+        Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers);
+
+    RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+        Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> currentEtag);
+}
+
+public struct HttpClientWitness : crt_VrcGetVpm.mod_Traits.t_HttpClient<IHttpClient>
+{
+    public RustTask<crt_Core.mod_Result.s_Result<t_AsyncRead, s_Error>> m_Get(
+        IHttpClient self, Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers) =>
+        self.m_Get(url, headers);
+
+    public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+        IHttpClient self, Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> currentEtag) =>
+        self.m_GetWithEtag(url, headers, currentEtag);
+}
+
 // vrc-get-vpm `impl HttpClient for reqwest::Client` (src/traits.rs) on System.Net.Http.
 // The reqwest feature is not enabled for the transpiled code; pass this to vrc-get-vpm instead.
 // The HttpClient is given by the caller, which configures the User-Agent, proxy and timeouts like
 // vrc-get does with reqwest::Client::builder().
-public sealed class NetHttpClient(HttpClient client) : crt_VrcGetVpm.mod_Traits.t_HttpClient
+public sealed class NetHttpClient(HttpClient client) : IHttpClient
 {
     // A handler like vrc-get's reqwest::Client: it follows redirects (package zips redirect to
     // GitHub release assets), and does not decompress since reqwest is built without gzip.

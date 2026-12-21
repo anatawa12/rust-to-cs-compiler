@@ -1,0 +1,27 @@
+From 83a75a30022bf019bd1a40c5d6c6158af9c3f970 Mon Sep 17 00:00:00 2001
+From: anatawa12 <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 00:34:45 +0000
+Subject: [PATCH] chore(vpm): exclude MapResultExt for ZipError from r2cs
+
+The only user is extract_zip, which r2cs replaces with a C# implementation,
+and the impl names async_zip types that the transpiled code does not have.
+---
+ vrc-get-vpm/src/utils/mod.rs | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/vrc-get-vpm/src/utils/mod.rs b/vrc-get-vpm/src/utils/mod.rs
+index f5d188dc..80c59dc0 100644
+--- a/vrc-get-vpm/src/utils/mod.rs
++++ b/vrc-get-vpm/src/utils/mod.rs
+@@ -109,6 +109,8 @@ impl<T> MapResultExt<T> for Result<T, reqwest::Error> {
+     }
+ }
+ 
++// used only by extract_zip, which is hand-written in C#
++#[cfg(not(r2cs))]
+ impl<T> MapResultExt<T> for Result<T, ZipError> {
+     type Output = io::Error;
+ 
+-- 
+2.43.0
+

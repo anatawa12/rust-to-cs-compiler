@@ -332,7 +332,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         });
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
-                CsFunctionType::TraitDefaultImpl => {
+                CsFunctionType::TraitDefaultImpl | CsFunctionType::Witness => {
                     self.add_local(
                         Binding::Local(self.eir_sem.to_def(self_param).unwrap()),
                         "self".into(),
@@ -2113,6 +2113,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         )
                     }
                 }
+            }
+            ResolvedFunction::Witness {
+                witness,
+                function_name,
+                generic_sources,
+                generic_args: generics,
+            } => {
+                let reference = generic_args(
+                    function_name,
+                    self.map_cs_type_param_source(&generic_sources, &generics),
+                );
+                code!("default(", witness, ").", reference, "(", join(args, ", "), ")")
             }
             ResolvedFunction::OmitCall { comment } => {
                 let value = args.next().unwrap();

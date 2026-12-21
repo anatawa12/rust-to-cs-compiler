@@ -6,6 +6,7 @@ use crate::codegen::ty::CsTypeOption;
 use crate::codegen::ty::generic_params::CsTypeParamSource;
 use hir::db::HirDatabase;
 use hir::{HasContainer, HasCrate, sym};
+use crate::codegen::witness::WitnessGoal;
 use ra_internal::LangItems;
 
 type TraitRef<'db> = (hir::Trait, Vec<hir::Type<'db>>);
@@ -35,6 +36,13 @@ pub enum ResolvedFunction<'db> {
         generic_sources: Vec<CsTypeParamSource<'db>>,
         generic_args: Vec<hir::Type<'db>>,
         args_map: Option<Vec<ArgSource>>,
+    },
+    /// A function of a witness trait, called on its witness: `default(W).m_F<..>(self, ..)`.
+    Witness {
+        witness: String,
+        function_name: String,
+        generic_sources: Vec<CsTypeParamSource<'db>>,
+        generic_args: Vec<hir::Type<'db>>,
     },
     OmitCall {
         comment: String,
@@ -202,6 +210,32 @@ impl<'db> CodeGenerator<'db> {
             };
         }
 
+        // a function of a witness trait, or of an impl of one
+        let witness_call = match f.container(db) {
+            hir::ItemContainer::Trait(trait_) if self.is_witness_trait(trait_) => {
+                let goal = WitnessGoal::new(trait_, parent_args.clone().unwrap());
+                Some(self.witness_cs(&goal))
+            }
+            hir::ItemContainer::Impl(impl_)
+                if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) =>
+            {
+                Some(self.impl_witness_cs(impl_, parent_args.as_deref().unwrap()))
+            }
+            _ => None,
+        };
+        if let Some(witness) = witness_call {
+            return ResolvedFunction::Witness {
+                witness,
+                function_name: self.function_name(f),
+                generic_sources: self.generic_params_cs_sources(
+                    f.into(),
+                    parent_args.as_deref().unwrap_or(&[]),
+                    &f_args,
+                ),
+                generic_args: f_args,
+            };
+        }
+
         // generic way
         match f.container(db) {
             hir::ItemContainer::Impl(impl_) => {
@@ -211,9 +245,9 @@ impl<'db> CodeGenerator<'db> {
                     ResolvedFunction::Method {
                         trait_: None,
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
+                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
                         generic_args: f_args,
-                        explicit_generics: self.is_transpiled_here(f),
+                        explicit_generics: self.is_transpiled_here(f) || self.has_witness(f),
                         args_map: None,
                     }
                 } else {
@@ -221,7 +255,7 @@ impl<'db> CodeGenerator<'db> {
                         self_ty,
                         trait_: None,
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
+                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
                         generic_args: f_args,
                         args_map: None,
                     }
@@ -230,19 +264,19 @@ impl<'db> CodeGenerator<'db> {
             hir::ItemContainer::Trait(trait_) => {
                 if f.self_param(db).is_some() {
                     ResolvedFunction::Method {
-                        trait_: Some((trait_, parent_args.unwrap())),
+                        trait_: Some((trait_, parent_args.clone().unwrap())),
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
+                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
                         generic_args: f_args,
-                        explicit_generics: self.is_transpiled_here(f),
+                        explicit_generics: self.is_transpiled_here(f) || self.has_witness(f),
                         args_map: None,
                     }
                 } else {
                     ResolvedFunction::Static {
                         self_ty: parent_args.as_ref().unwrap()[0].clone(),
-                        trait_: Some((trait_, parent_args.unwrap())),
+                        trait_: Some((trait_, parent_args.clone().unwrap())),
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
+                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
                         generic_args: f_args,
                         args_map: None,
                     }
@@ -254,7 +288,7 @@ impl<'db> CodeGenerator<'db> {
                 path.push_str(&self.function_name(f));
                 ResolvedFunction::ModuleFunction {
                     function_path: path,
-                    generic_sources: self.generic_params_cs_sources(f.into(), &f_args),
+                    generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
                     generic_args: f_args,
                     args_map: None,
                 }
@@ -291,6 +325,11 @@ impl<'db> CodeGenerator<'db> {
 }
 
 impl CodeGenerator<'_> {
+    /// Whether `f` has witness type parameters, which C# cannot infer.
+    fn has_witness(&self, f: hir::Function) -> bool {
+        !self.witness_goals(f.into(), &[], &[]).is_empty()
+    }
+
     /// Whether `f` is transpiled in this run, so its C# generic parameters are the ones we compute.
     fn is_transpiled_here(&self, f: hir::Function) -> bool {
         f.krate(self.db) == self.krate && !crate::codegen::item_exclusion::is_r2cs_native(f, self.db)

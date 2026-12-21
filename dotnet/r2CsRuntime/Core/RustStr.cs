@@ -199,6 +199,12 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
     public crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)> m_SubstrRange(RustStr substr) => m_AsBytes().m_SubsliceRange(substr.m_AsBytes());
 }
 
+// `impl AsRef<Path> for str`, for the arguments taking `impl AsRef<Path>`
+public partial struct RustStr : crt_Core.mod_Convert.t_AsRef<crt_Std.mod_Path.s_Path>
+{
+    crt_Std.mod_Path.s_Path crt_Core.mod_Convert.t_AsRef<crt_Std.mod_Path.s_Path>.m_AsRef() => crt_Std.mod_Path.s_Path.m_New(this);
+}
+
 public partial struct RustStr
 {
     // Cow::Owned support. This is fake type

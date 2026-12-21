@@ -8,16 +8,23 @@ using s_PathBuf = VrcGetVpm.crt_Std.mod_Path.s_PathBuf;
 namespace VrcGetVpm;
 
 // vrc-get-vpm src/io/tokio.rs.
-// The blanket `impl<T: TokioIoTraitImpl> IoTrait for T` is not transpiled; TokioIo implements it
-// on System.IO instead. Blocking calls run on the thread pool (IoTasks.Run) like tokio::fs does.
+// The blanket `impl<T: TokioIoTraitImpl> IoTrait for T` is not transpiled: its witness
+// Impl_IoTrait_for_T runs TokioIo, on System.IO, with the paths resolved by the
+// TokioIoTraitImpl of T. Blocking calls run on the thread pool (IoTasks.Run) like tokio::fs does.
 public partial class crt_VrcGetVpm
 {
     public partial class mod_Io
     {
         public static partial class mod_Tokio
         {
-            public partial class s_DefaultEnvironmentIo : TokioIo
+            public partial class s_DefaultEnvironmentIo
             {
+                // IoTrait for the hand-written code
+                internal TokioIo Tokio => new(Resolve);
+
+                internal string Resolve(s_Path path) =>
+                    PathString(IoTasks.Unwrap(default(Impl_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path)));
+
                 public static partial s_PathBuf m_GetLocalConfigFolder()
                 {
                     if (Cfg.IsWindows())
@@ -33,14 +40,46 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            public partial class s_DefaultProjectIo : TokioIo
+            public partial class s_DefaultProjectIo
             {
+                // IoTrait for the hand-written code
+                internal TokioIo Tokio => new(Resolve);
+
+                internal string Resolve(s_Path path) =>
+                    PathString(IoTasks.Unwrap(default(Impl_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path)));
             }
 
-            public abstract class TokioIo : t_IoTrait<s_DirEntry, s_ReadDir, s_File>
+            public partial struct Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl> : t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>
+                where W_T_TokioIoTraitImpl : struct, t_TokioIoTraitImpl<P_T>
             {
-                internal string Resolve(s_Path path) =>
-                    PathString(IoTasks.Unwrap(((t_TokioIoTraitImpl)this).m_Resolve(path)));
+                private static TokioIo Io(P_T self) =>
+                    new(path => PathString(IoTasks.Unwrap(default(W_T_TokioIoTraitImpl).m_Resolve(self, path))));
+
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_CreateDirAll(P_T self, s_Path path) => Io(self).m_CreateDirAll(path);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_Write(P_T self, s_Path path, Slice<byte> content) => Io(self).m_Write(path, content);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteSync(P_T self, s_Path path, Slice<byte> content) => Io(self).m_WriteSync(path, content);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteAtomic(P_T self, s_Path path, Slice<byte> content) => Io(self).m_WriteAtomic(path, content);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_RemoveFile(P_T self, s_Path path) => Io(self).m_RemoveFile(path);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_RemoveDir(P_T self, s_Path path) => Io(self).m_RemoveDir(path);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_RemoveDirAll(P_T self, s_Path path) => Io(self).m_RemoveDirAll(path);
+                public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_Rename(P_T self, s_Path from, s_Path to) => Io(self).m_Rename(from, to);
+                public RustTask<crt_Core.mod_Result.s_Result<s_Metadata, s_Error>> m_Metadata(P_T self, s_Path path) => Io(self).m_Metadata(path);
+                public RustTask<crt_Core.mod_Result.s_Result<s_ReadDir, s_Error>> m_ReadDir(P_T self, s_Path path) => Io(self).m_ReadDir(path);
+                public RustTask<crt_Core.mod_Result.s_Result<s_File, s_Error>> m_CreateNew(P_T self, s_Path path) => Io(self).m_CreateNew(path);
+                public RustTask<crt_Core.mod_Result.s_Result<s_File, s_Error>> m_Create(P_T self, s_Path path) => Io(self).m_Create(path);
+                public RustTask<crt_Core.mod_Result.s_Result<s_File, s_Error>> m_Open(P_T self, s_Path path) => Io(self).m_Open(path);
+
+                public RustTask<bool> m_IsFile(P_T self, s_Path path) =>
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>>.m_IsFile(self, path);
+
+                public RustTask<bool> m_IsDir(P_T self, s_Path path) =>
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>>.m_IsDir(self, path);
+            }
+
+            // The operations of IoTrait on the paths given by resolve
+            internal sealed class TokioIo(Func<s_Path, string> resolve)
+            {
+                private string Resolve(s_Path path) => resolve(path);
 
                 // Resolves the path here and runs the blocking operation on the thread pool
                 private RustTask<crt_Core.mod_Result.s_Result<T, s_Error>> Run<T>(s_Path path, Func<string, T> action) =>
@@ -170,12 +209,6 @@ public partial class crt_VrcGetVpm
                     throw new IoErrorException(s_ErrorKind.v_NotFound.instance, $"No such file or directory: {path}");
                 }
 
-                public RustTask<bool> m_IsFile(s_Path path) =>
-                    t_IoTrait<s_DirEntry, s_ReadDir, s_File>.Defaults.m_IsFile(this, path);
-
-                public RustTask<bool> m_IsDir(s_Path path) =>
-                    t_IoTrait<s_DirEntry, s_ReadDir, s_File>.Defaults.m_IsDir(this, path);
-
                 public RustTask<crt_Core.mod_Result.s_Result<s_ReadDir, s_Error>> m_ReadDir(s_Path path) =>
                     Run(path, resolved => new s_ReadDir(new DirectoryInfo(resolved).GetFileSystemInfos()));
 
@@ -234,7 +267,7 @@ public partial class crt_VrcGetVpm
                         : crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>>.v_None.instance);
             }
 
-            public partial class s_DirEntry : t_DirEntry
+            public partial class s_DirEntry
             {
                 private readonly FileSystemInfo _info;
 

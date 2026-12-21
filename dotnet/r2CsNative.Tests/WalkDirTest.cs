@@ -4,6 +4,10 @@ using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using s_PathBuf = VrcGetVpm.crt_Std.mod_Path.s_PathBuf;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using DirEntry = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DirEntry;
+using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_TokioIoTraitImpl_for_DefaultProjectIo>;
+using DirEntryWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_DirEntry_for_DirEntry;
+using ReadDir = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_ReadDir;
+using FileStream = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
 
 namespace r2CsNative.Tests;
 
@@ -26,7 +30,7 @@ public sealed class WalkDirTest : IDisposable
         try
         {
             var io = DefaultProjectIo.m_New(s_Path.m_New(((crt_Alloc.mod_String.s_String)_root).m_AsStr()));
-            var stream = crt_VrcGetVpm.mod_Utils.m_WalkDirRelative(io, new[] { P("Assets"), P("Missing") }.AsEnumerable().GetEnumerator());
+            var stream = crt_VrcGetVpm.mod_Utils.m_WalkDirRelative<DefaultProjectIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(io, new[] { P("Assets"), P("Missing") }.AsEnumerable().GetEnumerator());
             var found = TestTasks.Run(async () =>
             {
                 var result = new List<(string, bool)>();

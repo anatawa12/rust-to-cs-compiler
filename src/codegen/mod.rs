@@ -15,6 +15,7 @@ mod id_map;
 pub mod item_exclusion;
 pub mod names;
 pub mod ty;
+mod witness;
 
 #[path = "."]
 mod simple_extensions {
@@ -64,6 +65,8 @@ pub struct CodeGenerator<'db> {
     type_map: TyMap<'db>,
     /// String literals by their C# field name (see `literals`).
     string_literals: RefCell<BTreeMap<String, String>>,
+    /// The names of the witness type parameters in scope (see `witness`).
+    witness_env: RefCell<Vec<HashSet<String>>>,
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -107,6 +110,7 @@ impl<'db> CodeGenerator<'db> {
             special_types: RefCell::new(HashMap::new()),
             type_map: TyMap::new(),
             string_literals: RefCell::new(BTreeMap::new()),
+            witness_env: RefCell::new(Vec::new()),
         }
     }
 }
@@ -124,7 +128,7 @@ impl<'db> CodeGenerator<'db> {
                 continue;
             }
             for impl_ in module.impl_defs(db) {
-                if !should_emit(impl_, db) {
+                if !should_emit(impl_, db) || self.is_witness_impl(impl_) {
                     continue;
                 }
                 let self_ty = impl_.self_ty(db);
@@ -160,6 +164,13 @@ impl<'db> CodeGenerator<'db> {
         for def in module.declarations(db) {
             if let ModuleDef::Trait(t) = def {
                 self.emit_trait(out, t);
+            }
+        }
+
+        // Emit the witness structs of the impls of witness traits
+        for impl_ in module.impl_defs(db) {
+            if self.is_witness_impl(impl_) {
+                self.emit_witness_impl(out, impl_);
             }
         }
 
@@ -204,9 +215,134 @@ impl<'db> CodeGenerator<'db> {
         out.close_brace();
     }
 
+    /// Whether the impl is of a witness trait, emitted as a witness struct.
+    fn is_witness_impl(&self, impl_: Impl) -> bool {
+        impl_.trait_(self.db).is_some_and(|t| self.is_witness_trait(t))
+    }
+
+    /// Emits the witness struct of an impl of a witness trait (see `witness`).
+    #[tracing::instrument(skip(self, out), fields(
+        impl_trait = ?impl_.trait_(self.db).as_ref().map(|x| x.debug_display(self.db)),
+        impl_self = %impl_.self_ty(self.db).debug_display(self.db),
+    ))]
+    fn emit_witness_impl(&self, out: &mut Code, impl_: Impl) {
+        let db = self.db;
+        if !should_emit(impl_, db) {
+            return;
+        }
+        let trait_ref = impl_.trait_ref(db).unwrap();
+        let trait_ = trait_ref.trait_();
+        let name = self.impl_witness_name(impl_);
+        let self_ty = impl_.self_ty(db);
+        if self_ty.as_type_param(db).is_some() {
+            // TODO: transpile blanket impls. Their bodies have been hand-written, as they were not
+            // transpiled before witnesses (an impl was emitted in the class of its self type).
+            out.wln(format!("// blanket impl {name}: hand-written"));
+            return;
+        }
+        // the methods of an r2cs_native type are hand-written in its class
+        let native_self = self_ty.as_adt().is_some_and(|adt| is_r2cs_native(adt, db));
+        let (tp_names, constraints) = self.generic_def_params_cs(impl_.into());
+        let iface = self.cs_path_with_args(trait_, trait_ref.generic_types(db));
+        let _env = self.witness_env_scope(&self.witness_goals(impl_.into(), &[], &[]));
+
+        out.wln(format!(
+            "public partial struct {name}{} : {iface}",
+            self.format_generics(&tp_names)
+        ));
+        out.indent();
+        for constraint in constraints {
+            out.w("where ").wln(constraint);
+        }
+        out.dedent();
+        out.open_brace();
+
+        for item in impl_.items(db) {
+            if let AssocItem::Function(f) = item
+                && native_self
+            {
+                self.emit_native_forwarder(out, f, &self.rust_type_to_cs(&self_ty));
+            } else if let AssocItem::Function(f) = item
+                && self_ty.is_never()
+                && f.has_self_param(db)
+            {
+                // `self` of `!` has no value: the method is never called
+                let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+                self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+                out.wln("");
+                out.indent();
+                out.wln("=> throw new System.InvalidOperationException(\"a value of !\");");
+                out.dedent();
+            } else if let AssocItem::Function(f) = item {
+                self.emit_function_inner(out, f, Some(impl_), CsFunctionType::Witness);
+            } else if let AssocItem::Const(c) = item {
+                self.emit_const(out, c);
+            } else if let AssocItem::TypeAlias(alias) = item {
+                out.w("// Alias ")
+                    .w(alias.name(db).as_str())
+                    .w(" = ")
+                    .w(self.rust_type_to_cs(&alias.ty(db)))
+                    .wln("");
+            }
+        }
+
+        // the default methods not in the impl, forwarded to `Defaults`
+        let implemented_fns = (impl_.items(db).iter())
+            .filter_map(|item| item.as_function())
+            .map(|f| f.name(db).symbol().clone())
+            .collect::<HashSet<_>>();
+        let trait_args = trait_ref.generic_types(db).flatten().collect::<Vec<_>>();
+        let defaults = generic_args(
+            format!("{iface}.Defaults"),
+            (self.trait_env_goals(trait_).iter())
+                .map(|goal| self.witness_cs(&goal.instantiate(db, &trait_args))),
+        );
+        for f in (trait_.items(db).iter())
+            .filter_map(|x| x.as_function())
+            .filter(|f| !implemented_fns.contains(f.name(db).symbol()))
+        {
+            self.emit_wrapper_fn(out, &trait_ref, f, impl_, &defaults, CsFunctionType::Witness);
+        }
+
+        out.close_brace();
+        out.blank_line();
+    }
+
+    /// A function of a witness struct calling the hand-written method of the same name in the class
+    /// of an r2cs_native type.
+    fn emit_native_forwarder(&self, out: &mut Code, f: hir::Function, class_cs: &str) {
+        let db = self.db;
+        if !should_emit(f, db) {
+            return;
+        }
+        let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+        let (tp_names, _) = self.generic_def_params_cs(f.into());
+        let params = (f.params_without_self(db).iter().enumerate())
+            .map(|(i, param)| {
+                (param.name(db))
+                    .map(|n| names::local_name(n.as_str(), 0))
+                    .unwrap_or_else(|| format!("p_{i}"))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let target = if f.has_self_param(db) { "self" } else { class_cs };
+        self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+        out.wln("");
+        out.indent();
+        out.wln(format!(
+            "=> {target}.{}{}({params});",
+            self.function_name(f),
+            self.format_generics(&tp_names)
+        ));
+        out.dedent();
+    }
+
     #[tracing::instrument(skip(self, out), fields(adt = ?adt.debug_display(self.db)))]
     fn emit_adt_with_impls(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
         let db = self.db;
+        let impls = &(impls.iter().copied())
+            .filter(|&impl_| !self.is_witness_impl(impl_))
+            .collect::<Vec<_>>();
 
         if !should_emit(adt, db) {
             out.wln(format!("// Omit {}", adt.name(db).as_str()));
@@ -634,12 +770,13 @@ impl<'db> CodeGenerator<'db> {
     ) {
         let db = self.db;
         let self_def = hir::GenericDef::from(f);
+        let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
 
         let type_args = self_def.type_args_maps_trait_to_this_impl(db, trait_ref);
         let generics = generic_args(
             "".into(),
             self.map_cs_type_param_source(
-                &self.generic_params_cs_sources(f.into(), &[]),
+                &self.generic_params_cs_sources(f.into(), &[], &[]),
                 &generic_types(&self_def.params0(db))
                     .map(|param| param.ty(db))
                     .collect::<Vec<_>>(),
@@ -649,7 +786,10 @@ impl<'db> CodeGenerator<'db> {
         let params = (f.assoc_fn_params(db).iter().enumerate())
             .map(|(i, param)| {
                 if param.name(db).is_some_and(|n| n == sym::self_) {
-                    "this".into()
+                    match function_type {
+                        CsFunctionType::Witness => "self".into(),
+                        _ => "this".into(),
+                    }
                 } else {
                     param
                         .name(db)
