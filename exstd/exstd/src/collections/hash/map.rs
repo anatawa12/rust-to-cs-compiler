@@ -71,10 +71,6 @@ impl<K, V> HashMap<K, V> {
     pub fn into_values(self) -> impl Iterator<Item = V> {
         self.map.into_values()
     }
-
-    pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
-        self.map.extend(iterable)
-    }
 }
 
 // the bounds of std (`K: Eq + Hash`, `Q: Hash + Eq`). The keys are compared at runtime by the
@@ -119,11 +115,18 @@ impl<K: Eq, V> HashMap<K, V> {
     }
 }
 
-impl<K, V> FromIterator<(K, V)> for HashMap<K, V> {
+// TODO: the `Hash` bounds of std (`K: Eq + Hash`)
+impl<K: Eq, V> FromIterator<(K, V)> for HashMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> HashMap<K, V> {
         HashMap {
             map: IndexMap::from_iter(iterable),
         }
+    }
+}
+
+impl<K: Eq, V> Extend<(K, V)> for HashMap<K, V> {
+    fn extend<T: IntoIterator<Item = (K, V)>>(&mut self, iter: T) {
+        self.map.extend(iter)
     }
 }
 

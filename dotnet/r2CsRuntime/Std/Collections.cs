@@ -32,11 +32,3 @@ public static partial class crt_Std
     }
 }
 
-public static class HashMapCollectExt
-{
-    extension<K, V, E>(crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E>)
-    {
-        public static crt_Core.mod_Result.s_Result<crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>, E> m_FromIter(IEnumerator<crt_Core.mod_Result.s_Result<(K, V), E>> iterator) =>
-            IterHelper.CollectResult<(K, V), E, crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>>(iterator, crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, V>.m_FromIter);
-    }
-}

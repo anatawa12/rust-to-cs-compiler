@@ -59,7 +59,7 @@ public class HashMapTest
     [Fact]
     public void HashSetOperations()
     {
-        var set = Set.s_HashSet<RustStr>.m_FromIter(new[] { Str("a"), Str("b"), Str("a") }.m_IntoIter()); // the caller calls into_iter
+        var set = default(Set.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_HashSet_T<RustStr, StrEq, StrPartialEq>).m_FromIter(new[] { Str("a"), Str("b"), Str("a") }.m_IntoIter()); // the caller calls into_iter
         Assert.Equal(2u, (uint)set.m_Len());
         Assert.True(set.m_Contains<RustStr, StrEq, StrPartialEq, StrEq, StrPartialEq>(Str("b")));
         Assert.False(set.m_Insert<StrEq, StrPartialEq>(Str("b")));

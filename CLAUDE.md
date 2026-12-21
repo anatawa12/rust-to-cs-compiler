@@ -37,6 +37,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
         - 型パラメータを持たない impl に限り、ADT のクラスに witness へ転送する演算子、`Equals`、`CompareTo` (`IComparable<T>`) を出力する (手書きの C# 向け)。
         - witness の名前では、`Self` をデフォルトに持つ trait の型引数 (`PartialEq<Rhs = Self>` の `Rhs`) が `Self` と同じなら省く (`Impl_Core_Cmp_PartialEq_for_String`、`Impl_Core_Cmp_PartialEq_str_for_String`)。
         - excore の中では、derive と演算子は本物の core の trait を使い、excore の impl は excore の trait を実装する。excore の総称的なコードでは演算子でなくパスで呼ぶ (`PartialEq::ne(&a, &b)`)。
+      - `FromIterator` / `Extend` は witness。`collect()` は `default(W_B_FromIterator).m_FromIter(iter)` になる。Rust で書けない impl (`Option` / `Result` への `collect`、`VecDeque`、`FuturesUnordered`) の witness は手書き (`Core/CollectImpls.cs` など)。`()` を返す witness のメソッドは C# で `void` になり interface と合わないので、`impl FromIterator<()> for ()` はまだない。
         - TODO: map / set のキーの比較は、まだ C# の `Equals` で実行時に行う (`TraitHelper.Eq`、IndexMap の `key_eq`)。メソッドは `K: Eq` の制約を持つが、使っていない。Hash の段階で `Hash` / `Equivalent` / `Borrow` と合わせて witness に移す。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
@@ -44,7 +45,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_VrcGetVpm_Io_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
-  - `#[derive]` の impl は ra では型パラメータを持たないので、ADT の型パラメータと、それぞれへの derive した trait の制約を付けて出力する。ADT で無視する型パラメータ (hasher の `S` など) に渡す impl の型パラメータも無視する。
+  - `#[derive]` の impl は ra では型パラメータを持たないので、ADT の型パラメータと、それぞれへの derive した trait の制約 (と ADT が宣言した制約) を付けて出力する。ADT で無視する型パラメータ (hasher の `S` など) に渡す impl の型パラメータも無視する。
   - witness trait のデフォルトメソッドに `r2cs_native` を付けると、`Defaults` の `partial` メソッドになる (trait の interface と `Defaults` は `partial`)。
   - witness を型パラメータに取る手書きの拡張メソッドは、C# 14 の `extension` ブロックではなく従来の static の拡張メソッドで書く (ブロックのメソッドは型引数を明示した呼び出しが解決されない)。 値が C# の型に消去される trait (`Iterator` など、またはそれを supertrait に持つ `Itertools` など) のメソッドでは、受け手の型引数が推論されなくなるので、型引数の先頭に受け手の要素の型 (`Iterator` / `Stream` の `Item`、`Future` の `Output`) を取る (`m_MaxByKey<T, B, W_B_Ord, …>(this IEnumerator<T> self, …)`、`m_Cloned<Item, T, W_T_Clone>`)。トランスパイラが呼び出しに足す (`erased_receiver_type_arg`)。
   - witness trait の `dyn Trait` は、`self` を取らないメソッドの interface `d_Trait<…>` になる。`&T` や `Box<T>` から変換するところで、値と witness を `d_Trait<…>.Of<T, W>` に包む。`dyn Trait` 自身の witness は `Impl_Trait_for_Dyn_Trait<…>`。supertrait、関連型、`Self: Sized` のメソッドを持つ trait の `dyn` と、`impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。

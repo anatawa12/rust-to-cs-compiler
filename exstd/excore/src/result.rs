@@ -76,3 +76,14 @@ impl<T, E> Result<T, E> {
         }
     }
 }
+
+// collects the `Ok` values until the first `Err`; the iterator adapter is hand-written
+// (`Core/CollectImpls.cs`)
+#[cfg_attr(r2cs, r2cs_native)]
+impl<T, E, V: crate::iter::traits::collect::FromIterator<T>>
+    crate::iter::traits::collect::FromIterator<Result<T, E>> for Result<V, E>
+{
+    fn from_iter<I: IntoIterator<Item = Result<T, E>>>(_iter: I) -> Result<V, E> {
+        loop {}
+    }
+}

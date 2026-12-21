@@ -50,9 +50,8 @@ impl<K, V> IndexMap<K, V> {
             .find(hash, |i| key_eq(&self.entries[i].key, key))
     }
 
-    /// Not in indexmap. `insert` without the bounds, for `extend` and std's `HashMap`.
-    // TODO: the bounds of `Extend` / `FromIterator` (`K: Hash + Eq`), with the comparisons by the
-    //  witnesses
+    /// Not in indexmap. `insert` without the bounds, for `VacantEntry::insert` of std's `HashMap`.
+    // TODO: with the witnesses of `Hash`
     #[doc(hidden)]
     pub fn insert_unbounded(&mut self, key: K, value: V) -> Option<V> {
         let hash = hash_of(&key);
@@ -226,12 +225,6 @@ impl<K, V> IndexMap<K, V> {
     pub fn into_values(self) -> impl Iterator<Item = V> {
         self.entries.into_iter().map(|b| b.value)
     }
-
-    pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
-        for (key, value) in iterable {
-            self.insert_unbounded(key, value);
-        }
-    }
 }
 
 // the bounds of indexmap. The keys are compared at runtime (`key_eq`) for now.
@@ -242,11 +235,20 @@ impl<K: Eq, V> IndexMap<K, V> {
     }
 }
 
-impl<K, V> FromIterator<(K, V)> for IndexMap<K, V> {
+// TODO: the `Hash` bounds of indexmap (`K: Hash + Eq`)
+impl<K: Eq, V> FromIterator<(K, V)> for IndexMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> IndexMap<K, V> {
         let mut map = IndexMap::new();
         map.extend(iterable);
         map
+    }
+}
+
+impl<K: Eq, V> Extend<(K, V)> for IndexMap<K, V> {
+    fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, iterable: I) {
+        for (key, value) in iterable {
+            self.insert(key, value);
+        }
     }
 }
 

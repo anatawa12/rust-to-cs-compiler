@@ -24,7 +24,7 @@ public static partial class crt_Alloc
             public RustStr m_Deref() => m_AsStr();
             // C# string interpolation of `{s}` (Display) calls ToString
             public override string ToString() => m_AsStr().ToString();
-            public void m_Push(Rune rune) => m_PushStr(rune.EncodeUtf8());
+            public partial void m_Push(Rune l_ch_0) => m_PushStr(l_ch_0.EncodeUtf8());
         }
     }
 }

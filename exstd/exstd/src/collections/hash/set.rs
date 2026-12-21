@@ -6,8 +6,8 @@ pub struct HashSet<T> {
 }
 
 impl<T> HashSet<T> {
-    // `insert` without the bounds, for `extend`
-    // TODO: the bounds of `Extend` / `FromIterator` (`T: Eq + Hash`)
+    // `insert` without the bounds
+    // TODO: with the witnesses of `Hash`
     fn insert_unbounded(&mut self, value: T) -> bool {
         if self.map.contains_key(&value) {
             false
@@ -53,12 +53,6 @@ impl<T> HashSet<T> {
     pub fn drain(&mut self) -> impl Iterator<Item = T> {
         core::mem::take(&mut self.map).into_keys()
     }
-
-    pub fn extend(&mut self, iterable: impl IntoIterator<Item = T>) {
-        for value in iterable {
-            self.insert_unbounded(value);
-        }
-    }
 }
 
 // the bounds of std (`T: Eq + Hash`, `Q: Hash + Eq`). The values are compared at runtime by the
@@ -79,11 +73,20 @@ impl<T: Eq> HashSet<T> {
     }
 }
 
-impl<T> FromIterator<T> for HashSet<T> {
+// TODO: the `Hash` bounds of std (`T: Eq + Hash`)
+impl<T: Eq> FromIterator<T> for HashSet<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iterable: I) -> HashSet<T> {
         let mut set = HashSet::new();
         set.extend(iterable);
         set
+    }
+}
+
+impl<T: Eq> Extend<T> for HashSet<T> {
+    fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+        for value in iter {
+            self.insert(value);
+        }
     }
 }
 

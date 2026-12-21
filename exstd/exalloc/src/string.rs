@@ -8,6 +8,11 @@ impl String {
     pub fn as_str(&self) -> &str {
         panic!()
     }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    pub fn push(&mut self, _ch: char) {
+        panic!()
+    }
 }
 
 impl String {
@@ -107,5 +112,53 @@ impl excore::hash::Hash for String {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
         // same as Hash for str, which is hand-written in C#
         state.write_str(self.as_str())
+    }
+}
+
+impl FromIterator<char> for String {
+    fn from_iter<I: IntoIterator<Item = char>>(iter: I) -> String {
+        let mut result = String::new();
+        result.extend(iter);
+        result
+    }
+}
+
+impl<'a> FromIterator<&'a str> for String {
+    fn from_iter<I: IntoIterator<Item = &'a str>>(iter: I) -> String {
+        let mut result = String::new();
+        result.extend(iter);
+        result
+    }
+}
+
+impl FromIterator<String> for String {
+    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> String {
+        let mut result = String::new();
+        result.extend(iter);
+        result
+    }
+}
+
+impl Extend<char> for String {
+    fn extend<I: IntoIterator<Item = char>>(&mut self, iter: I) {
+        for ch in iter {
+            self.push(ch);
+        }
+    }
+}
+
+impl<'a> Extend<&'a str> for String {
+    fn extend<I: IntoIterator<Item = &'a str>>(&mut self, iter: I) {
+        for s in iter {
+            self.push_str(s);
+        }
+    }
+}
+
+impl Extend<String> for String {
+    fn extend<I: IntoIterator<Item = String>>(&mut self, iter: I) {
+        for s in iter {
+            self.push_str(s.as_str());
+        }
     }
 }

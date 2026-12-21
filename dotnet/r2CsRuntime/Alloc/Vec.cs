@@ -9,13 +9,10 @@ public static partial class crt_Alloc
     public static partial class mod_Vec
     {
         public partial class s_Vec<P_T> : IEnumerable<P_T>,
-            crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, s_Vec<P_T>.Statics, P_T>,
             crt_Core.mod_Default.t_Default<s_Vec<P_T>, s_Vec<P_T>.Statics>, crt_Core.mod_Fmt.t_Debug
         {
-            public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, Statics, P_T>.Statics,
-                crt_Core.mod_Default.t_Default<s_Vec<P_T>, Statics>.Statics
+            public struct Statics : crt_Core.mod_Default.t_Default<s_Vec<P_T>, Statics>.Statics
             {
-                public s_Vec<P_T> m_FromIter(IEnumerator<P_T> iterator) => s_Vec<P_T>.m_FromIter(iterator);
                 public s_Vec<P_T> m_Default() => s_Vec<P_T>.m_Default();
             }
 
@@ -249,17 +246,3 @@ public static partial class SliceExtensions
     }
 }
 
-public static class VecCollectExt
-{
-    extension<T, E>(crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E>)
-    {
-        public static crt_Core.mod_Result.s_Result<crt_Alloc.mod_Vec.s_Vec<T>, E> m_FromIter(IEnumerator<crt_Core.mod_Result.s_Result<T, E>> iterator) =>
-            IterHelper.CollectResult(iterator, crt_Alloc.mod_Vec.s_Vec<T>.m_FromIter);
-    }
-
-    extension<T>(crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<T>>)
-    {
-        public static crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<T>> m_FromIter(IEnumerator<crt_Core.mod_Option.s_Option<T>> iterator) =>
-            IterHelper.CollectOption(iterator, crt_Alloc.mod_Vec.s_Vec<T>.m_FromIter);
-    }
-}

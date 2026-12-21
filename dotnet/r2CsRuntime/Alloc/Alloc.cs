@@ -8,13 +8,20 @@ public static partial class crt_Alloc
     {
         public static class mod_VecDeque
         {
-            public class s_VecDeque<T> : IEnumerable<T>,
-                crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<T>, s_VecDeque<T>.Statics, T>
+            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_T_for_VecDeque_T<P_T>
+                : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<P_T>, P_T>
             {
-                public struct Statics : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<T>, Statics, T>.Statics
-                {
-                    public s_VecDeque<T> m_FromIter(IEnumerator<T> iterator) => s_VecDeque<T>.m_FromIter(iterator);
-                }
+                public s_VecDeque<P_T> m_FromIter(IEnumerator<P_T> iter) => s_VecDeque<P_T>.m_FromIter(iter);
+            }
+
+            public partial struct Impl_Core_Iter_Traits_Collect_Extend_T_for_VecDeque_T<P_T>
+                : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_Extend<s_VecDeque<P_T>, P_T>
+            {
+                public void m_Extend(s_VecDeque<P_T> self, IEnumerator<P_T> iter) => self.m_Extend(iter);
+            }
+
+            public class s_VecDeque<T> : IEnumerable<T>
+            {
 
                 private T[] _buffer = Array.Empty<T>();
                 private int _head;

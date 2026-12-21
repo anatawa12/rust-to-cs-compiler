@@ -118,6 +118,7 @@ impl<'db> CodeGenerator<'db> {
             ("crt_Core", ["io", "write"], "Write")
                 | ("crt_Core", ["clone"], "Clone")
                 | ("crt_Core", ["cmp"], "PartialEq" | "Eq" | "PartialOrd" | "Ord")
+                | ("crt_Core", ["iter", "traits", "collect"], "FromIterator" | "Extend")
         )
     }
 
@@ -135,6 +136,25 @@ impl<'db> CodeGenerator<'db> {
             return None;
         }
         ["PartialEq", "Eq", "PartialOrd", "Ord"]
+            .into_iter()
+            .find(|&name| trait_.name(db).as_str() == name)
+    }
+
+    /// The name of `FromIterator` or `Extend` of core, of the real core or of excore.
+    pub fn core_iter_trait_name(&self, trait_: hir::Trait) -> Option<&'static str> {
+        let db = self.db;
+        if self.crate_cs_name(trait_.krate(db)) != "crt_Core" {
+            return None;
+        }
+        let module = trait_.module(db);
+        let path = (module.path_to_root(db).into_iter().rev())
+            .filter_map(|m| m.name(db))
+            .map(|n| n.as_str().to_owned())
+            .collect::<Vec<_>>();
+        if path != ["iter", "traits", "collect"] {
+            return None;
+        }
+        ["FromIterator", "Extend"]
             .into_iter()
             .find(|&name| trait_.name(db).as_str() == name)
     }

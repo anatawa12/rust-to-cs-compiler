@@ -126,3 +126,14 @@ impl<T> Default for Option<T> {
         Option::None
     }
 }
+
+// collects the `Some` values until the first `None`; the iterator adapter is hand-written
+// (`Core/CollectImpls.cs`)
+#[cfg_attr(r2cs, r2cs_native)]
+impl<T, V: crate::iter::traits::collect::FromIterator<T>>
+    crate::iter::traits::collect::FromIterator<Option<T>> for Option<V>
+{
+    fn from_iter<I: IntoIterator<Item = Option<T>>>(_iter: I) -> Option<V> {
+        Option::None
+    }
+}

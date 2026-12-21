@@ -130,13 +130,16 @@ impl<'db> CodeGenerator<'db> {
             && let Some(_trait_params) =
                 resolve_trait_impl(f, iterator_trait, parent_args.as_deref(), db)
         {
-            return ResolvedFunction::Static {
-                self_ty: f_args[0].clone(),
-                trait_: None,
+            // the witness of `B: FromIterator<Self::Item>`
+            let goal = (self.witness_goals(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args))
+                .into_iter()
+                .find(|goal| self.core_iter_trait_name(goal.trait_) == Some("FromIterator"))
+                .expect("the FromIterator bound of collect");
+            return ResolvedFunction::Witness {
+                witness: self.witness_cs(&goal),
                 function_name: "m_FromIter/*collect*/".into(),
                 generic_sources: Vec::new(),
                 generic_args: Vec::new(),
-                args_map: None,
             };
         }
 

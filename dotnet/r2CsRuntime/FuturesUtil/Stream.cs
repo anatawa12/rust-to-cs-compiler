@@ -132,6 +132,15 @@ public static partial class crt_FuturesUtil
     {
         public static partial class mod_FuturesUnordered
         {
+            // `impl<Fut> FromIterator<Fut> for FuturesUnordered<Fut>`. The C# type also has the
+            // output type, which the struct cannot name: the method infers it, and the struct
+            // does not implement the interface (it is only called directly).
+            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_Fut_for_FuturesUnordered_Fut<P_Fut>
+            {
+                public s_FuturesUnordered<RustTask<T>, T> m_FromIter<T>(IEnumerator<RustTask<T>> iter) =>
+                    s_FuturesUnordered<RustTask<T>, T>.m_FromIter(iter);
+            }
+
             // The futures start on the first m_Next after they are pushed, as Rust polls them then.
             // The C# type has the output type as the second type parameter.
             public sealed class s_FuturesUnordered<P_Fut, P_T> : crt_FuturesCore.mod_Stream.t_Stream<P_T>

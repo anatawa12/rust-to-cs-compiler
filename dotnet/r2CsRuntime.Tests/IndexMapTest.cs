@@ -90,7 +90,7 @@ public class IndexMapTest
     public void FromIterKeysValuesRetain()
     {
         var pairs = new List<(RustStr, uint)> { (Str("x"), 1), (Str("y"), 2), (Str("x"), 3) };
-        var map = Map.s_IndexMap<RustStr, uint>.m_FromIter(pairs.GetEnumerator());
+        var map = default(Map.Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_IndexMap_K_V<RustStr, uint, StrEq, StrPartialEq>).m_FromIter(pairs.GetEnumerator());
         Assert.Equal("x,y", Keys(map));
         Assert.Equal(3u, Unwrap(map.m_Get(Str("x"))));
         Assert.Equal(new uint[] { 3, 2 }, Enumerate(map.m_Values()));

@@ -108,3 +108,21 @@ mod partial_eq {
         }
     }
 }
+
+impl<T> FromIterator<T> for Vec<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Vec<T> {
+        let mut result = Vec::<T>::new();
+        for item in iter {
+            result.push(item);
+        }
+        result
+    }
+}
+
+impl<T> Extend<T> for Vec<T> {
+    fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+        for item in iter {
+            self.push(item);
+        }
+    }
+}

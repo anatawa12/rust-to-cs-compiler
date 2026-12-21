@@ -350,10 +350,30 @@ public partial class crt_VrcGetVpm
                     return new s_JsonObject(obj, RootPath);
                 }
 
-                public static s_JsonObject m_FromIter(IEnumerator<(RustStr, RustStr)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
-                public static s_JsonObject m_FromIter(IEnumerator<(RustStr, s_String)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
-                public static s_JsonObject m_FromIter(IEnumerator<(s_String, s_String)> iterator) => FromPairs(iterator, k => k.ToString(), v => v.ToString());
-                public static s_JsonObject m_FromIter(IEnumerator<(s_String, s_JsonValue)> iterator) => FromPairs(iterator, k => k.ToString(), v => v._json);
+                internal static s_JsonObject FromIter<K, V>(IEnumerator<(K, V)> iterator) =>
+                    FromPairs(iterator, k => k!.ToString()!, v => JsonOf(v));
+
+                // the values of `IntoJsonValue` (a trait of this r2cs_native module, so not a witness)
+                internal static object? JsonOf<T>(T value) => value switch
+                {
+                    s_JsonValue json => json._json,
+                    RustStr or s_String => value.ToString(),
+                    _ => throw new NotSupportedException($"IntoJsonValue is not implemented for {typeof(T)}"),
+                };
+            }
+
+            // `impl<K: Into<String>, V: IntoJsonValue> FromIterator<(K, V)> for JsonObject`
+            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_JsonObject<P_K, P_V>
+                : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_JsonObject, (P_K, P_V)>
+            {
+                public s_JsonObject m_FromIter(IEnumerator<(P_K, P_V)> iter) => s_JsonObject.FromIter(iter);
+            }
+
+            // `impl<T: IntoJsonValue> FromIterator<T> for JsonArray`
+            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_T_for_JsonArray<P_T>
+                : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_JsonArray, P_T>
+            {
+                public s_JsonArray m_FromIter(IEnumerator<P_T> iter) => s_JsonArray.FromIter(iter);
             }
 
             public sealed partial class s_JsonArray
@@ -382,9 +402,7 @@ public partial class crt_VrcGetVpm
                     return new s_JsonArray(list, RootPath);
                 }
 
-                public static s_JsonArray m_FromIter(IEnumerator<RustStr> iterator) => FromValues(iterator, x => x.ToString());
-                public static s_JsonArray m_FromIter(IEnumerator<s_String> iterator) => FromValues(iterator, x => x.ToString());
-                public static s_JsonArray m_FromIter(IEnumerator<s_JsonValue> iterator) => FromValues(iterator, x => x._json);
+                internal static s_JsonArray FromIter<T>(IEnumerator<T> iterator) => FromValues(iterator, s_JsonObject.JsonOf);
             }
 
             public sealed partial class s_JsonError(string message) : t_Display

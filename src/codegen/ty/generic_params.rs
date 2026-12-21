@@ -268,7 +268,16 @@ impl<'db> CodeGenerator<'db> {
             if param.is_ignored(db) {
                 continue;
             }
-            let mut bounds = param.trait_bounds_with_args(db);
+            let derive = matches!(def, hir::GenericDef::Impl(impl_) if impl_.is_builtin_derive());
+            // the parameters of a builtin derive impl are those of the type: only the bounds
+            // declared on the type, not those `trait_bounds_with_args` gathers from its impls
+            let mut bounds = if derive {
+                (param.trait_bounds_with_args_self(db).into_iter())
+                    .filter(|&(trait_, _)| !crate::codegen::ty::ignored_trait(trait_, db))
+                    .collect()
+            } else {
+                param.trait_bounds_with_args(db)
+            };
             for instance in collect_assoc_type_params(param, param.ty(db), db) {
                 if let itertools::Either::Left(nested) =
                     param.trait_bounds_of_nested_type_with_args(&instance, db)

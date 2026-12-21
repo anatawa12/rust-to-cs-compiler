@@ -3,6 +3,8 @@ using static r2CsRuntime.Helpers;
 using Opt = VrcGetVpm.crt_Core.mod_Option;
 using Res = VrcGetVpm.crt_Core.mod_Result;
 using Vec = VrcGetVpm.crt_Alloc.mod_Vec;
+using CollectResultVec = VrcGetVpm.crt_Core.mod_Result.Impl_Core_Iter_Traits_Collect_FromIterator_Result_T_E_for_Result_V_E<int, string, VrcGetVpm.crt_Alloc.mod_Vec.s_Vec<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
+using CollectOptionVec = VrcGetVpm.crt_Core.mod_Option.Impl_Core_Iter_Traits_Collect_FromIterator_Option_T_for_Option_V<int, VrcGetVpm.crt_Alloc.mod_Vec.s_Vec<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
 
 namespace r2CsRuntime.Tests;
 
@@ -67,12 +69,12 @@ public class IterTest
     public void CollectResultStopsAtFirstErr()
     {
         var consumed = 0;
-        var ok = Res.s_Result<Vec.s_Vec<int>, string>.m_FromIter(Range(3).m_Map(x => Ok(x)));
+        var ok = default(CollectResultVec).m_FromIter(Range(3).m_Map(x => Ok(x)));
         Assert.Equal(new[] { 0, 1, 2 }, ToList(Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Ok>(ok.Value).f_0.m_Iter()));
 
         var results = new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e1"), Ok(2), Err<int>("e2") }.m_Iter()
             .m_Map(x => { consumed++; return x; });
-        var err = Res.s_Result<Vec.s_Vec<int>, string>.m_FromIter(results);
+        var err = default(CollectResultVec).m_FromIter(results);
         Assert.Equal("e1", Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Err>(err.Value).f_0);
         Assert.Equal(2, consumed);
     }
@@ -80,9 +82,9 @@ public class IterTest
     [Fact]
     public void CollectOption()
     {
-        var some = Opt.s_Option<Vec.s_Vec<int>>.m_FromIter(Range(2).m_Map(Some));
+        var some = default(CollectOptionVec).m_FromIter(Range(2).m_Map(Some));
         Assert.Equal(2u, (uint)Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_Some>(some.Value).f_0.m_Len());
-        var none = Opt.s_Option<Vec.s_Vec<int>>.m_FromIter(Range(3).m_Map(x => x == 1 ? None<int>() : Some(x)));
+        var none = default(CollectOptionVec).m_FromIter(Range(3).m_Map(x => x == 1 ? None<int>() : Some(x)));
         Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_None>(none.Value);
     }
 
