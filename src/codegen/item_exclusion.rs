@@ -130,6 +130,7 @@ impl R2csHasAttrBlanket for hir::Function {}
 impl R2csHasAttrBlanket for hir::Adt {}
 impl R2csHasAttrBlanket for hir::Trait {}
 impl R2csHasAttrBlanket for hir::Macro {}
+impl R2csHasAttrBlanket for hir::Impl {}
 
 impl<T> R2csHasAttr for T
 where

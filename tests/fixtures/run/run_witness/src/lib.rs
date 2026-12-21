@@ -247,3 +247,25 @@ pub fn test_impl_with_assoc_bound() {
     let items = Items { iter: numbers.all().filter(|x| *x != 2) };
     assert!(items.total() == 2 + 11 + 21);
 }
+
+// a blanket impl, like `impl<'de, T: Visitor<'de>> Expected for T` of serde
+trait Describe {
+    fn describe(&self) -> u32;
+}
+
+impl<T: Show> Describe for T {
+    fn describe(&self) -> u32 {
+        self.show() + 100
+    }
+}
+
+fn describe_twice<T: Describe>(value: &T) -> u32 {
+    value.describe() * 2
+}
+
+#[cfg_attr(test, test)]
+pub fn test_blanket_impl() {
+    assert!(Apple { weight: 5 }.describe() == 105);
+    assert!(describe_twice(&3u32) == 2 * (4 + 100));
+    assert!(describe_twice(&Pair { a: 1u32, b: 2u32 }) == 2 * (Pair { a: 1u32, b: 2u32 }.show() + 100));
+}

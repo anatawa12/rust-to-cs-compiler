@@ -234,10 +234,8 @@ impl<'db> CodeGenerator<'db> {
         let trait_ = trait_ref.trait_();
         let name = self.impl_witness_name(impl_);
         let self_ty = impl_.self_ty(db);
-        if self_ty.as_type_param(db).is_some() {
-            // TODO: transpile blanket impls. Their bodies have been hand-written, as they were not
-            // transpiled before witnesses (an impl was emitted in the class of its self type).
-            out.wln(format!("// blanket impl {name}: hand-written"));
+        if is_r2cs_native(impl_, db) {
+            out.wln(format!("// [r2cs_native] {name}: hand-written"));
             return;
         }
         // the methods of an r2cs_native type are hand-written in its class

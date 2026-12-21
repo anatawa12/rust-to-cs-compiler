@@ -31,7 +31,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
     - `r2cs_native` のモジュール内の trait、関連型しかない trait。
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
-  - 型パラメータへの blanket impl (`impl<T: A> B for T`) は出力しないので、witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
+  - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
   - witness trait の `dyn` / `impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
@@ -51,7 +51,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 変換時は `cfg(r2cs)` が有効になる。変換の挙動を制御する属性は `#[cfg_attr(r2cs, ...)]` で付ける。属性を追加・変更したらこの一覧も更新すること。
 
 - `#[cfg(not(r2cs))]`: 変換対象から外す。
-- `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。
+- `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。witness trait の impl に付けると、その witness の struct を出力しない。
 - `r2cs_inline`: マクロに付けると、呼び出し箇所で展開して変換する。
 - `r2cs_name_override = "Name"`: 関数や crate の C# 名を指定する。
 - `r2cs_trait_first`: trait に付けると、それを実装する型を C# 上でその trait (interface) 型として表す。`Future` と `Iterator` は常に trait first。
