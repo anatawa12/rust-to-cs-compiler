@@ -5,6 +5,9 @@
 //! types those crates use.
 #![cfg_attr(r2cs, r2cs_name_override = "crt_SerdeCore")]
 
+#[macro_use]
+mod macros;
+
 pub mod de;
 pub mod ser;
 

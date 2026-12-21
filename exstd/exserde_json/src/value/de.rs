@@ -1085,7 +1085,9 @@ struct MapRefDeserializer<'de> {
 impl<'de> MapRefDeserializer<'de> {
     fn new(map: &'de Map<String, Value>) -> Self {
         MapRefDeserializer {
-            iter: map.into_iter(),
+            // `iter` rather than serde_json's `into_iter`: the impls of `IntoIterator` for `&Map`
+            // are not in C#, where `into_iter` is that of `Map` (TODO)
+            iter: map.iter(),
             value: None,
         }
     }

@@ -129,6 +129,20 @@ public partial struct RustStr
         m_Len() >= suffix.m_Len() && _slice.Index(Range<nuint>.NewRangeFrom(m_Len() - suffix.m_Len())).SequenceEqual(suffix._slice);
     public RustStr m_IntoBoxedStr() => this;
 
+    public crt_Core.mod_Option.s_Option<nuint> m_Rfind(RustStr pattern) => ToIndex(ByteSlice.LastIndexOf(_slice, pattern._slice));
+    public crt_Core.mod_Option.s_Option<nuint> m_Rfind(Rune c) => ToIndex(ByteSlice.LastIndexOf(_slice, c.ToBytes()));
+
+    private static crt_Core.mod_Option.s_Option<nuint> ToIndex(int index) => index >= 0
+        ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)index)
+        : crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+
+    public bool m_IsCharBoundary(nuint index) =>
+        index == 0 || index == m_Len() || (index < m_Len() && IsUtf8StartByte(_slice.At((int)index)));
+
+    // `Cow::<str>::into_owned`: `Cow<str>` is `str` in C#. The witnesses are those of the impl
+    // `impl<B: ?Sized + ToOwned> Cow<'_, B>`.
+    public crt_Alloc.mod_String.s_String m_IntoOwned<W_B_ToOwned, W_B_Owned_Borrow>() => default(crt_Alloc.mod_String.Impl_Core_Convert_From_Ref_str_for_String).m_From(this);
+
     public bool m_Contains(Rune c) => ByteSlice.IndexOf(_slice, c.ToBytes()) >= 0;
     public crt_Core.mod_Option.s_Option<nuint> m_Find(Func<Rune, bool> cond) =>
         CharsWithIndex()
@@ -239,6 +253,20 @@ static class ByteSlice
         var (h, hOffset, hLength) = hay.AsArrayWithOffsets();
         var (n, nOffset, nLength) = needle.AsArrayWithOffsets();
         for (var i = from; i + nLength <= hLength; i++)
+        {
+            var j = 0;
+            while (j < nLength && h[hOffset + i + j] == n[nOffset + j]) j++;
+            if (j == nLength) return i;
+        }
+        return -1;
+    }
+
+    // the last index of `needle` in `hay`, or -1
+    public static int LastIndexOf(Slice<byte> hay, Slice<byte> needle)
+    {
+        var (h, hOffset, hLength) = hay.AsArrayWithOffsets();
+        var (n, nOffset, nLength) = needle.AsArrayWithOffsets();
+        for (var i = hLength - nLength; i >= 0; i--)
         {
             var j = 0;
             while (j < nLength && h[hOffset + i + j] == n[nOffset + j]) j++;

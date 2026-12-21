@@ -61,6 +61,7 @@ public static class SbyteArithExt
         return o ? (a < 0) != (b < 0) ? sbyte.MinValue : sbyte.MaxValue : r;
     }
     public static sbyte m_WrappingNeg(this sbyte a) => unchecked((sbyte)(0 - a));
+    public static sbyte m_WrappingAbs(this sbyte a) => a < 0 ? a.m_WrappingNeg() : a;
     public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedNeg(this sbyte a) => a == sbyte.MinValue ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor((sbyte)(0 - a));
     public static sbyte m_WrappingDiv(this sbyte a, sbyte b) => b == -1 ? a.m_WrappingNeg() : (sbyte)(a / b);
     public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedDiv(this sbyte a, sbyte b) => b == 0 || (b == -1 && a == sbyte.MinValue) ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor((sbyte)(a / b));
@@ -189,6 +190,7 @@ public static class ShortArithExt
         return o ? (a < 0) != (b < 0) ? short.MinValue : short.MaxValue : r;
     }
     public static short m_WrappingNeg(this short a) => unchecked((short)(0 - a));
+    public static short m_WrappingAbs(this short a) => a < 0 ? a.m_WrappingNeg() : a;
     public static crt_Core.mod_Option.s_Option<short> m_CheckedNeg(this short a) => a == short.MinValue ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor((short)(0 - a));
     public static short m_WrappingDiv(this short a, short b) => b == -1 ? a.m_WrappingNeg() : (short)(a / b);
     public static crt_Core.mod_Option.s_Option<short> m_CheckedDiv(this short a, short b) => b == 0 || (b == -1 && a == short.MinValue) ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor((short)(a / b));
@@ -317,6 +319,7 @@ public static class IntArithExt
         return o ? (a < 0) != (b < 0) ? int.MinValue : int.MaxValue : r;
     }
     public static int m_WrappingNeg(this int a) => unchecked((int)(0 - a));
+    public static int m_WrappingAbs(this int a) => a < 0 ? a.m_WrappingNeg() : a;
     public static crt_Core.mod_Option.s_Option<int> m_CheckedNeg(this int a) => a == int.MinValue ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor((int)(0 - a));
     public static int m_WrappingDiv(this int a, int b) => b == -1 ? a.m_WrappingNeg() : (int)(a / b);
     public static crt_Core.mod_Option.s_Option<int> m_CheckedDiv(this int a, int b) => b == 0 || (b == -1 && a == int.MinValue) ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor((int)(a / b));
@@ -451,6 +454,7 @@ public static class LongArithExt
         return o ? (a < 0) != (b < 0) ? long.MinValue : long.MaxValue : r;
     }
     public static long m_WrappingNeg(this long a) => unchecked((long)(0 - a));
+    public static long m_WrappingAbs(this long a) => a < 0 ? a.m_WrappingNeg() : a;
     public static crt_Core.mod_Option.s_Option<long> m_CheckedNeg(this long a) => a == long.MinValue ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor((long)(0 - a));
     public static long m_WrappingDiv(this long a, long b) => b == -1 ? a.m_WrappingNeg() : (long)(a / b);
     public static crt_Core.mod_Option.s_Option<long> m_CheckedDiv(this long a, long b) => b == 0 || (b == -1 && a == long.MinValue) ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor((long)(a / b));
@@ -594,6 +598,7 @@ public static class NintArithExt
         return o ? (a < 0) != (b < 0) ? NativeIntRange.NintMin : NativeIntRange.NintMax : r;
     }
     public static nint m_WrappingNeg(this nint a) => unchecked((nint)(0 - a));
+    public static nint m_WrappingAbs(this nint a) => a < 0 ? a.m_WrappingNeg() : a;
     public static crt_Core.mod_Option.s_Option<nint> m_CheckedNeg(this nint a) => a == NativeIntRange.NintMin ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor((nint)(0 - a));
     public static nint m_WrappingDiv(this nint a, nint b) => b == -1 ? a.m_WrappingNeg() : (nint)(a / b);
     public static crt_Core.mod_Option.s_Option<nint> m_CheckedDiv(this nint a, nint b) => b == 0 || (b == -1 && a == NativeIntRange.NintMin) ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor((nint)(a / b));

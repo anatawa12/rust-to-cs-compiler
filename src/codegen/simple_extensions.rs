@@ -322,19 +322,26 @@ impl TypeParamExtPrivate for hir::TypeParam {}
 
 trait TypeParamExtPrivate: TypeParamExt + Copy + Into<hir::TypeParam> {
     /// A type parameter of an impl given to an ignored parameter of its self type (`S` of
-    /// `impl<K, V, S: Clone> Clone for HashMap<K, V, S>`), which C# does not have either.
+    /// `impl<K, V, S: Clone> Clone for HashMap<K, V, S>`) or of a type argument of its trait (`S2`
+    /// of `impl<K, V1, S1, V2, S2> PartialEq<IndexMap<K, V2, S2>> for IndexMap<K, V1, S1>`), which
+    /// C# does not have either.
     fn is_ignored_arg_of_self_ty(self, db: &dyn HirDatabase) -> bool {
         let param: hir::TypeParam = self.into();
         let GenericDef::Impl(impl_) = param.parent(db) else {
             return false;
         };
-        let Some((adt, args)) = impl_.self_ty(db).as_adt_with_args() else {
-            return false;
-        };
-        let adt_params = generic_types(&GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
-        // the holes of the arguments are lifetimes and consts (`Entry<'a, K, V>`)
-        (args.iter().flatten().zip(adt_params))
-            .any(|(arg, adt_param)| arg.as_type_param(db) == Some(param) && adt_param.is_ignored(db))
+        let trait_args = impl_.trait_ref(db).map(|trait_ref| trait_ref.generic_types(db).flatten().collect::<Vec<_>>());
+        std::iter::once(impl_.self_ty(db))
+            .chain(trait_args.into_iter().flatten())
+            .any(|ty| {
+                let Some((adt, args)) = ty.as_adt_with_args() else {
+                    return false;
+                };
+                let adt_params = generic_types(&GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+                // the holes of the arguments are lifetimes and consts (`Entry<'a, K, V>`)
+                (args.iter().flatten().zip(adt_params))
+                    .any(|(arg, adt_param)| arg.as_type_param(db) == Some(param) && adt_param.is_ignored(db))
+            })
     }
 }
 

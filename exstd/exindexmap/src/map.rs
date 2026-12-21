@@ -35,6 +35,11 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
+    /// The hasher builder is not used: the keys are hashed by FNV-1a (`hash_key`).
+    pub fn with_capacity_and_hasher<S>(capacity: usize, _hash_builder: S) -> IndexMap<K, V> {
+        IndexMap::with_capacity(capacity)
+    }
+
     pub fn with_capacity(capacity: usize) -> IndexMap<K, V> {
         IndexMap {
             entries: Vec::with_capacity(capacity),
@@ -183,6 +188,30 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
+    /// Removes the entry by swapping it with the last one. This changes the order.
+    pub fn swap_remove_entry<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<(K, V)> {
+        match self.find(hash_key(key), key) {
+            Some(index) => self.swap_remove_index(index),
+            None => None,
+        }
+    }
+
+    /// Removes the entry by shifting the following entries. This keeps the order.
+    pub fn shift_remove_entry<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<(K, V)> {
+        match self.find(hash_key(key), key) {
+            Some(index) => self.shift_remove_index(index),
+            None => None,
+        }
+    }
+
+    pub fn sort_unstable_keys(&mut self)
+    where
+        K: Ord,
+    {
+        self.entries.sort_unstable_by(|a, b| Ord::cmp(&a.key, &b.key));
+        self.rebuild_indices();
+    }
+
     pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
         self.entries.retain_mut(|b| keep(&b.key, &mut b.value));
         self.rebuild_indices();
@@ -240,6 +269,26 @@ impl<K: Hash + Eq, V> IndexMap<K, V> {
         }
     }
 
+    /// Inserts the entry at the index, shifting the following entries. If the key is in the map,
+    /// its entry is moved to the index and its value is replaced.
+    pub fn shift_insert(&mut self, index: usize, key: K, value: V) -> Option<V> {
+        let hash = hash_key(&key);
+        match self.find(hash, &key) {
+            Some(i) => {
+                let old = self.entries[i].replace_value(value);
+                let bucket = self.entries.remove(i);
+                self.entries.insert(index, bucket);
+                self.rebuild_indices();
+                Some(old)
+            }
+            None => {
+                self.entries.insert(index, Bucket { hash, key, value });
+                self.rebuild_indices();
+                None
+            }
+        }
+    }
+
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         let hash = hash_key(&key);
         match self.find(hash, &key) {
@@ -266,6 +315,50 @@ impl<K: Hash + Eq, V> Extend<(K, V)> for IndexMap<K, V> {
             self.insert(key, value);
         }
     }
+}
+
+impl<K, V, Q: ?Sized> excore::ops::index::Index<&Q> for IndexMap<K, V>
+where
+    Q: Hash + Equivalent<K>,
+{
+    type Output = V;
+
+    fn index(&self, key: &Q) -> &V {
+        match self.get(key) {
+            Some(value) => value,
+            None => panic!("IndexMap: key not found"),
+        }
+    }
+}
+
+impl<K, V1, V2> excore::cmp::PartialEq<IndexMap<K, V2>> for IndexMap<K, V1>
+where
+    K: Hash + Eq,
+    V1: excore::cmp::PartialEq<V2>,
+{
+    fn eq(&self, other: &IndexMap<K, V2>) -> bool {
+        if self.len() != other.len() {
+            return false;
+        }
+        for (key, value) in self.iter() {
+            match other.get(key) {
+                Some(v) => {
+                    if !excore::cmp::PartialEq::eq(value, v) {
+                        return false;
+                    }
+                }
+                None => return false,
+            }
+        }
+        true
+    }
+}
+
+impl<K, V> excore::cmp::Eq for IndexMap<K, V>
+where
+    K: Eq + Hash,
+    V: excore::cmp::Eq,
+{
 }
 
 impl<K, V> Default for IndexMap<K, V> {

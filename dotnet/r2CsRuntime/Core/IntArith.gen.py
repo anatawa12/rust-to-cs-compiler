@@ -121,6 +121,7 @@ def gen_type(t, signed, kind):
     # division by zero throws DivideByZeroException, as Rust panics
     if signed:
         method(f"public static {t} m_WrappingNeg(this {t} a)", f"return unchecked(({t})(0 - a));")
+        method(f"public static {t} m_WrappingAbs(this {t} a)", f"return a < 0 ? a.m_WrappingNeg() : a;")
         method(
             f"public static {option(t)} m_CheckedNeg(this {t} a)",
             f"return a == {min_of(t)} ? {none} : {some}(({t})(0 - a));",

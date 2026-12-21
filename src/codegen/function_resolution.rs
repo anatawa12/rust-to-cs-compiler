@@ -159,7 +159,7 @@ impl<'db> CodeGenerator<'db> {
         {
             return ResolvedFunction::Method {
                 trait_: None,
-                function_name: "ToString/*converted from encode_utf8*/".into(),
+                function_name: "EncodeUtf8".into(),
                 generic_sources: vec![],
                 generic_args: vec![],
                 explicit_generics: false,

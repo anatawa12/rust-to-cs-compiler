@@ -5,9 +5,34 @@ use crate::result::Result::{self, Err, Ok};
 use crate::str::traits::FromStr;
 use error::ParseIntError;
 
+/// The category of a floating-point number (`f64::classify`, hand-written in `Core/Float.cs`).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum FpCategory {
+    Nan,
+    Infinite,
+    Zero,
+    Subnormal,
+    Normal,
+}
+
 pub mod error {
     // TODO: the kind of the error
     pub struct ParseIntError;
+
+    /// The error of the `TryFrom` impls between the integers (`convert::num`).
+    pub struct TryFromIntError(pub(crate) ());
+
+    impl crate::fmt::Debug for TryFromIntError {
+        fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+            f.write_str("TryFromIntError(())")
+        }
+    }
+
+    impl crate::fmt::Display for TryFromIntError {
+        fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+            f.write_str("out of range integral type conversion attempted")
+        }
+    }
 }
 
 macro_rules! unsigned_from_str_impls {
@@ -40,5 +65,37 @@ unsigned_from_str_impls! {
 /// digits.
 #[cfg_attr(r2cs, r2cs_native)]
 fn parse_unsigned(_src: &str, _max: u64) -> Option<u64> {
+    None
+}
+
+macro_rules! wide_from_str_impls {
+    ($($t:ident $parse:ident)*) => {
+        $(
+            impl FromStr for $t {
+                type Err = ParseIntError;
+                fn from_str(src: &str) -> Result<$t, ParseIntError> {
+                    match $parse(src) {
+                        Some(value) => Ok(value),
+                        None => Err(ParseIntError),
+                    }
+                }
+            }
+        )*
+    };
+}
+
+wide_from_str_impls! {
+    i128 parse_i128
+    u128 parse_u128
+}
+
+/// An optional sign (`-` only for `i128`) followed by one or more ASCII digits, in the range.
+#[cfg_attr(r2cs, r2cs_native)]
+fn parse_i128(_src: &str) -> Option<i128> {
+    None
+}
+
+#[cfg_attr(r2cs, r2cs_native)]
+fn parse_u128(_src: &str) -> Option<u128> {
     None
 }

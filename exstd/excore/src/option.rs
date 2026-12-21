@@ -106,6 +106,13 @@ impl<T> Option<T> {
         }
     }
 
+    pub fn map_or<U>(self, default: U, f: impl FnOnce(T) -> U) -> U {
+        match self {
+            Option::Some(value) => f(value),
+            Option::None => default,
+        }
+    }
+
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Option<U> {
         match self {
             Option::Some(value) => Option::Some(f(value)),

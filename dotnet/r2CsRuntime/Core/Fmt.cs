@@ -80,6 +80,12 @@ namespace VrcGetVpm
 
             public static partial class mod_Num
             {
+                public static partial FmtResult m_DisplayI128(r2CsRuntime.I128 l__value_0, Formatter l__f_0) =>
+                    DebugHelper.Write(l__f_0, l__value_0.ToString());
+
+                public static partial FmtResult m_DisplayU128(r2CsRuntime.U128 l__value_0, Formatter l__f_0) =>
+                    DebugHelper.Write(l__f_0, l__value_0.ToString());
+
                 public static partial class mod_Imp
                 {
                     public static partial FmtResult m_DisplaySigned(long l__value_0, Formatter l__f_0) =>

@@ -6,7 +6,7 @@ public class HashTest
 {
     private static ulong HashOf(Action<DefaultHasher> hash)
     {
-        var hasher = crt_Std.mod_Hash.s_DefaultHasher.m_New();
+        var hasher = crt_Std.mod_Hash.mod_Random.s_DefaultHasher.m_New();
         hash(hasher);
         return default(DefaultHasherHasher).m_Finish(hasher);
     }

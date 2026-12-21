@@ -998,6 +998,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             literal
                         }
                     }
+                    // `u8`: an `int` constant in C#, which is not converted where the type comes
+                    // from the literal itself (`var c = cond ? b'a' : b'b';`)
+                    eir::LiteralKind::Byte(_) => code!("((byte)", literal, ")"),
                     _ => literal,
                 }
             }
@@ -1034,12 +1037,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             );
                             path.into()
                         }
+                        // with the type arguments, which C# cannot infer from a method group
                         ResolvedFunction::ModuleFunction {
                             function_path,
-                            generic_sources: _,
-                            generic_args: _,
+                            generic_sources,
+                            generic_args: args,
                             args_map: None,
-                        } => function_path.into(),
+                        } => generic_args(
+                            function_path,
+                            self.map_cs_type_param_source(&generic_sources, &args),
+                        )
+                        .into(),
 
                         // other cases require wrapping with lambda expression
                         resolved => {
@@ -2546,6 +2554,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         c = c.value().unwrap(),
                     )
                 }
+                // a constant pattern takes the type of the value: no cast
+                eir::LiteralKind::Byte(_) => self.emit_literal_ast(literal_pat.literal()),
                 _ => self.emit_expr_str_ast(&eir::Expr::Literal(literal_pat.literal().clone())),
             },
             eir::Pat::OrPat(or_pat) => {

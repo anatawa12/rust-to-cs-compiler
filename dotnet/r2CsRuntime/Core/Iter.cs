@@ -35,6 +35,53 @@ public static class IteratorExt
 
         // adapters
 
+        public IEnumerator<T> m_Skip(nuint n)
+        {
+            using var inner = self;
+            for (nuint i = 0; i < n; i++)
+                if (!inner.MoveNext())
+                    yield break;
+            while (inner.MoveNext()) yield return inner.Current;
+        }
+
+        // `try_fold` for `R: Try<Output = B>` (`Try` is unstable, without a witness): `Option` and
+        // `Result`
+        public crt_Core.mod_Option.s_Option<B> m_TryFold<B>(B init, Func<B, T, crt_Core.mod_Option.s_Option<B>> f)
+        {
+            var acc = init;
+            while (self.MoveNext())
+            {
+                if (f(acc, self.Current) is crt_Core.mod_Option.s_Option<B>.v_Some { f_0: var next })
+                    acc = next;
+                else
+                    return crt_Core.mod_Option.s_Option<B>.v_None.instance;
+            }
+            return crt_Core.mod_Option.s_Option<B>.v_Some.ctor(acc);
+        }
+
+        public crt_Core.mod_Result.s_Result<B, E> m_TryFold<B, E>(B init, Func<B, T, crt_Core.mod_Result.s_Result<B, E>> f)
+        {
+            var acc = init;
+            while (self.MoveNext())
+            {
+                switch (f(acc, self.Current))
+                {
+                    case crt_Core.mod_Result.s_Result<B, E>.v_Ok { f_0: var next }:
+                        acc = next;
+                        break;
+                    case var error:
+                        return error;
+                }
+            }
+            return crt_Core.mod_Result.s_Result<B, E>.v_Ok.ctor(acc);
+        }
+
+        public void m_ForEach(Action<T> f)
+        {
+            using var inner = self;
+            while (inner.MoveNext()) f(inner.Current);
+        }
+
         public IEnumerator<R> m_Map<R>(Func<T, R> map)
         {
             using var inner = self;

@@ -104,6 +104,15 @@ public static partial class crt_Alloc
             // elements are passed by value; mutation of value-type elements is not reflected
             public void m_RetainMut(Func<P_T, bool> cond) => m_Retain(cond);
 
+            public void m_Insert(nuint index, P_T element)
+            {
+                if (index > m_Len()) throw new PanicException("insertion index should be <= len");
+                m_Reserve(1);
+                Array.Copy(body, (int)index, body, (int)index + 1, length - (int)index);
+                body[index] = element;
+                length += 1;
+            }
+
             public P_T m_Remove(nuint index)
             {
                 if (index >= m_Len()) throw new PanicException("Index out of range");

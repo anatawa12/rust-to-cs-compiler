@@ -249,27 +249,54 @@ public static partial class crt_Core
         {
             private static readonly System.Text.UTF8Encoding Strict = new(false, true);
 
+            // the length of the longest valid UTF-8 prefix
+            private static nuint ValidUpTo(Slice<byte> v)
+            {
+                var (bytes, offset, len) = v.AsArrayWithOffsets();
+                var i = 0;
+                while (i < len)
+                {
+                    var b = bytes[offset + i];
+                    int width;
+                    int min;
+                    if (b < 0x80) { i++; continue; }
+                    else if ((b & 0xE0) == 0xC0) { width = 2; min = 0x80; }
+                    else if ((b & 0xF0) == 0xE0) { width = 3; min = 0x800; }
+                    else if ((b & 0xF8) == 0xF0) { width = 4; min = 0x10000; }
+                    else break;
+                    if (i + width > len) break;
+                    var cp = b & (0x7F >> width);
+                    var ok = true;
+                    for (var j = 1; j < width; j++)
+                    {
+                        var c = bytes[offset + i + j];
+                        if ((c & 0xC0) != 0x80) { ok = false; break; }
+                        cp = (cp << 6) | (c & 0x3F);
+                    }
+                    if (!ok || cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) break;
+                    i += width;
+                }
+                return (nuint)i;
+            }
+
             // core::str::from_utf8
             public static crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v)
             {
-                try
-                {
-                    var (array, offset, len) = v.AsArrayWithOffsets();
-                    Strict.GetCharCount(array, offset, len);
-                }
-                catch (System.Text.DecoderFallbackException)
-                {
-                    return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Err.ctor(new mod_Error.s_Utf8Error());
-                }
+                var validUpTo = ValidUpTo(v);
+                if (validUpTo != v.m_Len())
+                    return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Err.ctor(new mod_Error.s_Utf8Error(validUpTo));
                 return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Ok.ctor(RustStr.FromUtf8Unsafe(v));
             }
         }
 
         public static class mod_Error
         {
-            // core::str::Utf8Error. TODO: valid_up_to and error_len
+            // core::str::Utf8Error. TODO: error_len
             public sealed class s_Utf8Error
             {
+                private readonly nuint _validUpTo;
+                public s_Utf8Error(nuint validUpTo) => _validUpTo = validUpTo;
+                public nuint m_ValidUpTo() => _validUpTo;
             }
 
             public struct Impl_Core_Fmt_Display_for_Utf8Error : crt_Core.mod_Fmt.t_Display<s_Utf8Error>

@@ -103,6 +103,32 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public void m_Reverse() => System.Array.Reverse(Array, _offset, _len);
 
+    private static int OrderingToInt(crt_Core.mod_Cmp.s_Ordering ordering) => ordering.Value switch
+    {
+        crt_Core.mod_Cmp.s_Ordering.v_Less => -1,
+        crt_Core.mod_Cmp.s_Ordering.v_Greater => 1,
+        _ => 0,
+    };
+
+    // introsort: not stable, like `sort_unstable_by`
+    public void m_SortUnstableBy(Func<T, T, crt_Core.mod_Cmp.s_Ordering> compare) =>
+        System.Array.Sort(Array, _offset, _len, Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b))));
+
+    // `OrderBy` is stable
+    public void m_SortBy(Func<T, T, crt_Core.mod_Cmp.s_Ordering> compare)
+    {
+        var comparer = Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b)));
+        var sorted = Array.Skip(_offset).Take(_len).OrderBy(x => x, comparer).ToArray();
+        System.Array.Copy(sorted, 0, Array, _offset, _len);
+    }
+
+    public void m_CopyFromSlice(Slice<T> src)
+    {
+        if (src._len != _len)
+            throw new PanicException($"source slice length ({src._len}) does not match destination slice length ({_len})");
+        System.Array.Copy(src.Array, src._offset, Array, _offset, _len);
+    }
+
     public (Slice<T>, Slice<T>) m_SplitAt(nuint index)
     {
         if (index > (nuint)_len) throw  new IndexOutOfRangeException();

@@ -61,6 +61,11 @@ impl<'a> Formatter<'a> {
         self.write.write_str(s)
     }
 
+    // TODO: the flags of the format spec (`{:#}`): always the default
+    pub fn alternate(&self) -> bool {
+        false
+    }
+
     pub fn debug_struct<'b>(&'b mut self, name: &str) -> DebugStruct<'a, 'b> {
         DebugStruct {
             result: self.write_str(name),
@@ -270,9 +275,31 @@ pub mod num {
         };
     }
 
-    debug_impls! { i8 i16 i32 i64 isize u8 u16 u32 u64 usize }
+    debug_impls! { i8 i16 i32 i64 isize u8 u16 u32 u64 usize i128 u128 }
 
-    // TODO: i128 / u128
+    // in `core::fmt::num` (not `imp`) as in core
+    impl Display for i128 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            display_i128(*self, f)
+        }
+    }
+
+    impl Display for u128 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            display_u128(*self, f)
+        }
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn display_i128(_value: i128, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn display_u128(_value: u128, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+
     pub mod imp {
         use super::super::{Display, Formatter, Result};
 

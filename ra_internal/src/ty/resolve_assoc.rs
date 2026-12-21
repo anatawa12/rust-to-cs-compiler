@@ -106,6 +106,11 @@ fn resolve_assoc_of_impl_impl<'db>(
                 }
             });
             if matches!(normalized.kind(), TyKind::Alias(_)) {
+                // normalized to a projection on another type, e.g. `<&mut A as SeqAccess>::Error`
+                // to `<A as SeqAccess>::Error` by `impl SeqAccess for &mut A`
+                if normalized != ty {
+                    return resolve_assoc_of_impl_impl(&assoc_type.derived(normalized), db);
+                }
                 panic!("{self_ty:?} = {}", assoc_type.debug_display(db));
             }
             assoc_type.derived(normalized)

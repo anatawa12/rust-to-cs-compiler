@@ -36,6 +36,14 @@ where
     }
 }
 
+pub fn min<T: Ord>(v1: T, v2: T) -> T {
+    Ord::min(v1, v2)
+}
+
+pub fn max<T: Ord>(v1: T, v2: T) -> T {
+    Ord::max(v1, v2)
+}
+
 pub trait Ord: Eq + PartialOrd<Self> {
     fn cmp(&self, other: &Self) -> Ordering;
 

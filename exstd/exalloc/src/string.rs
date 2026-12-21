@@ -44,6 +44,56 @@ impl String {
     pub fn into_bytes(self) -> Vec<u8> {
         self.0
     }
+
+    pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error> {
+        match core::str::from_utf8(&vec) {
+            Ok(_) => Ok(String(vec)),
+            Err(error) => Err(FromUtf8Error { bytes: vec, error }),
+        }
+    }
+
+    pub fn truncate(&mut self, new_len: usize) {
+        if new_len <= self.len() {
+            assert!(self.as_str().is_char_boundary(new_len), "new_len is not a char boundary");
+            self.0.truncate(new_len);
+        }
+    }
+}
+
+/// The error of `String::from_utf8`.
+pub struct FromUtf8Error {
+    bytes: Vec<u8>,
+    error: core::str::Utf8Error,
+}
+
+impl FromUtf8Error {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+
+    pub fn utf8_error(&self) -> core::str::Utf8Error {
+        self.error
+    }
+}
+
+// hand-written (`Alloc/String.cs`): `Utf8Error` implements only the `Debug` and `Display` of the
+// real core in Rust
+#[cfg_attr(r2cs, r2cs_native)]
+impl excore::fmt::Debug for FromUtf8Error {
+    fn fmt(&self, _f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        Ok(())
+    }
+}
+
+#[cfg_attr(r2cs, r2cs_native)]
+impl excore::fmt::Display for FromUtf8Error {
+    fn fmt(&self, _f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        Ok(())
+    }
 }
 
 impl Clone for String {

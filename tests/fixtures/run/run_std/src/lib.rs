@@ -371,4 +371,20 @@ pub fn test_emitter_patterns() {
     zeros[2] = 7;
     assert!(zeros.len() == 4, "array repeat length");
     assert!(zeros[2] == 7 && zeros[0] == 0, "assignment through an array index");
+
+    // a byte literal is a `byte` where C# takes the type from it
+    let quote = if log.len() == 2 { b'"' } else { b'\\' };
+    let bytes = [b'\\', quote];
+    assert!(bytes[1] == 34, "byte literal in a conditional");
+
+    // a generic function as a value: C# cannot infer the type arguments of the method group
+    let pairs = Some(3).map(with_unit::<i32, u8>);
+    assert!(matches!(pairs, Some((3, None))), "generic function as a value");
+
+    let mut buf = [0u8; 4];
+    assert!('a'.encode_utf8(&mut buf) == "a", "encode_utf8");
+}
+
+fn with_unit<T, U>(value: T) -> (T, Option<U>) {
+    (value, None)
 }

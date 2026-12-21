@@ -24,7 +24,7 @@ public class DeriveTest
 
     private static ulong HashOf<T, W>(T value) where W : struct, crt_Core.mod_Hash.t_Hash<T>
     {
-        var hasher = crt_Std.mod_Hash.s_DefaultHasher.m_New();
+        var hasher = crt_Std.mod_Hash.mod_Random.s_DefaultHasher.m_New();
         default(W).m_Hash<DefaultHasher, DefaultHasherHasher>(value, hasher);
         return default(DefaultHasherHasher).m_Finish(hasher);
     }

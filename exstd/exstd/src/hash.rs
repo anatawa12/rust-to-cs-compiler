@@ -1,34 +1,4 @@
-use excore::hash::Hasher;
+// the same modules as std: `DefaultHasher` and `RandomState` are defined in `hash::random`
+mod random;
 
-/// FNV-1a. Unlike std (SipHash-1-3), this is not resistant to HashDoS,
-/// which is not a concern for VPAI.
-pub struct DefaultHasher {
-    state: u64,
-}
-
-impl DefaultHasher {
-    pub fn new() -> DefaultHasher {
-        DefaultHasher {
-            state: 0xcbf2_9ce4_8422_2325,
-        }
-    }
-}
-
-impl Default for DefaultHasher {
-    fn default() -> DefaultHasher {
-        DefaultHasher::new()
-    }
-}
-
-impl Hasher for DefaultHasher {
-    fn finish(&self) -> u64 {
-        self.state
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.state ^= byte as u64;
-            self.state = self.state.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-}
+pub use self::random::{DefaultHasher, RandomState};

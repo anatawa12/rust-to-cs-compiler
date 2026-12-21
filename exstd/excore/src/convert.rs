@@ -1,5 +1,8 @@
 use crate::result::Result;
 
+// the `TryFrom` impls between the integers, in the same module as core
+mod num;
+
 pub trait From<T>: Sized {
     fn from(value: T) -> Self;
 }
