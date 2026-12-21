@@ -34,12 +34,12 @@ public class HashMapTest
     public void EntryOrDefaultAndOrInsert()
     {
         var map = Map.s_HashMap<RustStr, Vec.s_Vec<uint>>.m_New();
-        map.m_Entry<StrEq, StrPartialEq, StrHash>(Str("a")).m_OrDefault().m_Push(1);
-        map.m_Entry<StrEq, StrPartialEq, StrHash>(Str("a")).m_OrDefault().m_Push(2);
+        map.m_Entry<StrEq, StrPartialEq, StrHash>(Str("a")).m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(1);
+        map.m_Entry<StrEq, StrPartialEq, StrHash>(Str("a")).m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(2);
         Assert.Equal(new uint[] { 1, 2 }, Enumerate(map.Index<RustStr, StrEq, StrPartialEq, StrHash, StrBorrowStr, StrEq, StrPartialEq, StrHash>(Str("a")).m_Iter()));
 
         var counts = Map.s_HashMap<RustStr, uint>.m_New();
-        Assert.Equal(0u, counts.m_Entry<StrEq, StrPartialEq, StrHash>(Str("x")).m_OrDefault());
+        Assert.Equal(0u, counts.m_Entry<StrEq, StrPartialEq, StrHash>(Str("x")).m_OrDefault<VrcGetVpm.crt_Core.mod_Default.Impl_Core_Default_Default_for_u32>());
         Assert.Equal(0u, counts.m_Entry<StrEq, StrPartialEq, StrHash>(Str("x")).m_OrInsert(5));
         Assert.Equal(7u, counts.m_Entry<StrEq, StrPartialEq, StrHash>(Str("y")).m_OrInsert(7));
     }

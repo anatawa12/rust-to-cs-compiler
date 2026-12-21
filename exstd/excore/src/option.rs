@@ -56,6 +56,16 @@ impl<T> Option<T> {
         }
     }
 
+    pub fn unwrap_or_default(self) -> T
+    where
+        T: crate::default::Default,
+    {
+        match self {
+            Option::Some(v) => v,
+            Option::None => T::default(),
+        }
+    }
+
     pub fn unwrap_or_else(self, or: impl FnOnce() -> T) -> T {
         match self {
             Option::Some(value) => value,
@@ -128,7 +138,7 @@ impl<T> Option<T> {
 }
 
 #[allow(clippy::derivable_impls)]
-impl<T> Default for Option<T> {
+impl<T> crate::default::Default for Option<T> {
     fn default() -> Self {
         Option::None
     }

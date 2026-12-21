@@ -53,7 +53,7 @@ public static class ItertoolsWitnessExt
         var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
         using var inner = self;
         while (inner.MoveNext())
-            map.m_Entry<W_K_Eq, W_K_PartialEq, W_K_Hash>(keySelector(inner.Current)).m_OrDefault().m_Push(inner.Current);
+            map.m_Entry<W_K_Eq, W_K_PartialEq, W_K_Hash>(keySelector(inner.Current)).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current);
         return map;
     }
 
@@ -67,7 +67,7 @@ public static class ItertoolsWitnessExt
         var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
         using var inner = self;
         while (inner.MoveNext())
-            map.m_Entry<W_K_Eq, W_K_PartialEq, W_K_Hash>(inner.Current.Item1).m_OrDefault().m_Push(inner.Current.Item2);
+            map.m_Entry<W_K_Eq, W_K_PartialEq, W_K_Hash>(inner.Current.Item1).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current.Item2);
         return map;
     }
 }

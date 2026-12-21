@@ -4,10 +4,15 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn new(kind: ErrorKind, message: impl std::fmt::Display) -> Self {
-        Self {
+    // TODO: keep the error, for `get_ref` and `into_inner`
+    pub fn new<E>(kind: ErrorKind, error: E) -> Error
+    where
+        E: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
+        let error: Box<dyn std::error::Error + Send + Sync> = error.into();
+        Error {
             kind,
-            message: message.to_string(),
+            message: error.to_string(),
         }
     }
 

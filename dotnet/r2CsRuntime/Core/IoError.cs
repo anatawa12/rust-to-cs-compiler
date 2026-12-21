@@ -12,7 +12,7 @@ namespace VrcGetVpm
                 public partial class s_Error
                 {
                     public static s_Error New(s_ErrorKind kind, string message) =>
-                        m_New(kind, (crt_Alloc.mod_String.s_String)message);
+                        new s_Error { f_kind = kind, f_message = (crt_Alloc.mod_String.s_String)message };
 
                     // Only the kinds vrc-get-vpm looks at are told apart. AlreadyExists cannot be told
                     // from the exception type, so the operations that can fail with it check for it.

@@ -211,13 +211,6 @@ impl<'a, K, V> Entry<'a, K, V> {
         }
     }
 
-    pub fn or_default(self) -> &'a mut V {
-        match self {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(default_value()),
-        }
-    }
-
     pub fn key(&self) -> &K {
         match self {
             Entry::Occupied(entry) => entry.key(),
@@ -265,9 +258,11 @@ impl<'a, K, V> VacantEntry<'a, K, V> {
     }
 }
 
-/// `V::default()`. `V: Default` cannot be a bound of a type parameter of the class in C#,
-/// so this calls `m_Default` of the type at runtime.
-#[cfg_attr(r2cs, r2cs_native)]
-fn default_value<V>() -> V {
-    unimplemented!()
+impl<'a, K, V: Default> Entry<'a, K, V> {
+    pub fn or_default(self) -> &'a mut V {
+        match self {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(V::default()),
+        }
+    }
 }

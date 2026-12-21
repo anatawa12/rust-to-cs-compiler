@@ -2,12 +2,11 @@ use crate::codegen::CodeGenerator;
 use crate::codegen::body::eir;
 use crate::codegen::output::Code;
 use crate::codegen::simple_extensions::*;
-use crate::codegen::ty::CsTypeOption;
 use crate::codegen::ty::generic_params::CsTypeParamSource;
 use hir::db::HirDatabase;
 use hir::{HasContainer, HasCrate, sym};
 use crate::codegen::witness::WitnessGoal;
-use ra_internal::LangItems;
+use ra_internal::{LangItems, TraitSelection, TypeExt as _, select_trait_impl};
 
 type TraitRef<'db> = (hir::Trait, Vec<hir::Type<'db>>);
 
@@ -67,7 +66,9 @@ impl<'db> CodeGenerator<'db> {
         let db = self.db;
         let lang_items = LangItems::new(db, f.krate(db));
 
-        // T::into<U> => replace with U::from()
+        // T::into<U> => U::from(T), with the witness of `U: From<T>` when an impl proves it: the
+        // blanket `impl<T, U: From<T>> Into<U> for T` only forwards to it. In generic code with a
+        // `T: Into<U>` bound, the witness of the bound is called (the generic way below).
         if *f.name(db).symbol() == sym::into
             && let Some(into_trait) = lang_items.Into()
             && let Some(trait_params) =
@@ -77,22 +78,27 @@ impl<'db> CodeGenerator<'db> {
                 panic!("Into trait type params (self)");
             };
 
-            return if target_ty == self_ty
+            if target_ty == self_ty
                 || self.rust_type_to_cs(target_ty) == self.rust_type_to_cs(self_ty)
             {
-                ResolvedFunction::OmitCall {
+                return ResolvedFunction::OmitCall {
                     comment: "/*omit Into::into method*/".into(),
-                }
-            } else {
-                ResolvedFunction::Static {
-                    self_ty: target_ty.clone(),
-                    trait_: None,
+                };
+            }
+            if let Some(from_trait) = lang_items.From()
+                && let TraitSelection::Impl { impl_, args } = select_trait_impl(
+                    db,
+                    from_trait,
+                    &[target_ty.resolve_associated_type(db), self_ty.resolve_associated_type(db)],
+                )
+            {
+                return ResolvedFunction::Witness {
+                    witness: self.impl_witness_cs(impl_, &args),
                     function_name: "m_From/*convert from Into::into method*/".into(),
                     generic_sources: Vec::new(),
                     generic_args: Vec::new(),
-                    args_map: None,
-                }
-            };
+                };
+            }
         }
 
         // str::parse<U> => replace with U::from_str()
@@ -106,21 +112,23 @@ impl<'db> CodeGenerator<'db> {
                 panic!("Into trait type params (self)");
             };
 
-            return if target_ty == self_ty
+            if target_ty == self_ty
                 || self.rust_type_to_cs(target_ty) == self.rust_type_to_cs(self_ty)
             {
-                ResolvedFunction::OmitCall {
+                return ResolvedFunction::OmitCall {
                     comment: "/*omit str::parse method*/".into(),
-                }
-            } else {
-                ResolvedFunction::Static {
-                    self_ty: target_ty.clone(),
-                    trait_: None,
-                    function_name: "m_FromStr/*convert from str::parse method*/".into(),
-                    generic_sources: Vec::new(),
-                    generic_args: Vec::new(),
-                    args_map: None,
-                }
+                };
+            }
+            // the witness of `F: FromStr`
+            let goal = (self.witness_goals(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args))
+                .into_iter()
+                .find(|goal| Some(goal.trait_) == lang_items.FromStr())
+                .expect("the FromStr bound of parse");
+            return ResolvedFunction::Witness {
+                witness: self.witness_cs(&goal),
+                function_name: "m_FromStr/*convert from str::parse method*/".into(),
+                generic_sources: Vec::new(),
+                generic_args: Vec::new(),
             };
         }
 
@@ -183,36 +191,6 @@ impl<'db> CodeGenerator<'db> {
             };
         }
 
-        // Option<T>::unwrap_or_default() => Option<T>::unwrap_or_else(T::default)
-        if f.name(self.db).as_str() == "unwrap_or_default"
-            && let hir::ItemContainer::Impl(impl_) = f.container(self.db)
-            && let self_ty = impl_.self_ty(self.db)
-            && let Some(adt) = self_ty.as_adt()
-            && let hir::Adt::Enum(enum_) = adt
-            && (Some(enum_) == lang_items.Option() || Some(enum_) == lang_items.Result())
-        {
-            let Some([type_] | [type_, _]) = parent_args.as_deref() else {
-                panic!("Into enum type params (self)");
-            };
-            return ResolvedFunction::Method {
-                trait_: None,
-                function_name: "m_UnwrapOrElse".into(),
-                generic_sources: vec![],
-                generic_args: vec![],
-                explicit_generics: false,
-                args_map: Some((
-                    ArgSource::Source(0),
-                    vec![ArgSource::CustomExpr(
-                        format!(
-                            "{}.m_Default",
-                            self.rust_type_to_cs_options(type_, CsTypeOption::static_access())
-                        )
-                        .into(),
-                    )],
-                )),
-            };
-        }
-
         // a function of a witness trait, or of an impl of one
         let witness_call = match f.container(db) {
             hir::ItemContainer::Trait(trait_) if self.is_witness_trait(trait_) => {
@@ -268,12 +246,12 @@ impl<'db> CodeGenerator<'db> {
                 if f.self_param(db).is_some() {
                     let mut generic_sources = self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args);
                     // the hand-written methods with witnesses are classic extension methods that
-                    // take the receiver's erased type argument first
+                    // take the receiver's erased type arguments first
                     if generic_sources.iter().any(|x| matches!(x, CsTypeParamSource::Witness(_)))
                         && let Some(self_ty) = parent_args.as_ref().and_then(|x| x.first())
-                        && let Some(ty) = self.erased_receiver_type_arg(trait_, self_ty)
+                        && let Some(tys) = self.erased_receiver_type_args(trait_, self_ty)
                     {
-                        generic_sources.insert(0, CsTypeParamSource::Type(ty));
+                        generic_sources.splice(0..0, tys.into_iter().map(CsTypeParamSource::Type));
                     }
                     ResolvedFunction::Method {
                         trait_: Some((trait_, parent_args.clone().unwrap())),

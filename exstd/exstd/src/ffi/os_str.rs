@@ -157,9 +157,18 @@ impl OsString {
     }
 }
 
-impl From<&str> for OsString {
-    fn from(value: &str) -> Self {
-        OsString(value.as_bytes().to_vec())
+// hand-written (`Std/Std.cs`), with the values of the types that implement `AsRef<OsStr>`
+// TODO: `T: AsRef<OsStr>` as a witness
+#[cfg_attr(r2cs, r2cs_native)]
+impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString {
+    fn from(value: &T) -> Self {
+        OsString(value.as_ref().0.to_vec())
+    }
+}
+
+impl AsRef<OsStr> for str {
+    fn as_ref(&self) -> &OsStr {
+        OsStr::from_encoded_bytes_unchecked(self.as_bytes())
     }
 }
 

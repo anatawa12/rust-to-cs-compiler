@@ -2,6 +2,9 @@ using VrcGetVpm;
 using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using IoResult = VrcGetVpm.crt_Core.mod_Result.s_Result<int, VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error>;
+using OptUsize = VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>;
+// `Into<Option<usize>>` of `Option<usize>`
+using OptUsizeInto = VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_Into_U_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_From_T_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>>>;
 using UnitResult = VrcGetVpm.crt_Core.mod_Result.s_Result<System.ValueTuple, VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error>;
 
 namespace r2CsRuntime.Tests;
@@ -177,7 +180,7 @@ public class FuturesTest
         var maxRunning = 0;
         var done = new List<int>();
         var stream = new ListStream<IoResult>(Ok(1), Ok(2), Ok(3), Ok(4), Ok(5));
-        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent(
+        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(
             crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)limit),
             x => RustTask.New(async () =>
             {
@@ -199,13 +202,13 @@ public class FuturesTest
         var failing = new Pending<UnitResult>();
         Later(() => failing.Complete(UnitErr("failed")));
         var stream = new ListStream<IoResult>(Ok(1), Ok(2));
-        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent(NoLimit, x => x == 1 ? slow.Task : failing.Task));
+        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(NoLimit, x => x == 1 ? slow.Task : failing.Task));
         Assert.Equal("failed", ErrorMessage(result));
         Assert.True(slow.Cancelled);
 
         var errorStream = new ListStream<IoResult>(Ok(1), Err("stream error"), Ok(3));
         var called = new List<int>();
-        result = TestTasks.Run(() => errorStream.m_TryForEachConcurrent(NoLimit, x =>
+        result = TestTasks.Run(() => errorStream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(NoLimit, x =>
         {
             called.Add(x);
             return crt_Core.mod_Future.mod_Ready.m_Ready(UnitOk());

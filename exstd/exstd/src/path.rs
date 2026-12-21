@@ -342,6 +342,11 @@ impl PathBuf {
         }
     }
 
+    #[cfg_attr(r2cs, r2cs_native)]
+    pub fn into_boxed_path(self) -> Box<Path> {
+        unimplemented!()
+    }
+
     pub fn into_os_string(self) -> OsString {
         self.inner
     }
@@ -478,15 +483,18 @@ fn validate_extension(extension: &OsStr) {
     }
 }
 
-impl From<&str> for PathBuf {
-    fn from(value: &str) -> Self {
+// hand-written (`Std/Std.cs`), with the values of the types that implement `AsRef<OsStr>`
+// TODO: `T: AsRef<OsStr>` as a witness
+#[cfg_attr(r2cs, r2cs_native)]
+impl<T: ?Sized + AsRef<OsStr>> From<&T> for PathBuf {
+    fn from(value: &T) -> Self {
         Self::from(OsString::from(value))
     }
 }
 
-impl From<&Path> for PathBuf {
-    fn from(value: &Path) -> Self {
-        Self::from(value.inner.to_owned())
+impl From<PathBuf> for Box<Path> {
+    fn from(value: PathBuf) -> Box<Path> {
+        value.into_boxed_path()
     }
 }
 

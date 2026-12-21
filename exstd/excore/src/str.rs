@@ -1,7 +1,21 @@
+use crate::default::Default;
+
+impl Default for &str {
+    fn default() -> Self {
+        ""
+    }
+}
+
 // the module of the impls in core
 pub mod traits {
     use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
     use crate::option::Option::{self, Some};
+    use crate::result::Result;
+
+    pub trait FromStr: Sized {
+        type Err;
+        fn from_str(s: &str) -> Result<Self, Self::Err>;
+    }
 
     impl PartialEq for str {
         fn eq(&self, other: &str) -> bool {

@@ -110,7 +110,6 @@ public static partial class crt_Core
         public class s_PhantomData<T> : crt_Core.mod_Fmt.t_Debug
         {
             public static s_PhantomData<T> instance = new();
-            public static s_PhantomData<T> m_Default() => instance;
             // core writes `PhantomData<type name>`
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
                 DebugHelper.Write(f, $"PhantomData<{typeof(T).Name}>");
@@ -136,14 +135,6 @@ public static partial class crt_Core
 {
     public static partial class mod_Num
     {
-        public static class mod_Error
-        {
-            public class s_ParseIntError
-            {
-                public static readonly s_ParseIntError instance = new s_ParseIntError();
-            }
-        }
-
         public static partial class mod_Nonzero
         {
             public class s_NonZero<T, A_NonZero>
@@ -166,37 +157,6 @@ public static class NonZeroExt
 {
     extension(crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner> self)
     {
-        public static crt_Core.mod_Result.s_Result<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>,
-            crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(RustStr data) => m_FromStr(data.ToString());
-        public static crt_Core.mod_Result.s_Result<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>,
-                crt_Core.mod_Num.mod_Error.s_ParseIntError> m_FromStr(string data)
-        {
-            if (byte.TryParse(data, out byte result) && result != 0)
-            {
-                return crt_Core.mod_Result.s_Result<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte,
-                        crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>,
-                    crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Ok.ctor(
-                    new crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte,
-                        crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>
-                    {
-                        inner = new crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner
-                        {
-                            inner = result
-                        }
-                    }
-                );
-                ;
-            }
-            else
-            {
-                return crt_Core.mod_Result.s_Result<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte,
-                        crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>,
-                    crt_Core.mod_Num.mod_Error.s_ParseIntError>.v_Err.ctor(
-                    crt_Core.mod_Num.mod_Error.s_ParseIntError.instance
-                );
-            }
-        }
-
         public byte m_Get() => self.inner.inner;
         // with the witness of the bound `T: ZeroablePrimitive` of the impl
         public byte m_Get<W>() => self.inner.inner;
@@ -321,18 +281,6 @@ public static partial class crt_Core
             }
         }
 
-        public static partial class mod_Traits
-        {
-            public interface t_FromStr<T_Self, T_SelfStatics, A_Error>
-                where T_Self: t_FromStr<T_Self, T_SelfStatics, A_Error>
-                where T_SelfStatics: struct, t_FromStr<T_Self, T_SelfStatics, A_Error>.Statics
-            {
-                public interface Statics
-                {
-                    public crt_Core.mod_Result.s_Result<T_Self, A_Error> m_FromStr(RustStr l_s_0);
-                }
-            }
-        }
     }
 
     public static class mod_Ops
@@ -364,9 +312,6 @@ public static partial class crt_Core
                 {
                     return p_0.m_WriteStr(this.f_message.m_AsStr());
                 }
-
-                public static s_Error m_From(crt_SerdeJson.mod_Error.s_Error lValue0) =>
-                    m_New(s_ErrorKind.v_InvalidData.instance, lValue0);
             }
         }
     }
@@ -387,10 +332,9 @@ public static partial class crt_Core
             return old;
         }
 
-        public static T m_Take<T, T_Statics>(ref T dest)
-            where T : mod_Default.t_Default<T, T_Statics>
-            where T_Statics : struct, mod_Default.t_Default<T, T_Statics>.Statics
-            => m_Replace(ref dest, default(T_Statics).m_Default());
+        public static T m_Take<T, W_T_Default>(ref T dest)
+            where W_T_Default : struct, mod_Default.t_Default<T>
+            => m_Replace(ref dest, default(W_T_Default).m_Default());
 
         public static void m_Swap<T>(ref T x, ref T y) => (x, y) = (y, x);
     }

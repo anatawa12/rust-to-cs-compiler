@@ -16,7 +16,8 @@ use std::collections::HashSet;
 
 pub trait TraitExt {
     fn assoc_types_for_cs(&self, db: &dyn HirDatabase) -> Vec<hir::TypeAlias>;
-    fn needs_statics(self, db: &dyn HirDatabase) -> bool;
+    /// Whether the trait or a supertrait has a function without `self` (other than `Self: Sized`).
+    fn has_static_methods(self, db: &dyn HirDatabase) -> bool;
 }
 
 impl TraitExt for Trait {
@@ -28,7 +29,7 @@ impl TraitExt for Trait {
             .collect()
     }
 
-    fn needs_statics(self, db: &dyn HirDatabase) -> bool {
+    fn has_static_methods(self, db: &dyn HirDatabase) -> bool {
         self.items_with_supertraits(db)
             .iter()
             .any(|item| match *item {
@@ -331,10 +332,9 @@ trait TypeParamExtPrivate: TypeParamExt + Copy + Into<hir::TypeParam> {
             return false;
         };
         let adt_params = generic_types(&GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
-        (args.iter().zip(adt_params)).any(|(arg, adt_param)| {
-            arg.as_ref().and_then(|arg| arg.as_type_param(db)) == Some(param)
-                && adt_param.is_ignored(db)
-        })
+        // the holes of the arguments are lifetimes and consts (`Entry<'a, K, V>`)
+        (args.iter().flatten().zip(adt_params))
+            .any(|(arg, adt_param)| arg.as_type_param(db) == Some(param) && adt_param.is_ignored(db))
     }
 }
 

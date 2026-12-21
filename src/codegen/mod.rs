@@ -42,7 +42,6 @@ use crate::codegen::ty::generic_types;
 use hir::{
     Adt, AssocItem, Crate, Impl, Module, ModuleDef, StructKind, TypeParam, db::HirDatabase, sym,
 };
-use ra_internal::function::FunctionExt;
 use ra_internal::*;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -715,36 +714,8 @@ impl<'db> CodeGenerator<'db> {
             self.emit_iterator_bridge(out, impl_, next);
         }
 
-        if let Some(trait_ref) = impl_.trait_ref(db)
-            && let static_fns = trait_ref
-                .trait_()
-                .items(db)
-                .into_iter()
-                .filter_map(|x| variant_or_none!(x, hir::AssocItem::Function))
-                .filter(|x| !x.has_self_param(db) && !x.is_explicit_sized_self(db))
-                .collect::<Vec<_>>()
-            && !static_fns.is_empty()
-        {
-            out.wln(fcode!(
-                "// Statics wrapper for {}",
-                trait_ref.trait_().name(db).as_str()
-            ));
-            out.wln(fcode!("public partial struct Statics : {trait}.Statics {{", trait = self.cs_path_with_args(trait_ref.trait_(), trait_ref.generic_types(db))));
-            out.indent();
-
-            for f in static_fns {
-                self.emit_wrapper_fn(
-                    out,
-                    &trait_ref,
-                    f,
-                    impl_,
-                    &format!("{cs_name}{generics}"),
-                    CsFunctionType::TraitStaticStruct,
-                );
-            }
-            out.dedent();
-            out.wln(fcode!("}}"));
-        }
+        // a function without `self` of a trait that is not a witness trait is reported at the
+        // trait (see `emit_trait`)
     }
 
     /// Iterator is mapped to IEnumerator: bridge `MoveNext`/`Current` to the transpiled `m_Next`.

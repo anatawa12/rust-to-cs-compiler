@@ -53,61 +53,65 @@ public static partial class StreamExt
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) =>
             new FilterMapStream<crt_Core.mod_Result.s_Result<T, E>, crt_Core.mod_Result.s_Result<U, E>>(self, item =>
                 crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(item.m_Map(f))));
+    }
 
-        // Runs f for the items concurrently, at most limit at once (None or 0: no limit), while reading
-        // the stream. Returns the first Err of the stream or of f, cancelling the running ones.
-        public async RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>> m_TryForEachConcurrent(
-            crt_Core.mod_Option.s_Option<nuint> limit, Func<T, RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>> f)
+    // Runs f for the items concurrently, at most limit at once (None or 0: no limit), while reading
+    // the stream. Returns the first Err of the stream or of f, cancelling the running ones.
+    // `fn try_for_each_concurrent<Fut, F>(self, limit: impl Into<Option<usize>>, f: F)`
+    public static async RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>> m_TryForEachConcurrent<T, E, P_Limit, W_Limit_Into>(
+        this crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self,
+        P_Limit l_limit_0, Func<T, RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>> f)
+        where W_Limit_Into : struct, crt_Core.mod_Convert.t_Into<P_Limit, crt_Core.mod_Option.s_Option<nuint>>
+    {
+        var limit = default(W_Limit_Into).m_Into(l_limit_0);
+        var max = limit.Value is crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
+        var set = new TaskSet();
+        RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>>? next = null;
+        var exhausted = false;
+        ulong running = 0;
+        try
         {
-            var max = limit.Value is crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
-            var set = new TaskSet();
-            RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>>? next = null;
-            var exhausted = false;
-            ulong running = 0;
-            try
+            while (true)
             {
-                while (true)
+                if (!exhausted && next == null && running < max) set.Add(next = self.m_Next());
+
+                var completed = await set.NextCompleted();
+                if (completed == null) return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok.ctor(default);
+                completed.ThrowIfFailed();
+
+                if (completed == next)
                 {
-                    if (!exhausted && next == null && running < max) set.Add(next = self.m_Next());
-
-                    var completed = await set.NextCompleted();
-                    if (completed == null) return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok.ctor(default);
-                    completed.ThrowIfFailed();
-
-                    if (completed == next)
+                    var item = await next;
+                    next = null;
+                    switch (item.Value)
                     {
-                        var item = await next;
-                        next = null;
-                        switch (item.Value)
-                        {
-                            case crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: var result }:
-                                switch (result.Value)
-                                {
-                                    case crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value }:
-                                        set.Add(f(value));
-                                        running++;
-                                        break;
-                                    case crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error }:
-                                        return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err.ctor(error);
-                                }
-                                break;
-                            default:
-                                exhausted = true;
-                                break;
-                        }
-                    }
-                    else
-                    {
-                        running--;
-                        var result = await (RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>)completed;
-                        if (result.Value is crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err) return result;
+                        case crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: var result }:
+                            switch (result.Value)
+                            {
+                                case crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value }:
+                                    set.Add(f(value));
+                                    running++;
+                                    break;
+                                case crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error }:
+                                    return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err.ctor(error);
+                            }
+                            break;
+                        default:
+                            exhausted = true;
+                            break;
                     }
                 }
+                else
+                {
+                    running--;
+                    var result = await (RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>)completed;
+                    if (result.Value is crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err) return result;
+                }
             }
-            finally
-            {
-                set.CancelAll();
-            }
+        }
+        finally
+        {
+            set.CancelAll();
         }
     }
 

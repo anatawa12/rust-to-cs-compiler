@@ -28,6 +28,12 @@ impl<T> Vec<T> {
     }
 }
 
+impl<T> Default for Vec<T> {
+    fn default() -> Vec<T> {
+        Vec::<T>::new()
+    }
+}
+
 impl<T: Clone> Clone for Vec<T> {
     fn clone(&self) -> Self {
         let mut result = Self::new();

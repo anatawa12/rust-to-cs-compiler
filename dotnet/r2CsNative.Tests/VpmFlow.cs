@@ -120,7 +120,7 @@ public sealed class VpmFlow : IDisposable
     {
         var selector = version == null
             ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.v_None.instance, false)
-            : VersionSelector.m_SpecificVersion(OkOf(Version.m_FromStr(S(version))));
+            : VersionSelector.m_SpecificVersion(OkOf(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(S(version))));
         return default(CollectionWitness).m_FindPackageByName(collection, S(name), selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
             ? some.f_0
             : throw new Exception($"package not found: {name}");

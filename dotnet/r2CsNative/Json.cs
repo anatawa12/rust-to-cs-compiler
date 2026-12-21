@@ -192,6 +192,29 @@ public partial class crt_VrcGetVpm
                     crt_Core.mod_Clone.t_Clone<s_JsonValue>.Defaults<Impl_Core_Clone_Clone_for_JsonValue>.m_CloneFrom(self, source);
             }
 
+            // `#[derive(Default)]` of the types
+            public struct Impl_Core_Default_Default_for_JsonValue : crt_Core.mod_Default.t_Default<s_JsonValue>
+            {
+                public s_JsonValue m_Default() => s_JsonValue.m_Default();
+            }
+
+            public struct Impl_Core_Default_Default_for_JsonObject : crt_Core.mod_Default.t_Default<s_JsonObject>
+            {
+                public s_JsonObject m_Default() => s_JsonObject.m_Default();
+            }
+
+            // `impl From<JsonObject> for JsonValue`
+            public struct Impl_Core_Convert_From_JsonObject_for_JsonValue : crt_Core.mod_Convert.t_From<s_JsonValue, s_JsonObject>
+            {
+                public s_JsonValue m_From(s_JsonObject value) => s_JsonValue.m_From(value);
+            }
+
+            // `impl From<&str> for JsonValue`
+            public struct Impl_Core_Convert_From_Ref_str_for_JsonValue : crt_Core.mod_Convert.t_From<s_JsonValue, RustStr>
+            {
+                public s_JsonValue m_From(RustStr value) => s_JsonValue.m_From(value);
+            }
+
             public struct Impl_Core_Clone_Clone_for_JsonObject : crt_Core.mod_Clone.t_Clone<s_JsonObject>
             {
                 public s_JsonObject m_Clone(s_JsonObject self) => self.m_Clone();
@@ -351,8 +374,9 @@ public partial class crt_VrcGetVpm
                     return new s_JsonObject(obj, RootPath);
                 }
 
-                internal static s_JsonObject FromIter<K, V>(IEnumerator<(K, V)> iterator) =>
-                    FromPairs(iterator, k => k!.ToString()!, v => JsonOf(v));
+                internal static s_JsonObject FromIter<K, V, W_K_Into>(IEnumerator<(K, V)> iterator)
+                    where W_K_Into : struct, crt_Core.mod_Convert.t_Into<K, s_String> =>
+                    FromPairs(iterator, k => default(W_K_Into).m_Into(k).ToString(), v => JsonOf(v));
 
                 // the values of `IntoJsonValue` (a trait of this r2cs_native module, so not a witness)
                 internal static object? JsonOf<T>(T value) => value switch
@@ -364,10 +388,11 @@ public partial class crt_VrcGetVpm
             }
 
             // `impl<K: Into<String>, V: IntoJsonValue> FromIterator<(K, V)> for JsonObject`
-            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_JsonObject<P_K, P_V>
+            public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_JsonObject<P_K, P_V, W_K_Into>
                 : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_JsonObject, (P_K, P_V)>
+                where W_K_Into : struct, crt_Core.mod_Convert.t_Into<P_K, s_String>
             {
-                public s_JsonObject m_FromIter(IEnumerator<(P_K, P_V)> iter) => s_JsonObject.FromIter(iter);
+                public s_JsonObject m_FromIter(IEnumerator<(P_K, P_V)> iter) => s_JsonObject.FromIter<P_K, P_V, W_K_Into>(iter);
             }
 
             // `impl<T: IntoJsonValue> FromIterator<T> for JsonArray`

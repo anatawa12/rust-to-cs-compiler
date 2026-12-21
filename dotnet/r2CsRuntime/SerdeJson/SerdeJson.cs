@@ -61,13 +61,20 @@ public static class crt_SerdeJson
 
     public static class mod_Error
     {
-        // serde_json::Error. vrc-get-vpm only converts it to io::Error (see crt_Core.mod_Io.mod_Error.s_Error.m_From).
+        // serde_json::Error. vrc-get-vpm only converts it to io::Error.
         public sealed class s_Error(string message) : crt_Core.mod_Fmt.t_Display
         {
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) =>
                 ((crt_Alloc.mod_String.s_String)message).DisplayFmt(p_0);
 
             public override string ToString() => message;
+        }
+
+        // `impl From<Error> for io::Error`
+        public struct Impl_Core_Convert_From_Error_for_Error : crt_Core.mod_Convert.t_From<crt_Core.mod_Io.mod_Error.s_Error, s_Error>
+        {
+            public crt_Core.mod_Io.mod_Error.s_Error m_From(s_Error value) =>
+                crt_Core.mod_Io.mod_Error.s_Error.New(crt_Core.mod_Io.mod_Error.s_ErrorKind.v_InvalidData.instance, value.ToString());
         }
     }
 }

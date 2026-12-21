@@ -1490,7 +1490,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     "default(global::System.ValueTuple)".into()
                 } else {
                     let parts = tuple_expr.fields().map(|e| self.emit_coerced_expr(e, "tuple"));
-                    code!("(", join(parts, ", "), ")")
+                    if tuple_expr.fields().nth(1).is_none() {
+                        // C# has no literal of a tuple with one element
+                        code!("global::System.ValueTuple.Create(", join(parts, ", "), ")")
+                    } else {
+                        code!("(", join(parts, ", "), ")")
+                    }
                 }
             }
             eir::Expr::RecordExpr(record_expr) => {

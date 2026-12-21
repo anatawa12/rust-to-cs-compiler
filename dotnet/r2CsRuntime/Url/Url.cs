@@ -25,6 +25,12 @@ public static class crt_Url
         public bool m_Ne(System.Uri self, System.Uri other) => !m_Eq(self, other);
     }
 
+    // `impl FromStr for Url`
+    public struct Impl_Core_Str_Traits_FromStr_for_Url : crt_Core.mod_Str.mod_Traits.t_FromStr<Uri, mod_Parser.s_ParseError>
+    {
+        public crt_Core.mod_Result.s_Result<Uri, mod_Parser.s_ParseError> m_FromStr(RustStr l_s_0) => Parse(l_s_0.ToString());
+    }
+
     // `url::ParseError` is defined in `url::parser` and re-exported at the crate root
     public static class mod_Parser
     {
@@ -71,10 +77,6 @@ public static class UrlExt
     extension(Uri self)
     {
         public static crt_Core.mod_Result.s_Result<Uri, crt_Url.mod_Parser.s_ParseError> m_Parse(RustStr input) =>
-            crt_Url.Parse(input.ToString());
-
-        // `impl FromStr for Url`
-        public static crt_Core.mod_Result.s_Result<Uri, crt_Url.mod_Parser.s_ParseError> m_FromStr(RustStr input) =>
             crt_Url.Parse(input.ToString());
 
         public RustStr m_AsStr() => ((crt_Alloc.mod_String.s_String)self.AbsoluteUri).m_AsStr();

@@ -69,6 +69,16 @@ impl<T, E> Result<T, E> {
         }
     }
 
+    pub fn unwrap_or_default(self) -> T
+    where
+        T: crate::default::Default,
+    {
+        match self {
+            Result::Ok(v) => v,
+            Result::Err(_) => T::default(),
+        }
+    }
+
     pub fn unwrap_or_else(self, f: impl FnOnce(E) -> T) -> T {
         match self {
             Self::Ok(t) => t,

@@ -1,11 +1,10 @@
 use crate::codegen::CodeGenerator;
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::trait_assoc_types::collect_assoc_type_params;
-use crate::codegen::ty::{CsTypeOption, generic_types};
+use crate::codegen::ty::generic_types;
 use crate::codegen::witness::WitnessGoal;
 use hir::db::HirDatabase;
 use hir::{HasContainer, Type, TypeAlias};
-use ra_internal::type_alias::TypeAliasExt;
 use ra_internal::*;
 
 /// Where a C# type parameter of an item comes from.
@@ -13,12 +12,10 @@ use ra_internal::*;
 #[derive(Clone)]
 pub enum CsTypeParamSource<'db> {
     TypeParam(usize),
-    TraitStaticTypeParam(usize),
     AliasOfParam(usize, Vec<TraitTypeAlias<'db>>),
-    TraitStaticAliasOfParam(usize, Vec<TraitTypeAlias<'db>>),
     /// The witness of a trait bound (see `witness`), with the type arguments of the item applied.
     Witness(WitnessGoal<'db>),
-    /// A type given at the use site (see `erased_receiver_type_arg`).
+    /// A type given at the use site (see `erased_receiver_type_args`).
     Type(Type<'db>),
 }
 
@@ -39,22 +36,8 @@ impl CsTypeParamSource<'_> {
     pub fn index(&self) -> Option<usize> {
         match *self {
             CsTypeParamSource::TypeParam(idx) => Some(idx),
-            CsTypeParamSource::TraitStaticTypeParam(idx) => Some(idx),
             CsTypeParamSource::AliasOfParam(idx, _) => Some(idx),
-            CsTypeParamSource::TraitStaticAliasOfParam(idx, _) => Some(idx),
             CsTypeParamSource::Witness(_) | CsTypeParamSource::Type(_) => None,
-        }
-    }
-
-    pub fn is_static_container(&self) -> bool {
-        match *self {
-            CsTypeParamSource::TypeParam(_) => false,
-            CsTypeParamSource::AliasOfParam(_, _) => false,
-            CsTypeParamSource::Witness(_) => false,
-            CsTypeParamSource::Type(_) => false,
-
-            CsTypeParamSource::TraitStaticTypeParam(_) => true,
-            CsTypeParamSource::TraitStaticAliasOfParam(_, _) => true,
         }
     }
 }
@@ -78,9 +61,6 @@ impl<'db> CodeGenerator<'db> {
             && (self.is_witness_trait(trait_) || self.with_self_in_cs(trait_))
         {
             type_params.insert(0, CsTypeParamSource::TypeParam(0));
-            if self.needs_statics_cs(trait_, generics.to_vec()) {
-                type_params.insert(1, CsTypeParamSource::TraitStaticTypeParam(0));
-            }
         }
 
         for (index, param) in generic_types(&def.params0(db)).enumerate() {
@@ -90,11 +70,6 @@ impl<'db> CodeGenerator<'db> {
 
             if !self.special_type_param(&param.ty(db)).is_special_impl() {
                 type_params.push(CsTypeParamSource::TypeParam(index));
-                if (self.legacy_bounds(param.trait_bounds_with_args(db)).iter())
-                    .any(|&(t, _)| t.needs_statics(db))
-                {
-                    type_params.push(CsTypeParamSource::TraitStaticTypeParam(index));
-                }
             }
 
             for instance in collect_assoc_type_params(param, param.ty(db), db) {
@@ -112,22 +87,7 @@ impl<'db> CodeGenerator<'db> {
                     continue;
                 }
 
-                type_params.push(CsTypeParamSource::AliasOfParam(index, aliases.clone()));
-
-                if self
-                    .legacy_bounds(
-                        param
-                            .trait_bounds_of_nested_type_with_args(&instance, db)
-                            .expect_left("generic params assoc types must not be a projection"),
-                    )
-                    .iter()
-                    .any(|&(t, _)| t.needs_statics(db))
-                {
-                    type_params.push(CsTypeParamSource::TraitStaticAliasOfParam(
-                        index,
-                        aliases.clone(),
-                    ));
-                }
+                type_params.push(CsTypeParamSource::AliasOfParam(index, aliases));
             }
         }
 
@@ -137,13 +97,6 @@ impl<'db> CodeGenerator<'db> {
                     0,
                     vec![TraitTypeAlias::new(alias, generics[1..].to_vec())],
                 ));
-
-                if (self.legacy_bounds(alias.bounds(db)).iter()).any(|&(t, _)| t.needs_statics(db)) {
-                    type_params.push(CsTypeParamSource::TraitStaticAliasOfParam(
-                        0,
-                        vec![TraitTypeAlias::new(alias, generics[1..].to_vec())],
-                    ));
-                }
             }
         }
 
@@ -153,18 +106,6 @@ impl<'db> CodeGenerator<'db> {
         );
 
         type_params
-    }
-
-    /// Whether a type with the trait bound has a `_statics` type parameter in C#.
-    pub fn needs_statics_cs(&self, trait_: hir::Trait, args: Vec<Type<'db>>) -> bool {
-        let args = if args.is_empty() {
-            generic_types(&hir::GenericDef::from(trait_).params0(self.db))
-                .map(|x| x.ty(self.db))
-                .collect()
-        } else {
-            args
-        };
-        (self.legacy_bounds([(trait_, args)]).iter()).any(|&(t, _)| t.needs_statics(self.db))
     }
 
     /// The trait bounds of `def` passed as witnesses, with the type arguments applied when they
@@ -343,10 +284,7 @@ impl<'db> CodeGenerator<'db> {
     ) -> impl Iterator<Item = String> {
         (params.iter()).map(|x| match x {
             CsTypeParamSource::Witness(goal) => self.witness_cs(goal),
-            _ => self.rust_type_to_cs_options(
-                &resolve_cs_type_param_source(x, instances, self.db),
-                CsTypeOption::static_container(x.is_static_container()),
-            ),
+            _ => self.rust_type_to_cs(&resolve_cs_type_param_source(x, instances, self.db)),
         })
     }
 }
@@ -357,11 +295,10 @@ pub fn resolve_cs_type_param_source<'db>(
     db: &'db dyn HirDatabase,
 ) -> hir::Type<'db> {
     match *source {
-        CsTypeParamSource::TypeParam(i) | CsTypeParamSource::TraitStaticTypeParam(i) => {
+        CsTypeParamSource::TypeParam(i) => {
             generic_types[i].clone()
         }
-        CsTypeParamSource::AliasOfParam(i, ref aliases)
-        | CsTypeParamSource::TraitStaticAliasOfParam(i, ref aliases) => {
+        CsTypeParamSource::AliasOfParam(i, ref aliases) => {
             let mut ty = generic_types[i].clone();
             for &TraitTypeAlias {
                 alias,

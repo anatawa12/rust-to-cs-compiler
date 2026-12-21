@@ -203,6 +203,7 @@ our_lang_items! {
     FusedFuture = futures::FusedFuture as Trait;
     AsyncRead = futures::io::AsyncRead as Trait;
     Stream = futures::Stream as Trait;
+    TryStream = futures::TryStream as Trait;
     AsyncWrite = futures::io::AsyncWrite as Trait;
     AsyncSeek = futures::io::AsyncSeek as Trait;
     AsyncBufRead = futures::io::AsyncBufRead as Trait;

@@ -18,7 +18,6 @@ use tracing::*;
 #[derive(Debug)]
 pub struct CsTypeOption {
     pub apply_special: bool,
-    pub is_static_container: bool,
     pub is_static_access: bool,
     pub is_constructing: bool,
 }
@@ -27,7 +26,6 @@ impl Default for CsTypeOption {
     fn default() -> Self {
         Self {
             apply_special: true,
-            is_static_container: false,
             is_static_access: false,
             is_constructing: false,
         }
@@ -38,13 +36,6 @@ impl CsTypeOption {
     pub fn no_special() -> Self {
         CsTypeOption {
             apply_special: false,
-            ..Default::default()
-        }
-    }
-
-    pub fn static_container(is_static_container: bool) -> Self {
-        CsTypeOption {
-            is_static_container,
             ..Default::default()
         }
     }
@@ -103,7 +94,6 @@ impl<'db> CodeGenerator<'db> {
         let ty = &ty.resolve_associated_type(db);
 
         if !option.is_static_access
-            && !option.is_static_container
             && !option.is_constructing
             && !ty
                 .as_adt()
@@ -164,12 +154,7 @@ impl<'db> CodeGenerator<'db> {
                 return mapped;
             }
 
-            let path = self.cs_path_with_args(adt, args);
-            if option.is_static_container {
-                format!("{}.Statics", path)
-            } else {
-                path
-            }
+            self.cs_path_with_args(adt, args)
         } else if let Some(trait_) = ty.as_dyn_trait() {
             if self.is_witness_trait(trait_) {
                 if let Some(reason) = self.dyn_witness_unsupported(trait_) {
@@ -191,15 +176,14 @@ impl<'db> CodeGenerator<'db> {
             }
 
             // Generic parameter
-            let mut cs_name = self.type_param_cs_name(param);
-
-            if option.is_static_container {
-                cs_name.push_str("_statics");
-            } else if option.is_static_access {
-                cs_name = format!("default({cs_name}_statics)");
+            if option.is_static_access {
+                // a function without `self` of a trait is called on its witness
+                return unsupported_type(
+                    "r2cs_unsupported_static_call_on_type_param",
+                    format!("a static call on a type parameter `{}` without a witness", ty.debug_display(db)),
+                );
             }
-
-            cs_name
+            self.type_param_cs_name(param)
         } else if let Some((param, aliases)) = ty.as_assoc_of_type_param(db) {
             if is_omit_trait_assoc_type(db, aliases.last().unwrap().0) {
                 let mut traits = param
@@ -223,10 +207,11 @@ impl<'db> CodeGenerator<'db> {
                 type_name.push_str(alias.name(db).as_str());
             }
 
-            if option.is_static_container {
-                type_name.push_str("_statics");
-            } else if option.is_static_access {
-                type_name = format!("default({type_name}_statics)");
+            if option.is_static_access {
+                return unsupported_type(
+                    "r2cs_unsupported_static_call_on_type_param",
+                    format!("a static call on a type parameter `{}` without a witness", ty.debug_display(db)),
+                );
             }
             //type_name.push_str(&format!(" /* {} */", ty.display(db, self.display_target())));
 
@@ -465,10 +450,7 @@ impl<'db> CodeGenerator<'db> {
             let param_type = resolve_cs_type_param_source(source, &types, db);
             let param = type_prams[index];
 
-            let name = self.rust_type_to_cs_options(
-                &param_type,
-                CsTypeOption::static_container(source.is_static_container()),
-            );
+            let name = self.rust_type_to_cs(&param_type);
 
             let traits = self.legacy_bounds(
                 param
@@ -476,22 +458,11 @@ impl<'db> CodeGenerator<'db> {
                     .expect_left("generic params assoc types must not be a projection"),
             );
 
-            let mut cs_constraints = vec![];
-            if source.is_static_container() {
-                cs_constraints.push("struct".into());
-                for (trait_, args) in traits {
-                    if self.needs_statics_cs(trait_, args.clone()) {
-                        cs_constraints.push(self.cs_path_with_args(trait_, args) + ".Statics");
-                    }
-                }
-            } else {
-                for (trait_, args) in traits {
-                    cs_constraints.push(self.cs_path_with_args(trait_, args));
-                }
-            }
+            let mut cs_constraints = (traits.into_iter())
+                .map(|(trait_, args)| self.cs_path_with_args(trait_, args))
+                .collect::<Vec<_>>();
             // the bounds come in an order that changes between runs (supertraits of `impl Trait`)
-            let first = usize::from(source.is_static_container());
-            cs_constraints[first..].sort();
+            cs_constraints.sort();
             // a trait can come twice: as a bound and as a supertrait of another bound
             cs_constraints.dedup();
             if !cs_constraints.is_empty() {

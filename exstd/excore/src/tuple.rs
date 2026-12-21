@@ -1,7 +1,8 @@
-//! The impls of the comparison traits for tuples. The type parameters are named like those of
+//! The impls of the comparison traits and `Default` for tuples. The type parameters are named like those of
 //! `tuple_impls!` of the real core (`(U, T)` for a pair), so the witnesses get the same names.
 
 use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
+use crate::default::Default;
 use crate::option::Option::{self, Some};
 
 macro_rules! tuple_impls {
@@ -24,6 +25,12 @@ macro_rules! tuple_impls {
                         }
                     )+
                     Some(Ordering::Equal)
+                }
+            }
+
+            impl<$($T: Default),+> Default for ($($T,)+) {
+                fn default() -> ($($T,)+) {
+                    ($($T::default(),)+)
                 }
             }
 

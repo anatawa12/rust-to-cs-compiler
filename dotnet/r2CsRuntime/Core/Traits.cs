@@ -92,26 +92,6 @@ public static partial class TraitHelper
 {
     /// `==` of the elements of the hand-written collections (`Slice`, `Vec`), with C# `Equals`.
     public static bool Eq<T>(T self, T other) => EqualityComparer<T>.Default.Equals(self, other);
-
-    /// `T::default()`: calls the static `m_Default()` of the type, found by reflection once per type.
-    public static T Default<T>() => DefaultCache<T>.Default();
-
-    private static class DefaultCache<T>
-    {
-        public static readonly Func<T> Default = Create();
-
-        private static Func<T> Create()
-        {
-            var method = typeof(T).GetMethod("m_Default", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-                null, Type.EmptyTypes, null);
-            if (method != null && method.ReturnType == typeof(T))
-                return (Func<T>)Delegate.CreateDelegate(typeof(Func<T>), method);
-            // builtin types: zero, false, ()
-            if (typeof(T).IsPrimitive || typeof(T) == typeof(ValueTuple)) return () => default!;
-            if (typeof(T) == typeof(RustStr)) return () => (T)(object)Helpers.Str("");
-            return () => throw new NotSupportedException($"Default is not implemented for {typeof(T)}");
-        }
-    }
 }
 
 /// `Display` for builtin types that are formatted through a `Formatter` (e.g. `value.fmt(f)` in a Display impl).

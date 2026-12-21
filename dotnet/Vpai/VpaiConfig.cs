@@ -33,7 +33,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
                               ?? new List<VpaiDependency>();
             var unityVersion = json.Get("minimumUnity", JsonType.String, true);
             MinimumUnity = unityVersion != null
-                ? Parse(crt_VrcGetVpm.mod_PackageManifest.mod_PartialUnityVersion.s_PartialUnityVersion.m_FromStr(S(unityVersion)), "minimumUnity")
+                ? Parse(default(crt_VrcGetVpm.mod_PackageManifest.mod_PartialUnityVersion.Impl_Core_Str_Traits_FromStr_for_PartialUnityVersion).m_FromStr(S(unityVersion)), "minimumUnity")
                 : null;
         }
 
@@ -54,7 +54,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
         public VpaiDependency(string name, string range)
         {
             Name = name;
-            Range = VpaiConfig.Parse(VersionRange.m_FromStr(VpaiConfig.S(range)), $"version range of {name}: {range}");
+            Range = VpaiConfig.Parse(default(crt_VrcGetVpm.mod_Version.mod_Range.Impl_Core_Str_Traits_FromStr_for_VersionRange).m_FromStr(VpaiConfig.S(range)), $"version range of {name}: {range}");
             Exact = Version.TryParse(range, out _);
         }
     }

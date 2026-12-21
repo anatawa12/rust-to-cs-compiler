@@ -103,6 +103,7 @@ impl<'db> CodeGenerator<'db> {
     /// - `PartialEq`, `Eq`, `PartialOrd` and `Ord`.
     /// - `FromIterator` and `Extend`.
     /// - `Hash`, `Hasher`, `Borrow` and `BorrowMut`.
+    /// - `Default`, `From`, `Into`, `TryFrom`, `TryInto` and `FromStr`.
     fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
         let module = trait_.module(db);
@@ -120,6 +121,9 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["iter", "traits", "collect"], "FromIterator" | "Extend")
                 | ("crt_Core", ["hash"], "Hash" | "Hasher")
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
+                | ("crt_Core", ["default"], "Default")
+                | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto")
+                | ("crt_Core", ["str", "traits"], "FromStr")
         )
     }
 
@@ -211,14 +215,15 @@ impl<'db> CodeGenerator<'db> {
 
     /// The type that hand-written methods of an erased trait (one whose values are C# types, such
     /// as `Iterator` or `Stream`) take as their first type parameter when they also take witnesses:
-    /// `Item` of an iterator or a stream, `Output` of a future. The methods are classic static
-    /// extension methods, whose type arguments are all given once one is (the receiver's type
-    /// argument of `IEnumerator<T>` cannot be inferred then).
-    pub fn erased_receiver_type_arg(
+    /// `Item` of an iterator or a stream, `Output` of a future, and `Ok` and `Error` of a stream
+    /// of results (`TryStreamExt`, whose methods take closures of `Ok`). The methods are classic
+    /// static extension methods, whose type arguments are all given once one is (the receiver's
+    /// type argument of `IEnumerator<T>` cannot be inferred then).
+    pub fn erased_receiver_type_args(
         &self,
         trait_: hir::Trait,
         self_ty: &hir::Type<'db>,
-    ) -> Option<hir::Type<'db>> {
+    ) -> Option<Vec<hir::Type<'db>>> {
         let db = self.db;
         let lang_items = self.lang_items;
         if self.is_witness_trait(trait_)
@@ -228,25 +233,29 @@ impl<'db> CodeGenerator<'db> {
         {
             return None;
         }
-        let stream_item = lang_items.Stream().and_then(|stream| {
-            stream.items(db).into_iter().find_map(|item| match item {
-                hir::AssocItem::TypeAlias(alias) if alias.name(db).as_str() == "Item" => {
-                    Some(alias)
-                }
-                _ => None,
+        let alias_of = |trait_: Option<hir::Trait>, name: &str| {
+            trait_.and_then(|trait_| {
+                trait_.items(db).into_iter().find_map(|item| match item {
+                    hir::AssocItem::TypeAlias(alias) if alias.name(db).as_str() == name => Some(alias),
+                    _ => None,
+                })
             })
-        });
+        };
+        // `TryStream` before its supertrait `Stream`
         let roots = [
-            (lang_items.Iterator(), lang_items.IteratorItem()),
-            (lang_items.Stream(), stream_item),
-            (lang_items.Future(), lang_items.FutureOutput()),
+            (lang_items.Iterator(), vec![lang_items.IteratorItem()]),
+            (lang_items.TryStream(), vec![alias_of(lang_items.TryStream(), "Ok"), alias_of(lang_items.TryStream(), "Error")]),
+            (lang_items.Stream(), vec![alias_of(lang_items.Stream(), "Item")]),
+            (lang_items.Future(), vec![lang_items.FutureOutput()]),
         ];
-        // the trait and its supertraits
+        // the trait and its supertraits, nearest first
         let mut visited = HashSet::from([trait_]);
-        let mut stack = vec![trait_];
-        while let Some(current) = stack.pop() {
-            if let Some(&(_, Some(alias))) = roots.iter().find(|(root, _)| *root == Some(current)) {
-                return self_ty.normalize_assoc(db, &[], alias);
+        let mut queue = std::collections::VecDeque::from([trait_]);
+        while let Some(current) = queue.pop_front() {
+            if let Some((_, aliases)) = roots.iter().find(|(root, _)| *root == Some(current)) {
+                return (aliases.iter())
+                    .map(|alias| self_ty.normalize_assoc(db, &[], (*alias)?))
+                    .collect();
             }
             let Some(self_param) =
                 generic_types(&hir::GenericDef::from(current).params0(db)).next()
@@ -255,7 +264,7 @@ impl<'db> CodeGenerator<'db> {
             };
             for (super_trait, _) in self_param.trait_bounds_with_args(db) {
                 if visited.insert(super_trait) {
-                    stack.push(super_trait);
+                    queue.push_back(super_trait);
                 }
             }
         }

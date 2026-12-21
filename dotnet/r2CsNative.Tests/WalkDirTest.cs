@@ -17,7 +17,7 @@ public sealed class WalkDirTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_PathBuf P(string path) => s_PathBuf.m_From(((crt_Alloc.mod_String.s_String)path).m_AsStr());
+    private static s_PathBuf P(string path) => default(crt_Std.mod_Path.Impl_Core_Convert_From_Ref_T_for_PathBuf<RustStr>).m_From(((crt_Alloc.mod_String.s_String)path).m_AsStr());
 
     [Fact]
     public void WalksAllEntries()

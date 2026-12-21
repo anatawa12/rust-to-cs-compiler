@@ -6,7 +6,6 @@ use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::generic_types;
 use hir::{AssocItem, GenericDef, HasContainer, Impl, ItemContainer, Trait, Type};
 use itertools::Itertools;
-use ra_internal::function::FunctionExt;
 use ra_internal::*;
 use std::collections::HashMap;
 
@@ -86,39 +85,16 @@ impl<'db> CodeGenerator<'db> {
             }
         }
 
-        if t.needs_statics(db) {
-            out.w("public interface Statics");
-            {
-                // super traits
-                let mut super_traits = super_traits.filter(|(t, _)| t.needs_statics(db));
-                if let Some(first) = super_traits.next() {
-                    out.w(" : ")
-                        .w(self.cs_path_with_args(first.0, first.1.clone()))
-                        .w(".Statics");
-                    for element in super_traits {
-                        out.w(", ")
-                            .w(self.cs_path_with_args(element.0, element.1.clone()))
-                            .w(".Statics");
-                    }
-                }
-            }
-            out.open_brace();
-            for item in t.items(db) {
-                if let AssocItem::Function(f) = item
-                    && !f.has_self_param(db)
-                    && !f.is_explicit_sized_self(db)
-                {
-                    self.emit_function_signature(
-                        out,
-                        f,
-                        "",
-                        CsFunctionType::TraitStaticStruct,
-                        None,
-                    );
-                    out.wln(";");
-                }
-            }
-            out.close_brace();
+        // a function without `self` is called on a witness, which a trait whose values implement
+        // its interface does not have
+        if t.has_static_methods(db) {
+            let id = "r2cs_unsupported_static_method_of_interface_trait";
+            super::diagnostics::error(
+                id,
+                format!("`{}`: a function without `self` of a trait that is not a witness trait", t.name(db).as_str()),
+                "<unknown>",
+            );
+            out.wln(format!("{id} m_StaticMethods();"));
         }
 
         out.wln("public static class Defaults");
@@ -435,7 +411,6 @@ impl<'db> CodeGenerator<'db> {
         let has_self = f.has_self_param(db);
         let is_static = match function_type {
             CsFunctionType::Normal => !has_self,
-            CsFunctionType::TraitStaticStruct => false,
             CsFunctionType::TraitDefaultImpl => true,
             CsFunctionType::Witness => false,
         };
@@ -737,7 +712,6 @@ impl<'db> CodeGenerator<'db> {
 #[derive(Debug, Copy, Clone)]
 pub enum CsFunctionType {
     Normal,
-    TraitStaticStruct,
     TraitDefaultImpl,
     /// A function of a witness trait or of its impl: an instance method of the interface or of the
     /// witness struct, with `self` as its first parameter.

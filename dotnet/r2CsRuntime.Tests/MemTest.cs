@@ -23,7 +23,7 @@ public class MemTest
         Assert.Equal(0u, (uint)holder.f_vec.m_Len());
 
         holder.f_vec.m_Push(2);
-        var taken = Mem.m_Take<Vec, Vec.Statics>(ref holder.f_vec);
+        var taken = Mem.m_Take<Vec, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<int>>(ref holder.f_vec);
         Assert.Equal(1u, (uint)taken.m_Len());
         Assert.Equal(0u, (uint)holder.f_vec.m_Len());
         Assert.NotSame(taken, holder.f_vec);

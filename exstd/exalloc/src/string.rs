@@ -13,6 +13,11 @@ impl String {
     pub fn push(&mut self, _ch: char) {
         panic!()
     }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    pub fn into_boxed_str(self) -> Box<str> {
+        panic!()
+    }
 }
 
 impl String {
@@ -53,6 +58,40 @@ impl Clone for String {
 impl Default for String {
     fn default() -> Self {
         String(Vec::new())
+    }
+}
+
+impl From<&str> for String {
+    fn from(s: &str) -> String {
+        let mut result = String::new();
+        result.push_str(s);
+        result
+    }
+}
+
+impl From<&String> for String {
+    fn from(s: &String) -> String {
+        s.clone()
+    }
+}
+
+impl From<Box<str>> for String {
+    fn from(s: Box<str>) -> String {
+        String::from(&*s)
+    }
+}
+
+impl From<String> for Box<str> {
+    fn from(s: String) -> Box<str> {
+        s.into_boxed_str()
+    }
+}
+
+impl From<char> for String {
+    fn from(c: char) -> String {
+        let mut result = String::new();
+        result.push(c);
+        result
     }
 }
 

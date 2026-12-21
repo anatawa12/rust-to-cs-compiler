@@ -57,12 +57,3 @@ public static class OptionExt
     }
 }
 
-
-public static class StructExt
-{
-    extension<T>(T self) where T : struct
-    {
-        public static T m_Default() => default(T);
-    }
-}
-

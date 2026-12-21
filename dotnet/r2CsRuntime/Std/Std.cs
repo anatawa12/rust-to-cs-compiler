@@ -29,6 +29,25 @@ public partial class crt_Std
                 public static crt_Std.mod_Ffi.mod_OsStr.s_OsString m_From(mod_Path.s_Path l_value_0) =>
                     l_value_0.m_AsOsStr().m_ToOwned();
             }
+
+            // `impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString`, with the values of the types
+            // that implement `AsRef<OsStr>`
+            // TODO: `T: AsRef<OsStr>` as a witness
+            public struct Impl_Core_Convert_From_Ref_T_for_OsString<P_T> : crt_Core.mod_Convert.t_From<s_OsString, P_T>
+            {
+                public s_OsString m_From(P_T value) => AsOsStr(value).m_ToOwned();
+            }
+
+            internal static s_OsStr AsOsStr<T>(T value) => value switch
+            {
+                RustStr s => s_OsStr.m_New(s),
+                crt_Alloc.mod_String.s_String s => s_OsStr.m_New(s.m_AsStr()),
+                s_OsStr s => s,
+                s_OsString s => s.m_Deref(),
+                mod_Path.s_Path p => p.f_inner,
+                mod_Path.s_PathBuf p => p.m_Deref().f_inner,
+                _ => throw new NotSupportedException($"AsRef<OsStr> is not implemented for {typeof(T)}"),
+            };
         }
     }
 
@@ -72,8 +91,18 @@ public partial class crt_Std
                 p_0.m_WriteStr(_inner.f_inner.m_ToStringLossy());
         }
 
+        // `impl<T: ?Sized + AsRef<OsStr>> From<&T> for PathBuf`
+        // TODO: `T: AsRef<OsStr>` as a witness
+        public struct Impl_Core_Convert_From_Ref_T_for_PathBuf<P_T> : crt_Core.mod_Convert.t_From<s_PathBuf, P_T>
+        {
+            public s_PathBuf m_From(P_T value) =>
+                default(Impl_Core_Convert_From_OsString_for_PathBuf).m_From(mod_Ffi.mod_OsStr.AsOsStr(value).m_ToOwned());
+        }
+
         public partial class s_PathBuf : crt_Core.mod_Fmt.t_Debug
         {
+            public partial s_Path m_IntoBoxedPath() => this.m_Deref();
+
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => m_Deref().DebugFmt(f);
 
             public static implicit operator s_Path(s_PathBuf buf) => buf.m_Deref();
@@ -83,7 +112,6 @@ public partial class crt_Std
             public void m_SetExtension(RustStr extension) => m_SetExtension(mod_Ffi.mod_OsStr.s_OsStr.m_New(extension));
             public s_PathBuf m_Joined(mod_Ffi.mod_OsStr.s_OsString path) => m_Joined(s_Path.m_New(path.m_AsRef()));
             public s_PathBuf m_Joined(RustStr path) => m_Joined(s_Path.m_New(path));
-            public s_Path m_IntoBoxedPath() => this.m_Deref();
         }
     }
 }
