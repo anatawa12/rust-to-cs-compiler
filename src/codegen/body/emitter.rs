@@ -982,12 +982,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if !self.cg.is_witness_trait(trait_) || original.as_dyn_trait().is_some() {
             return None;
         }
-        let goal = WitnessGoal::new(trait_, std::iter::once(original.clone()).chain(args.clone()).collect());
+        // the witnesses of the trait and its supertraits, as `Of` takes them
+        let generics = std::iter::once(original.clone()).chain(args.clone()).collect::<Vec<_>>();
+        let witnesses = (self.cg.trait_env_goals(trait_).iter())
+            .map(|goal| self.cg.witness_cs(&goal.instantiate(self.cg.db, &generics)))
+            .collect::<Vec<_>>();
         Some(format!(
             "{}.Of<{}, {}>",
             self.cg.dyn_witness_iface_cs(trait_, args),
             self.rust_type_to_cs(&original),
-            self.cg.witness_cs(&goal)
+            witnesses.join(", ")
         ))
     }
 

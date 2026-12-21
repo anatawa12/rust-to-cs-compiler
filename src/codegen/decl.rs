@@ -190,21 +190,44 @@ impl<'db> CodeGenerator<'db> {
     }
 
     /// Emits `d_Trait`, the C# type of `dyn Trait` of a witness trait, with `d_Trait.Of`, which
-    /// wraps a value and its witness, and `Impl_Trait_for_Dyn_Trait`, the witness of `dyn Trait`
-    /// (see `witness`).
+    /// wraps a value and its witnesses, and `Impl_Trait_for_Dyn_Trait`, the witness of
+    /// `dyn Trait` (see `witness`).
+    ///
+    /// `d_Trait` extends the `d_Super` of the supertraits, so that `dyn Trait` upcasts to
+    /// `dyn Super` by a C# conversion. `Of` takes the witnesses of the supertraits too, and
+    /// implements their methods explicitly, as methods of the same name may be in more than one
+    /// of the traits (`fmt` of `Display` and `Debug`). `Impl_Super_for_Dyn_Trait` is the witness
+    /// of `dyn Trait: Super`.
     fn emit_dyn_witness_trait(&self, out: &mut Code, t: Trait) {
         let db = self.db;
         let (all_params, constraints) = self.generic_def_params_cs(t.into());
         // the parameters of the trait without `Self`
         let trait_params = all_params[1..].to_vec();
         let dyn_iface = generic_args(names::dyn_trait_name(t.name(db).as_str()), &trait_params);
-        let iface = generic_args(self.trait_itf_cs(t), &all_params);
-        let methods = (t.items(db).into_iter())
-            .filter_map(|item| item.as_function())
-            .filter(|&f| should_emit(f, db))
+        let methods_of = |t: Trait| {
+            (t.items(db).into_iter())
+                .filter_map(|item| item.as_function())
+                .filter(|&f| should_emit(f, db))
+                .collect::<Vec<_>>()
+        };
+        let methods = methods_of(t);
+        // the supertraits do not have parameters but `Self` (see `dyn_witness_unsupported`)
+        let supers = (self.dyn_supertrait_goals(t).into_iter())
+            .map(|goal| (goal.trait_, self.dyn_witness_iface_cs(goal.trait_, vec![])))
             .collect::<Vec<_>>();
+        let env = self.trait_env_goals(t);
+        let witness_params = self.witness_param_names(&env);
+        let witness_of = |trait_: Trait| {
+            let index = env.iter().position(|goal| goal.trait_ == trait_).unwrap();
+            witness_params[index].clone()
+        };
 
-        out.wln(format!("public interface {dyn_iface}"));
+        let bases = supers.iter().map(|(_, iface)| iface.as_str()).join(", ");
+        out.w(format!("public interface {dyn_iface}"));
+        if !bases.is_empty() {
+            out.w(" : ").w(&bases);
+        }
+        out.wln("");
         out.indent();
         for constraint in &constraints {
             out.w("where ").wln(constraint);
@@ -216,9 +239,14 @@ impl<'db> CodeGenerator<'db> {
             out.wln(";");
         }
 
-        out.wln("public sealed class Of<P_Self, W>(P_Self value) : ".to_string() + &dyn_iface);
+        out.wln(format!(
+            "public sealed class Of{}(P_Self value) : {dyn_iface}",
+            self.format_generics(&std::iter::once("P_Self".to_string()).chain(witness_params.iter().cloned()).collect::<Vec<_>>())
+        ));
         out.indent();
-        out.wln(format!("where W : struct, {iface}"));
+        for (name, goal) in witness_params.iter().zip(&env) {
+            out.w("where ").wln(self.witness_constraint_cs(name, goal));
+        }
         out.dedent();
         out.open_brace();
         for &f in &methods {
@@ -228,49 +256,69 @@ impl<'db> CodeGenerator<'db> {
             out.wln("");
             out.indent();
             out.wln(format!(
-                "=> default(W).{}{}({args});",
+                "=> default({}).{}{}({args});",
+                witness_of(t),
                 self.function_name(f),
                 self.format_generics(&tp_names)
             ));
             out.dedent();
         }
+        for (super_trait, super_iface) in &supers {
+            for f in methods_of(*super_trait) {
+                // a dyn compatible trait has no generic methods
+                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let params = self.build_param_list(f, CsFunctionType::Normal, None);
+                let name = self.function_name(f);
+                let args = std::iter::once("value".to_string()).chain(self.param_names_cs(f)).join(", ");
+                out.wln(format!("{cs_ret} {super_iface}.{name}({params})"));
+                out.indent();
+                out.wln(format!("=> default({}).{name}({args});", witness_of(*super_trait)));
+                out.dedent();
+            }
+        }
         out.close_brace();
         out.close_brace();
         out.blank_line();
 
-        // the witness of `dyn Trait`
-        let self_iface = generic_args(
-            self.trait_itf_cs(t),
-            std::iter::once(dyn_iface.clone()).chain(trait_params.iter().cloned()),
-        );
-        out.wln(format!(
-            "public partial struct {}{} : {self_iface}",
-            self.dyn_witness_impl_name(t),
-            self.format_generics(&trait_params)
-        ));
-        out.indent();
-        for constraint in &constraints {
-            out.w("where ").wln(constraint);
-        }
-        out.dedent();
-        out.open_brace();
-        for &f in &methods {
-            let (tp_names, _) = self.generic_def_params_cs(f.into());
-            let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
-            let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
-            let params = std::iter::once(format!("{dyn_iface} self"))
-                .chain(Some(self.build_param_list(f, CsFunctionType::Normal, None)).filter(|x| !x.is_empty()))
-                .join(", ");
-            let name = self.function_name(f);
-            let generics = self.format_generics(&tp_names);
-            let args = self.param_names_cs(f).join(", ");
-            out.wln(format!("public {cs_ret} {name}{generics}({params})"));
+        // the witnesses of `dyn Trait`: `dyn Trait: Trait` and `dyn Trait: Super`
+        for (implemented, iface) in std::iter::once((t, dyn_iface.clone())).chain(supers.iter().cloned()) {
+            let implemented_params = if implemented == t { trait_params.clone() } else { vec![] };
+            let self_iface = generic_args(
+                self.trait_itf_cs(implemented),
+                std::iter::once(dyn_iface.clone()).chain(implemented_params),
+            );
+            out.wln(format!(
+                "public partial struct {}{} : {self_iface}",
+                self.dyn_witness_impl_name(t, implemented),
+                self.format_generics(&trait_params)
+            ));
             out.indent();
-            out.wln(format!("=> self.{name}{generics}({args});"));
+            for constraint in &constraints {
+                out.w("where ").wln(constraint);
+            }
             out.dedent();
+            out.open_brace();
+            for f in methods_of(implemented) {
+                let (tp_names, _) = self.generic_def_params_cs(f.into());
+                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let params = std::iter::once(format!("{dyn_iface} self"))
+                    .chain(Some(self.build_param_list(f, CsFunctionType::Normal, None)).filter(|x| !x.is_empty()))
+                    .join(", ");
+                let name = self.function_name(f);
+                let generics = self.format_generics(&tp_names);
+                let args = self.param_names_cs(f).join(", ");
+                // the methods of a supertrait are implemented explicitly by `Of`
+                let receiver = if implemented == t { "self".to_string() } else { format!("(({iface})self)") };
+                out.wln(format!("public {cs_ret} {name}{generics}({params})"));
+                out.indent();
+                out.wln(format!("=> {receiver}.{name}{generics}({args});"));
+                out.dedent();
+            }
+            out.close_brace();
+            out.blank_line();
         }
-        out.close_brace();
-        out.blank_line();
     }
 
     /// The C# names of the parameters of the function without `self`, as `build_param_list` names

@@ -345,3 +345,57 @@ fn both_names<T: first::Named + second::Named>(value: &T) -> u32 {
 pub fn test_traits_of_the_same_name() {
     assert!(both_names(&BothNamed) == 12);
 }
+
+// a trait object of a trait with supertraits, like `dyn Error: Display + Debug`. Both
+// supertraits have a method of the same name.
+trait Label {
+    fn text(&self) -> String;
+}
+
+trait Code {
+    fn text(&self) -> String;
+}
+
+trait Item: Label + Code {
+    fn weight(&self) -> u32;
+}
+
+impl Label for Apple {
+    fn text(&self) -> String {
+        "apple".to_string()
+    }
+}
+
+impl Code for Apple {
+    fn text(&self) -> String {
+        format!("A{}", self.weight)
+    }
+}
+
+impl Item for Apple {
+    fn weight(&self) -> u32 {
+        self.weight
+    }
+}
+
+fn summary(item: &dyn Item) -> String {
+    format!("{}/{}/{}", Label::text(item), Code::text(item), item.weight())
+}
+
+fn generic_label<L: Label + ?Sized>(label: &L) -> String {
+    label.text()
+}
+
+fn label_of(label: &dyn Label) -> String {
+    label.text()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_dyn_supertraits() {
+    let boxed: Box<dyn Item> = Box::new(Apple { weight: 7 });
+    assert!(summary(&*boxed) == "apple/A7/7");
+    // `dyn Item: Label` by the supertrait
+    assert!(generic_label(&*boxed) == "apple");
+    // upcast to `dyn Label`
+    assert!(label_of(&*boxed) == "apple");
+}

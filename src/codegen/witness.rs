@@ -532,10 +532,11 @@ impl<'db> CodeGenerator<'db> {
         {
             return name;
         }
+        // `dyn Trait: Trait` and `dyn Trait: Super` of its supertraits
         if let Some((trait_, args)) = goal.self_ty().as_dyn_trait_with_args()
-            && trait_ == goal.trait_
+            && (trait_ == goal.trait_ || self.dyn_supertraits(trait_).contains(&goal.trait_))
         {
-            return self.dyn_witness_impl_cs(trait_, args);
+            return self.dyn_witness_impl_cs(trait_, goal.trait_, args);
         }
         // the associated types of concrete types (`<Value as IntoDeserializer>::Deserializer` of
         // the bounds of the associated types) are proven by the impls of the types they are
@@ -586,11 +587,13 @@ impl<'db> CodeGenerator<'db> {
         if !trait_.dyn_compatibility_violations(db).is_empty() {
             return Some("the trait is not dyn compatible");
         }
-        let self_param = generic_types(&hir::GenericDef::from(trait_).params0(db)).next().unwrap();
-        if (self_param.trait_bounds_with_args(db).into_iter())
-            .any(|(super_trait, _)| super_trait != trait_ && self.is_witness_trait(super_trait))
-        {
-            return Some("supertraits of a trait object are not supported yet");
+        for goal in self.dyn_supertrait_goals(trait_) {
+            if goal.args.len() > 1 {
+                return Some("supertraits with type parameters of a trait object are not supported yet");
+            }
+            if let Some(reason) = self.dyn_witness_unsupported(goal.trait_) {
+                return Some(reason);
+            }
         }
         for item in trait_.items(db) {
             match item {
@@ -614,17 +617,39 @@ impl<'db> CodeGenerator<'db> {
         super::generic_args(path, args.iter().map(|x| self.rust_type_to_cs(x)))
     }
 
-    /// The name of the witness struct of `dyn Trait`, as the name of an impl for it.
-    pub fn dyn_witness_impl_name(&self, trait_: hir::Trait) -> String {
-        let name = trait_.name(self.db);
-        format!("Impl_{0}_for_Dyn_{0}", name.as_str())
+    /// The witness traits that are supertraits of the trait (transitively), as goals of `Self`
+    /// in the declaration of the trait, in the order of `trait_env_goals`.
+    pub fn dyn_supertrait_goals(&self, trait_: hir::Trait) -> Vec<WitnessGoal<'db>> {
+        let db = self.db;
+        let self_ty = generic_types(&hir::GenericDef::from(trait_).params0(db)).next().unwrap().ty(db);
+        (self.trait_env_goals(trait_).into_iter())
+            .filter(|goal| goal.trait_ != trait_ && *goal.self_ty() == self_ty)
+            .filter(|goal| self.is_witness_trait(goal.trait_))
+            .collect()
     }
 
-    /// The C# type of the witness of `dyn Trait<args>: Trait<args>`.
-    pub fn dyn_witness_impl_cs(&self, trait_: hir::Trait, args: Vec<hir::Type<'db>>) -> String {
+    fn dyn_supertraits(&self, trait_: hir::Trait) -> Vec<hir::Trait> {
+        self.dyn_supertrait_goals(trait_).into_iter().map(|goal| goal.trait_).collect()
+    }
+
+    /// The name of the witness struct of `dyn Trait: Implemented`, as the name of an impl for it
+    /// (`Implemented` is `Trait` or one of its supertraits).
+    pub fn dyn_witness_impl_name(&self, trait_: hir::Trait, implemented: hir::Trait) -> String {
+        let db = self.db;
+        format!("Impl_{}_for_Dyn_{}", implemented.name(db).as_str(), trait_.name(db).as_str())
+    }
+
+    /// The C# type of the witness of `dyn Trait<args>: Implemented` (`Implemented` is `Trait` or
+    /// one of its supertraits).
+    pub fn dyn_witness_impl_cs(
+        &self,
+        trait_: hir::Trait,
+        implemented: hir::Trait,
+        args: Vec<hir::Type<'db>>,
+    ) -> String {
         let mut path = self.module_class_cs(trait_.module(self.db));
         path.push('.');
-        path.push_str(&self.dyn_witness_impl_name(trait_));
+        path.push_str(&self.dyn_witness_impl_name(trait_, implemented));
         super::generic_args(path, args.iter().map(|x| self.rust_type_to_cs(x)))
     }
 
