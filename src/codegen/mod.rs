@@ -67,6 +67,9 @@ pub struct CodeGenerator<'db> {
     /// The names of the witness type parameters in scope (see `witness`).
     /// The witness type parameters in scope: the keys of their goals (`witness_key`) and their names.
     witness_env: RefCell<Vec<Vec<(String, String)>>>,
+    /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
+    /// their class (see `is_concrete_self_impl`).
+    extension_methods: RefCell<BTreeMap<String, Code>>,
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -111,6 +114,7 @@ impl<'db> CodeGenerator<'db> {
             type_map: TyMap::new(),
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
+            extension_methods: RefCell::new(BTreeMap::new()),
         }
     }
 }
@@ -140,6 +144,7 @@ impl<'db> CodeGenerator<'db> {
         }
 
         self.emit_module(out, krate.root_module(db), &adt_impls);
+        self.emit_extension_classes(out);
         self.emit_literals(out);
     }
 
@@ -662,8 +667,13 @@ impl<'db> CodeGenerator<'db> {
         if !should_emit(impl_, db) {
             return;
         }
+        let extension = self.is_concrete_self_impl(impl_);
         for item in impl_.items(db) {
             if let AssocItem::Function(f) = item {
+                if extension && f.has_self_param(db) {
+                    self.emit_extension_method(f, impl_);
+                    continue;
+                }
                 self.emit_function(out, f, Some(impl_));
             } else if let AssocItem::Const(c) = item {
                 self.emit_const(out, c);
@@ -731,8 +741,9 @@ impl<'db> CodeGenerator<'db> {
         {
             // IntoIterator is mapped to IEnumerable
             let item_cs = self.rust_type_to_cs(&item.ty(db));
-            out.wln(fcode!("public System.Collections.Generic.IEnumerator<{item_cs}> GetEnumerator() => this.m_IntoIter();"));
-            out.wln("System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.m_IntoIter();");
+            let this = self.bridge_receiver(impl_);
+            out.wln(fcode!("public System.Collections.Generic.IEnumerator<{item_cs}> GetEnumerator() => {this}.m_IntoIter();"));
+            out.wln(fcode!("System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => {this}.m_IntoIter();"));
         } else if let Some(trait_ref) = impl_.trait_ref(db)
             && Some(trait_ref.trait_()) == self.lang_items.Iterator()
             && let Some(next) = (impl_.items(db).iter())
@@ -744,6 +755,84 @@ impl<'db> CodeGenerator<'db> {
 
         // a function without `self` of a trait that is not a witness trait is reported at the
         // trait (see `emit_trait`)
+    }
+
+    /// Whether the impl (inherent, or of a trait that is not a witness trait) has a self type
+    /// that does not take the type parameters of the ADT as they are (`impl Map<String, Value>`).
+    /// In the C# class `s_Map<P_K, P_V>`, `this` would be a `s_Map<P_K, P_V>`, so its methods
+    /// with `self` are extension methods of `s_Map<s_String, s_Value>` instead
+    /// (`emit_extension_method`), and the bridges of the C# interfaces cast `this`
+    /// (`bridge_receiver`).
+    fn is_concrete_self_impl(&self, impl_: Impl) -> bool {
+        let db = self.db;
+        let self_ty = impl_.self_ty(db);
+        if self_ty.as_adt().is_none() {
+            return false;
+        }
+        let impl_params = (hir::GenericDef::Impl(impl_).type_or_const_params(db).into_iter())
+            .map(|param| param.ty(db))
+            .collect::<Vec<_>>();
+        let args = self_ty.type_arguments().collect::<Vec<_>>();
+        let distinct = (args.iter().enumerate()).all(|(i, arg)| !args[..i].contains(arg));
+        !(args.iter().all(|arg| impl_params.contains(arg)) && distinct)
+    }
+
+    /// The receiver of the methods of the impl in the bridges of the C# interfaces in the class.
+    fn bridge_receiver(&self, impl_: Impl) -> String {
+        if self.is_concrete_self_impl(impl_) {
+            format!("(({})(object)this)", self.rust_type_to_cs(&impl_.self_ty(self.db)))
+        } else {
+            "this".to_string()
+        }
+    }
+
+    /// An extension method for a method of `is_concrete_self_impl`, in a top-level class of
+    /// the ADT (C# has no extension methods in nested classes), written by
+    /// `emit_extension_classes`.
+    fn emit_extension_method(&self, f: hir::Function, impl_: Impl) {
+        let db = self.db;
+        let adt = impl_.self_ty(db).as_adt().unwrap();
+        let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
+        let mut code = Code::new();
+        if !(hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty()) {
+            let id = "r2cs_unsupported_concrete_inherent_impl_with_params";
+            crate::codegen::diagnostics::error(
+                id,
+                format!(
+                    "the methods of an inherent impl with type parameters on concrete arguments of `{}`",
+                    impl_.self_ty(db).debug_display(db)
+                ),
+                f.debug_display(db),
+            );
+            code.wln(format!("#error {id}"));
+        } else {
+            self.emit_function_inner(&mut code, f, Some(impl_), CsFunctionType::Extension);
+        }
+        let mut methods = self.extension_methods.borrow_mut();
+        let out = methods.entry(class).or_default();
+        for line in code.finish().lines() {
+            if line.is_empty() {
+                out.blank_line();
+            } else {
+                out.wln(line);
+            }
+        }
+    }
+
+    fn emit_extension_classes(&self, out: &mut Code) {
+        for (class, methods) in self.extension_methods.borrow_mut().iter_mut() {
+            out.wln(format!("public static partial class {class}"));
+            out.open_brace();
+            for line in methods.take().finish().lines() {
+                if line.is_empty() {
+                    out.blank_line();
+                } else {
+                    out.wln(line);
+                }
+            }
+            out.close_brace();
+            out.blank_line();
+        }
     }
 
     /// Iterator is mapped to IEnumerator: bridge `MoveNext`/`Current` to the transpiled `m_Next`.
@@ -764,6 +853,7 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        let this = self.bridge_receiver(impl_);
         let option_cs = self.rust_type_to_cs(&next.ret_ty(db));
         let item_cs = (next.ret_ty(db).type_arguments().next())
             .map(|item| self.rust_type_to_cs(&item))
@@ -772,7 +862,7 @@ impl<'db> CodeGenerator<'db> {
         out.wln("public bool MoveNext()");
         out.wln("{");
         out.wln(fcode!(
-            "    if (this.m_Next() is {option_cs}.v_Some {{ f_0: var r2cs_value }}) {{ this.r2cs_current = r2cs_value; return true; }}"
+            "    if ({this}.m_Next() is {option_cs}.v_Some {{ f_0: var r2cs_value }}) {{ this.r2cs_current = r2cs_value; return true; }}"
         ));
         out.wln("    return false;");
         out.wln("}");

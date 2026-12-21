@@ -284,3 +284,91 @@ pub fn test_index_mut_and_deref_mut() {
     assert!(stack.len() == 2);
     assert!(stack[1] == 5);
 }
+
+/// Inherent and trait impls on concrete arguments of a generic struct: their methods with
+/// `self` are extension methods of `s_Pair<int, …>` (`is_concrete_self_impl`).
+pub struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+impl Pair<i32, String> {
+    pub fn new(a: i32, b: &str) -> Self {
+        Pair {
+            a,
+            b: b.to_string(),
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        format!("{}:{}", self.a, self.b)
+    }
+
+    pub fn set_a(&mut self, a: i32) {
+        self.a = a;
+    }
+}
+
+impl Pair<u8, u8> {
+    pub fn describe(&self) -> String {
+        format!("{}+{}", self.a, self.b)
+    }
+}
+
+impl IntoIterator for Pair<i32, i32> {
+    type Item = i32;
+    type IntoIter = std::vec::IntoIter<i32>;
+    fn into_iter(self) -> Self::IntoIter {
+        vec![self.a, self.b].into_iter()
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_concrete_self_impl() {
+    let mut named = Pair::new(1, "x");
+    named.set_a(2);
+    assert!(named.describe() == "2:x", "inherent impl on Pair<i32, String>");
+    let bytes = Pair { a: 3u8, b: 4u8 };
+    assert!(bytes.describe() == "3+4", "same name on Pair<u8, u8>");
+    let mut sum = 0;
+    for x in (Pair { a: 5, b: 6 }) {
+        sum += x;
+    }
+    assert!(sum == 11, "IntoIterator on Pair<i32, i32>");
+}
+
+fn record(log: &mut Vec<u32>, value: u32) {
+    log.push(value);
+}
+
+/// `return f();` of a function returning `()` in a match arm.
+fn record_kind(log: &mut Vec<u32>, c: char) {
+    match c {
+        'a'..='z' => return record(log, 1),
+        _ => record(log, 2),
+    }
+}
+
+/// A binding of a range pattern (`c @ 'a'..='z'`).
+fn letter_index(c: char) -> Option<u32> {
+    match c {
+        c @ 'a'..='z' => Some(c as u32 - 'a' as u32),
+        _ => None,
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_emitter_patterns() {
+    let mut log = Vec::new();
+    record_kind(&mut log, 'q');
+    record_kind(&mut log, '!');
+    assert!(log == vec![1, 2], "unit return in a match arm");
+    assert!(letter_index('c') == Some(2), "binding of a range pattern");
+    assert!(letter_index('#').is_none(), "range pattern does not match");
+    assert!(98u8 as char == 'b', "u8 as char");
+
+    let mut zeros = [0u8; 4];
+    zeros[2] = 7;
+    assert!(zeros.len() == 4, "array repeat length");
+    assert!(zeros[2] == 7 && zeros[0] == 0, "assignment through an array index");
+}

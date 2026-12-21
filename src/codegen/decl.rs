@@ -471,6 +471,7 @@ impl<'db> CodeGenerator<'db> {
             CsFunctionType::Normal => !has_self,
             CsFunctionType::TraitDefaultImpl => true,
             CsFunctionType::Witness => false,
+            CsFunctionType::Extension => true,
         };
         let is_static_kw = if is_static { "static " } else { "" };
         let params = self.build_param_list(f, function_type, instanciate);
@@ -652,7 +653,8 @@ impl<'db> CodeGenerator<'db> {
         });
         let witness_trait_default = matches!(function_type, CsFunctionType::TraitDefaultImpl)
             && matches!(f.container(db), hir::ItemContainer::Trait(t) if self.is_witness_trait(t));
-        let explicit_self = (matches!(function_type, CsFunctionType::Witness)
+        let this_kw = if matches!(function_type, CsFunctionType::Extension) { "this " } else { "" };
+        let explicit_self = (matches!(function_type, CsFunctionType::Witness | CsFunctionType::Extension)
             || witness_trait_default)
             .then(|| f.self_param(db))
             .flatten()
@@ -665,7 +667,7 @@ impl<'db> CodeGenerator<'db> {
                 // `P_Self` of the interface: `&mut self` of a trait-first type would be its
                 // interface
                 let ty = ty.as_reference().map_or(ty.clone(), |(inner, _)| inner);
-                format!("{} self", self.rust_type_to_cs(&ty))
+                format!("{this_kw}{} self", self.rust_type_to_cs(&ty))
             });
         explicit_self
             .into_iter()
@@ -780,4 +782,8 @@ pub enum CsFunctionType {
     /// A function of a witness trait or of its impl: an instance method of the interface or of the
     /// witness struct, with `self` as its first parameter.
     Witness,
+    /// A method with `self` of an inherent impl on concrete arguments of the ADT: a static
+    /// extension method, with `this` and `self` as its first parameter (see
+    /// `is_concrete_inherent_impl`).
+    Extension,
 }

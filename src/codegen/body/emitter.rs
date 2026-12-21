@@ -361,7 +361,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         });
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
-                CsFunctionType::TraitDefaultImpl | CsFunctionType::Witness => {
+                CsFunctionType::TraitDefaultImpl
+                | CsFunctionType::Witness
+                | CsFunctionType::Extension => {
                     self.add_local(
                         Binding::Local(self.eir_sem.to_def(self_param).unwrap()),
                         "self".into(),
@@ -2579,33 +2581,47 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 code!("(", join(pattern_codes, ","), ")")
             }
             eir::Pat::RangePat(range_pat) => {
-                match (range_pat.start(), range_pat.op_kind(), range_pat.end()) {
+                // a `Rune` is not a constant in C#: compare its `Value` (`{Value: >=97 and <=122}`)
+                let char_value = |p: &eir::Pat| match p {
+                    eir::Pat::LiteralPat(literal_pat) => match literal_pat.literal().kind() {
+                        eir::LiteralKind::Char(c) => c.value().ok().map(|c| c as u32),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let is_char = (range_pat.start().into_iter().chain(range_pat.end()))
+                    .any(|p| char_value(p).is_some());
+                let bound = |p: &eir::Pat| match char_value(p) {
+                    Some(int) => fcode!("{int}"),
+                    None => self.emit_pattern_ast(p),
+                };
+                let range = match (range_pat.start(), range_pat.op_kind(), range_pat.end()) {
                     (Some(lower), RangeOp::Exclusive, Some(upper)) => {
                         code!(
                             "(>=",
-                            self.emit_pattern_ast(lower),
+                            bound(lower),
                             " and <",
-                            self.emit_pattern_ast(upper),
+                            bound(upper),
                             ")"
                         )
                     }
                     (Some(lower), RangeOp::Inclusive, Some(upper)) => {
                         code!(
                             "(>=",
-                            self.emit_pattern_ast(lower),
+                            bound(lower),
                             " and <=",
-                            self.emit_pattern_ast(upper),
+                            bound(upper),
                             ")"
                         )
                     }
                     (Some(lower), RangeOp::Exclusive, None) => {
-                        code!("(>=", self.emit_pattern_ast(lower), ")")
+                        code!("(>=", bound(lower), ")")
                     }
                     (None, RangeOp::Exclusive, Some(upper)) => {
-                        code!("(<", self.emit_pattern_ast(upper), ")")
+                        code!("(<", bound(upper), ")")
                     }
                     (None, RangeOp::Inclusive, Some(upper)) => {
-                        code!("(<=", self.emit_pattern_ast(upper), ")")
+                        code!("(<=", bound(upper), ")")
                     }
                     (lower, op, upper) => {
                         panic!(
@@ -2614,7 +2630,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             upper = upper.map(|_| "pattern")
                         )
                     }
-                }
+                };
+                if is_char { code!("{Value:", range, "}") } else { range }
             }
             eir::Pat::RefPat(ref_pat) => self.emit_pattern_ast(ref_pat.pat()),
             eir::Pat::RestPat(_) => panic!("Bad pattern: RestPat"),

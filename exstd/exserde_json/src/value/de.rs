@@ -144,7 +144,7 @@ where
     let len = array.len();
     let mut deserializer = SeqDeserializer::new(array);
     let seq = visitor.visit_seq(&mut deserializer)?;
-    let remaining = deserializer.iter.len();
+    let remaining = deserializer.remaining;
     if remaining == 0 {
         Ok(seq)
     } else {
@@ -548,11 +548,15 @@ impl<'de> VariantAccess<'de> for VariantDeserializer {
 
 struct SeqDeserializer {
     iter: vec::IntoIter<Value>,
+    // the number of the remaining values: `ExactSizeIterator::len` of the iterators of `vec`
+    // and `slice` cannot be called in C# (they are `IEnumerator`)
+    remaining: usize,
 }
 
 impl SeqDeserializer {
     fn new(vec: Vec<Value>) -> Self {
         SeqDeserializer {
+            remaining: vec.len(),
             iter: vec.into_iter(),
         }
     }
@@ -566,16 +570,16 @@ impl<'de> SeqAccess<'de> for SeqDeserializer {
         T: DeserializeSeed<'de>,
     {
         match self.iter.next() {
-            Some(value) => seed.deserialize(value).map(Some),
+            Some(value) => {
+                self.remaining -= 1;
+                seed.deserialize(value).map(Some)
+            }
             None => Ok(None),
         }
     }
 
     fn size_hint(&self) -> Option<usize> {
-        match self.iter.size_hint() {
-            (lower, Some(upper)) if lower == upper => Some(upper),
-            _ => None,
-        }
+        Some(self.remaining)
     }
 }
 
@@ -652,7 +656,7 @@ where
     let len = array.len();
     let mut deserializer = SeqRefDeserializer::new(array);
     let seq = visitor.visit_seq(&mut deserializer)?;
-    let remaining = deserializer.iter.len();
+    let remaining = deserializer.remaining;
     if remaining == 0 {
         Ok(seq)
     } else {
@@ -1038,11 +1042,17 @@ impl<'de> VariantAccess<'de> for VariantRefDeserializer<'de> {
 
 struct SeqRefDeserializer<'de> {
     iter: slice::Iter<'de, Value>,
+    // the number of the remaining values: `ExactSizeIterator::len` of the iterators of `vec`
+    // and `slice` cannot be called in C# (they are `IEnumerator`)
+    remaining: usize,
 }
 
 impl<'de> SeqRefDeserializer<'de> {
     fn new(slice: &'de [Value]) -> Self {
-        SeqRefDeserializer { iter: slice.iter() }
+        SeqRefDeserializer {
+            iter: slice.iter(),
+            remaining: slice.len(),
+        }
     }
 }
 
@@ -1054,16 +1064,16 @@ impl<'de> SeqAccess<'de> for SeqRefDeserializer<'de> {
         T: DeserializeSeed<'de>,
     {
         match self.iter.next() {
-            Some(value) => seed.deserialize(value).map(Some),
+            Some(value) => {
+                self.remaining -= 1;
+                seed.deserialize(value).map(Some)
+            }
             None => Ok(None),
         }
     }
 
     fn size_hint(&self) -> Option<usize> {
-        match self.iter.size_hint() {
-            (lower, Some(upper)) if lower == upper => Some(upper),
-            _ => None,
-        }
+        Some(self.remaining)
     }
 }
 

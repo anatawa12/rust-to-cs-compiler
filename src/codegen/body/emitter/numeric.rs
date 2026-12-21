@@ -59,6 +59,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             method.push_str(&name[1..]);
             return code!(method, "(", code, ")");
         }
+        // `char` is `Rune`, whose code point is `Value`
+        if from.as_builtin().is_some_and(|b| b.is_char()) && ty.is_int_or_uint() {
+            return code!("(", self.rust_type_to_cs(ty), ") (", code, ").Value");
+        }
+        if ty.as_builtin().is_some_and(|b| b.is_char()) && from.is_int_or_uint() {
+            // only `u8` can be cast to `char`
+            return code!("new Rune { Value = ", code, " }");
+        }
         code!("(", self.rust_type_to_cs(ty), ") ", code)
     }
 }
