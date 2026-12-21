@@ -41,7 +41,9 @@ pub fn select_trait_impl<'db>(
     let mut found = None;
     for impl_ in hir::Impl::all_for_trait(db, trait_) {
         let impl_id = AnyImplId::from(impl_);
-        let infcx = interner.infer_ctxt().build(TypingMode::PostAnalysis);
+        // opaque types (`impl Trait`) stay opaque: in C# they are the types of their bounds, and
+        // revealing them gives the hidden types, which may not be inferred
+        let infcx = interner.infer_ctxt().build(TypingMode::non_body_analysis());
 
         let mut type_args = args.iter();
         let goal_args = GenericArgs::for_item(interner, SolverDefId::TraitId(trait_id), |_, id, _, _| {

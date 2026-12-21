@@ -202,3 +202,48 @@ fn run_visit<V: Visit>(v: &V) -> u32 {
 pub fn test_generic_methods() {
     assert!(run_visit(&Visitor) == 2 + 3);
 }
+
+trait Total {
+    fn total(self) -> u32;
+}
+
+struct Items<I> {
+    iter: I,
+}
+
+// the witness of this impl has a type parameter for `I::Item`, which is a projection on a
+// concrete type at the call site
+impl<I: Iterator> Total for Items<I>
+where
+    I::Item: Show,
+{
+    fn total(self) -> u32 {
+        let mut sum = 0;
+        for item in self.iter {
+            sum += item.show();
+        }
+        sum
+    }
+}
+
+struct Numbers {
+    values: Vec<u32>,
+}
+
+impl Numbers {
+    // the hidden type borrows self and has closures, like PackageCollection::get_all_packages
+    fn all(&self) -> impl Iterator<Item = u32> + '_ {
+        let first = self.values.iter().map(|x| *x);
+        first.chain(self.values.iter().map(|x| x * 10))
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_impl_with_assoc_bound() {
+    let items = Items { iter: vec![1u32, 2, 3].into_iter() };
+    assert!(items.total() == 2 + 3 + 4);
+    // the impl is selected for a type with an opaque type, whose `Item` is normalized
+    let numbers = Numbers { values: vec![1, 2] };
+    let items = Items { iter: numbers.all().filter(|x| *x != 2) };
+    assert!(items.total() == 2 + 11 + 21);
+}

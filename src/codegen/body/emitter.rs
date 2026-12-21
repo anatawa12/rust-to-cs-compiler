@@ -1597,7 +1597,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let type_of_expr = type_of_expr.adjusted();
                     assert!(type_of_expr.impls_fnonce(self.db));
                     type_of_expr
-                        .normalize_trait_assoc_type(
+                        .normalize_assoc(
                             self.db,
                             &[],
                             self.lang_items.FnOnceOutput().unwrap(),

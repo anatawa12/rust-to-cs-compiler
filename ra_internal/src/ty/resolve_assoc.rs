@@ -5,8 +5,10 @@ use ::hir;
 use hir::HasCrate;
 use hir_def::*;
 use hir_ty::db::HirDatabase;
+use hir_ty::next_solver::infer::DbInternerInferExt;
+use hir_ty::next_solver::infer::traits::ObligationCause;
 use hir_ty::next_solver::*;
-use rustc_type_ir::AliasTyKind;
+use rustc_type_ir::{AliasTyKind, TypingMode};
 use rustc_type_ir::inherent::{GenericArg as _, IntoKind};
 use tracing::{debug, trace};
 
@@ -77,8 +79,20 @@ fn resolve_assoc_of_impl_impl<'db>(
             }
         }
         TyKind::Param(_) => assoc_type.clone(),
+        // a projection on a concrete type, e.g. made by `hir::Type::instantiate`, which does not
+        // normalize
         self_ty => {
-            panic!("{self_ty:?} = {}", assoc_type.debug_display(db));
+            let env = assoc_type.env(db);
+            let infcx = interner.infer_ctxt().build(TypingMode::non_body_analysis());
+            let ty = assoc_type.ns_ty().skip_binder();
+            let normalized = infcx
+                .at(&ObligationCause::dummy(), env.param_env)
+                .deeply_normalize(ty)
+                .unwrap_or(ty);
+            if matches!(normalized.kind(), TyKind::Alias(_)) {
+                panic!("{self_ty:?} = {}", assoc_type.debug_display(db));
+            }
+            assoc_type.derived(normalized)
         }
     }
 }

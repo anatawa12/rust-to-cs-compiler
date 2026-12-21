@@ -305,7 +305,7 @@ pub fn resolve_cs_type_param_source<'db>(
             } in aliases
             {
                 ty = ty
-                    .normalize_trait_assoc_type(db, generics, alias)
+                    .normalize_assoc(db, generics, alias)
                     .unwrap_or_else(|| {
                         panic!(
                             "Unable to resolve {}::{} of {} with {:?}",

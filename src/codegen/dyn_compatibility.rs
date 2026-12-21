@@ -192,7 +192,7 @@ fn includes_type_in_generic_params_cs_constraints<'db>(
                 .iter()
                 .fold(param.ty(db), |ty, &(alias, ref generics)| {
                     let generics = generics.iter().flatten().cloned().collect::<Vec<_>>();
-                    ty.normalize_trait_assoc_type(db, &generics, alias)
+                    ty.normalize_assoc(db, &generics, alias)
                         .unwrap_or_else(|| {
                             panic!(
                                 "Unable to resolve {}::{} of {} with {:?}",

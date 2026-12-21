@@ -40,7 +40,7 @@ fn collect_assoc_type_params_impl<'db>(
                 alias = alias.name(db).as_str(),
             )
             .entered();
-            let Some(instance) = outer_instance.normalize_trait_assoc_type(db, &args, alias) else {
+            let Some(instance) = outer_instance.normalize_assoc(db, &args, alias) else {
                 let target = alias.module(db).krate(db).to_display_target(db);
                 panic!("unable to resolve {alias:?} of {type}",
                        alias = alias.name(db).as_str(),

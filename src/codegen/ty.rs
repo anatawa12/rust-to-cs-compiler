@@ -92,7 +92,7 @@ impl<'db> CodeGenerator<'db> {
                 };
                 let args = args.into_iter().flatten().collect::<Vec<_>>();
                 resolve_associated_type(self_ty, db)
-                    .normalize_trait_assoc_type(db, &args[1..], alias)
+                    .normalize_assoc(db, &args[1..], alias)
                     .unwrap_or(ty)
             }
             resolve_associated_type(ty.clone(), db)
@@ -184,14 +184,7 @@ impl<'db> CodeGenerator<'db> {
             }
 
             // Generic parameter
-            let name = param.name(db).as_str().to_string();
-            let mut cs_name = if name == "Self" {
-                "P_Self".to_string()
-            } else if !param.is_implicit(db) {
-                names::generic_param(&name)
-            } else {
-                format!("/* implicit */ {}", self.impl_ty_param_id.id_name(&param))
-            };
+            let mut cs_name = self.type_param_cs_name(param);
 
             if option.is_static_container {
                 cs_name.push_str("_statics");
@@ -213,7 +206,9 @@ impl<'db> CodeGenerator<'db> {
             let mut type_name = if param.is_implicit(db) && param.name(db) == sym::Self_ {
                 "A".to_string()
             } else {
-                self.rust_type_to_cs_options(&param.ty(db), CsTypeOption::no_special())
+                // the name of the parameter: not its trait-first interface (`I::Item` of
+                // `I: Iterator` is not `IEnumerator<..>_Item`)
+                self.type_param_cs_name(param)
             };
 
             for (alias, _) in aliases {
@@ -367,6 +362,19 @@ pub fn generic_types(params: &[hir::GenericParam]) -> impl Iterator<Item = hir::
 }
 
 impl<'db> CodeGenerator<'db> {
+    /// The C# name of a type parameter, e.g. `P_T`.
+    fn type_param_cs_name(&self, param: hir::TypeParam) -> String {
+        let db = self.db;
+        let name = param.name(db).as_str().to_string();
+        if name == "Self" {
+            "P_Self".to_string()
+        } else if !param.is_implicit(db) {
+            names::generic_param(&name)
+        } else {
+            format!("/* implicit */ {}", self.impl_ty_param_id.id_name(&param))
+        }
+    }
+
     pub fn register_special_impls(&self, params: &[hir::GenericParam]) {
         let db = self.db;
 
@@ -571,7 +579,7 @@ impl<'db> CodeGenerator<'db> {
                 let self_ty = &args[0];
                 let parameters = args[1].tuple_fields(db);
                 let output = self_ty
-                    .normalize_trait_assoc_type(db, &args[1..], lang_items.FnOnceOutput().unwrap())
+                    .normalize_assoc(db, &args[1..], lang_items.FnOnceOutput().unwrap())
                     .expect("No output for fn");
 
                 return SpecialImplBounds::Func(output, parameters);
@@ -582,7 +590,7 @@ impl<'db> CodeGenerator<'db> {
                 assert_eq!(args.len(), 1); // one for self
                 let self_ty = &args[0];
                 let output = self_ty
-                    .normalize_trait_assoc_type(db, &args[1..], lang_items.FutureOutput().unwrap())
+                    .normalize_assoc(db, &args[1..], lang_items.FutureOutput().unwrap())
                     .expect("No output for fn");
 
                 return SpecialImplBounds::Future(output);
@@ -590,7 +598,7 @@ impl<'db> CodeGenerator<'db> {
                 assert_eq!(args.len(), 1); // one for self
                 let self_ty = &args[0];
                 let output = self_ty
-                    .normalize_trait_assoc_type(db, &args[1..], lang_items.IteratorItem().unwrap())
+                    .normalize_assoc(db, &args[1..], lang_items.IteratorItem().unwrap())
                     .expect("No output for fn");
 
                 return SpecialImplBounds::Iterator(output);
@@ -613,7 +621,7 @@ impl<'db> CodeGenerator<'db> {
                         .find(|x| x.name(db).as_str() == "Item")
                 {
                     let item = args[0]
-                        .normalize_trait_assoc_type(db, &args[1..], item_alias)
+                        .normalize_assoc(db, &args[1..], item_alias)
                         .expect("No Item for IntoIterator");
                     return SpecialImplBounds::ArgOnlyIntoIterator(item);
                 }

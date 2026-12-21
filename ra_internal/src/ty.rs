@@ -23,6 +23,18 @@ pub trait TypeExt<'db> {
     fn is_error(&self) -> bool;
 
     fn with_owner(&self, owner: impl Into<hir::GenericDef>) -> Self;
+    /// The type with the owner of `other`, whose type parameters it refers to.
+    fn with_owner_of(&self, other: &Self) -> Self;
+
+    /// `hir::Type::normalize_trait_assoc_type`, keeping the owner of `self`: hir gives the result
+    /// the owner of the alias, so the type parameters of `self` in it are read as the parameters of
+    /// the trait.
+    fn normalize_assoc(
+        &self,
+        db: &'db dyn HirDatabase,
+        args: &[hir::Type<'db>],
+        alias: hir::TypeAlias,
+    ) -> Option<hir::Type<'db>>;
 
     fn as_impl_traits_with_params(
         &self,
@@ -71,6 +83,21 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
     // Can be try_rebase_into_owner, but it does not handle builtinderive
     fn with_owner(&self, owner: impl Into<hir::GenericDef>) -> Self {
         Self::from_ty_owner(self.ns_ty(), owner.into())
+    }
+
+    fn with_owner_of(&self, other: &Self) -> Self {
+        Self::from_ty_owner(self.ns_ty(), other.owner_id())
+    }
+
+    fn normalize_assoc(
+        &self,
+        db: &'db dyn HirDatabase,
+        args: &[hir::Type<'db>],
+        alias: hir::TypeAlias,
+    ) -> Option<hir::Type<'db>> {
+        #[allow(clippy::disallowed_methods)]
+        let normalized = self.normalize_trait_assoc_type(db, args, alias)?;
+        Some(normalized.with_owner_of(self))
     }
 
     fn as_impl_traits_with_params(
