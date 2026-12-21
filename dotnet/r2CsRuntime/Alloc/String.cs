@@ -76,15 +76,4 @@ public static partial class RustStrExtensions
             }
         }
     }
-
-    // Box<RustStr>
-    extension(crt_Core.mod_Option.s_Option<RustStr> self)
-    {
-        public crt_Core.mod_Option.s_Option<RustStr> m_AsDeref() => self;
-    }
-
-    extension(crt_Core.mod_Option.s_Option<crt_Alloc.mod_String.s_String> self)
-    {
-        public crt_Core.mod_Option.s_Option<RustStr> m_AsDeref() => self.m_Map(x => x.m_AsStr());
-    }
 }

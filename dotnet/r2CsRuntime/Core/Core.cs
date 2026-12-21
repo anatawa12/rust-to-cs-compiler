@@ -295,17 +295,6 @@ public static partial class crt_Core
 
     }
 
-    public static partial class mod_Ops
-    {
-        public static partial class mod_Deref
-        {
-            public interface t_Deref<P_T>
-            {
-                public P_T m_Deref();
-            }
-        }
-    }
-
     public static class mod_Future
     {
         public static partial class mod_Ready

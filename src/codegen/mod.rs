@@ -230,6 +230,7 @@ impl<'db> CodeGenerator<'db> {
             self.core_cmp_trait_name(trait_).is_some_and(|name| name != "Eq")
                 || self.is_core_hash_trait(trait_)
                 || self.is_core_display_trait(trait_)
+                || self.is_core_deref_trait(trait_)
         }) && generic_types(&hir::GenericDef::from(impl_).params0(db))
                 .all(|param| param.is_ignored(db))
     }
@@ -268,6 +269,15 @@ impl<'db> CodeGenerator<'db> {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other).CsOrder();"));
             } else if self.is_core_display_trait(trait_) {
                 out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
+            } else if self.is_core_deref_trait(trait_) {
+                let target = (impl_.items(db).into_iter())
+                    .find_map(|item| match item {
+                        hir::AssocItem::TypeAlias(alias) => Some(alias.ty(db)),
+                        _ => None,
+                    })
+                    .expect("Deref::Target");
+                let target_cs = self.rust_type_to_cs(&target);
+                out.wln(fcode!("public {target_cs} m_Deref() => default({witness}).m_Deref(this);"));
             } else {
                 // Hash
                 out.wln(fcode!("public override int GetHashCode() => HashHelper.HashCode<{self_cs}, {witness}>(this);"));

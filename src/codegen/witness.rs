@@ -123,6 +123,7 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
                 | ("crt_Core", ["default"], "Default")
                 | ("crt_Core", ["ops", "index"], "Index")
+                | ("crt_Core", ["ops", "deref"], "Deref")
                 | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto" | "AsRef" | "AsMut")
                 | ("crt_Core", ["str", "traits"], "FromStr")
                 | ("crt_Core", ["fmt"], "Display" | "Debug" | "Write")
@@ -168,6 +169,12 @@ impl<'db> CodeGenerator<'db> {
             && trait_.name(db).as_str() == "Display"
             && module.name(db).is_some_and(|name| name.as_str() == "fmt")
             && module.parent(db).is_some_and(|parent| parent.parent(db).is_none())
+    }
+
+    /// Whether the trait is `Deref` of core (of the real core or of excore).
+    pub fn is_core_deref_trait(&self, trait_: hir::Trait) -> bool {
+        self.lang_items.Deref() == Some(trait_)
+            || self.trait_qualified_name(trait_) == "Core_Ops_Deref_Deref"
     }
 
     /// The name of `FromIterator` or `Extend` of core, of the real core or of excore.

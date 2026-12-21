@@ -198,3 +198,33 @@ pub fn test_index() {
     assert!(origin_of(&grid) == 1);
     assert!(&"hello"[1..3] == "el");
 }
+
+pub struct Meters {
+    value: String,
+}
+
+impl std::ops::Deref for Meters {
+    type Target = String;
+    fn deref(&self) -> &String {
+        &self.value
+    }
+}
+
+fn target_len<D: std::ops::Deref<Target = String>>(d: &D) -> usize {
+    d.len()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_deref() {
+    let meters = Meters { value: String::from("12m") };
+    // autoderef: `Meters` to `String` to `str`
+    assert!(meters.len() == 3);
+    assert!(meters.starts_with("12"));
+    let s: &str = &meters;
+    assert!(s == "12m");
+    assert!(target_len(&meters) == 3);
+    let boxed: Option<Box<str>> = Some("x".into());
+    assert!(boxed.as_deref() == Some("x"));
+    let owned: Option<String> = None;
+    assert!(owned.as_deref().is_none());
+}

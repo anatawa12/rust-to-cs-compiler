@@ -27,6 +27,18 @@ impl<T> Option<T> {
 }
 
 impl<T> Option<T> {
+    pub fn as_deref(&self) -> Option<&T::Target>
+    where
+        T: crate::ops::deref::Deref,
+    {
+        match self {
+            Option::Some(value) => Option::Some(value.deref()),
+            Option::None => Option::None,
+        }
+    }
+}
+
+impl<T> Option<T> {
     pub fn is_none(&self) -> bool {
         matches!(self, Option::None)
     }

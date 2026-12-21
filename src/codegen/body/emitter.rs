@@ -505,12 +505,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::ReturnExpr(ret_expr) => {
                 if let Some(value_expr) = ret_expr.expr() {
                     out.w("return ")
-                        .w(self.emit_expr_str_ast(value_expr))
-                        .w(
-                            self.emit_adjuster(self.eir_sem.type_of_expr(value_expr), || {
-                                "return".to_string()
-                            }),
-                        )
+                        .w(self.emit_adjusted(
+                            self.emit_expr_str_ast(value_expr),
+                            self.eir_sem.type_of_expr(value_expr),
+                            || "return".to_string(),
+                        ))
                         .wln(";");
                     EmittedExprInfo::diverging()
                 } else {
@@ -1135,10 +1134,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::FieldExpr(field_expr) => {
                 let receiver_part = field_expr.expr();
                 let receiver_type = self.eir_sem.type_of_expr(receiver_part);
-                let receiver = self.emit_expr_str_ast(receiver_part);
-                let adjuster = self.emit_adjuster(receiver_type, || {
-                    format!("access {}", field_expr.name_ref().text())
-                });
+                let receiver = self.emit_adjusted(
+                    self.emit_expr_str_ast(receiver_part),
+                    receiver_type,
+                    || format!("access {}", field_expr.name_ref().text()),
+                );
                 match self.eir_sem.resolve_field(field_expr) {
                     None => self.unsupported(
                         "r2cs_unsupported_field",
@@ -1146,10 +1146,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         self.eir_sem.location(field_expr),
                     ),
                     Some(Either::Left(field)) => {
-                        code!(receiver, adjuster, ".", self.field_name(&field))
+                        code!(receiver, ".", self.field_name(&field))
                     }
                     Some(Either::Right(field)) => {
-                        code!(receiver, adjuster, ".Item", field.index + 1)
+                        code!(receiver, ".Item", field.index + 1)
                     }
                 }
             }
@@ -1171,13 +1171,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if i < place_args {
                         return self.emit_mem_place_arg(a);
                     }
-                    let adjuster = if let Some(ty) = self.eir_sem.type_of_expr_opt(a) {
-                        self.emit_adjuster(ty, || "calling".to_string())
-                    } else {
-                        ""
-                    };
                     let mut code = self.emit_expr_str_ast(a);
-                    code.w(adjuster);
+                    if let Some(ty) = self.eir_sem.type_of_expr_opt(a) {
+                        code = self.emit_adjusted(code, ty, || "calling".to_string());
+                    }
                     self.check_autoref_mut(a, code)
                 });
 
@@ -1367,8 +1364,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 match prefix_expr.op_kind() {
                     UnaryOp::Deref => code!(
                         "(/* deref_op */",
-                        inner_str,
-                        self.emit_adjuster(
+                        self.emit_adjusted(
+                            inner_str,
                             {
                                 let outer_type = self.eir_sem.type_of_expr(expr);
                                 let inner_type = self.eir_sem.type_of_expr(prefix_expr.expr());
@@ -1736,11 +1733,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let val = return_expr
                     .expr()
                     .map(|e| {
-                        self.emit_expr_str_ast(e)
-                            .w(self.emit_adjuster(self.eir_sem.type_of_expr(e), || {
-                                "return".to_string()
-                            }))
-                            .take()
+                        self.emit_adjusted(
+                            self.emit_expr_str_ast(e),
+                            self.eir_sem.type_of_expr(e),
+                            || "return".to_string(),
+                        )
                     })
                     .unwrap_or_else(|| "default(global::System.ValueTuple)".into());
                 // C# cannot return from an expression: the body catches it
@@ -2250,23 +2247,31 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// Emits an expression at a coercion site, such as `&String` to `&str` where `&str` is
     /// expected.
     fn emit_coerced_expr(&self, e: &eir::Expr, site: &'static str) -> Code {
-        let mut code = self.emit_expr_str_ast(e);
-        if let Some(ty) = self.eir_sem.type_of_expr_opt(e) {
-            code.w(self.emit_adjuster(ty, || site.to_string()));
+        let code = self.emit_expr_str_ast(e);
+        match self.eir_sem.type_of_expr_opt(e) {
+            Some(ty) => self.emit_adjusted(code, ty, || site.to_string()),
+            None => code,
         }
-        code
     }
 
-    fn emit_adjuster(
+    /// The value of `code` (of the type `original` of `receiver_type`) dereferenced to the
+    /// `adjusted` type by the overloaded derefs of autoderef: each step through a `Deref` impl
+    /// calls its witness (`default(W).m_Deref(x)`). References, and the types that are their
+    /// target in C# (`Box`, `Rc`, `Arc`, `Cow`), need no call. Mutable derefs use `Deref` too, as
+    /// the C# value is the same.
+    fn emit_adjusted(
         &self,
+        code: Code,
         receiver_type: hir::TypeInfo<'db>,
         reason: impl FnOnce() -> String,
-    ) -> &'static str {
-        fn ref_removed<'db>(cg: &CodeGenerator<'db>, ty: hir::Type<'db>) -> hir::Type<'db> {
+    ) -> Code {
+        let db = self.db;
+        // references and `Box`es (the value itself in C#)
+        let ref_removed = |ty: hir::Type<'db>| {
             std::iter::successors(Some(ty), |c| {
                 c.as_reference().map(|x| x.0).or_else(|| {
                     c.as_adt_with_args().and_then(|(adt, args)| {
-                        (Some(adt) == cg.lang_items.OwnedBox().map(From::from))
+                        (Some(adt) == self.cg.lang_items.OwnedBox().map(From::from))
                             .then(|| { args }.remove(0))
                             .flatten()
                     })
@@ -2274,29 +2279,57 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             })
             .last()
             .unwrap()
-        }
-
-        if let Some(adjusted) = receiver_type.adjusted.clone()
-            && let original_ref_removed = ref_removed(self.cg, receiver_type.original.clone())
-            && let adjusted_ref_removed = ref_removed(self.cg, adjusted.clone())
-            && original_ref_removed != adjusted_ref_removed
-            && self.cg.rust_type_to_cs(&original_ref_removed)
-                != self.cg.rust_type_to_cs(&adjusted_ref_removed)
-            && !adjusted_ref_removed.is_fn()
-            && adjusted_ref_removed.as_dyn_trait().is_none()
+        };
+        let Some(adjusted) = receiver_type.adjusted.clone() else { return code };
+        let target = ref_removed(adjusted.clone());
+        let target_cs = self.cg.rust_type_to_cs(&target);
+        let original = ref_removed(receiver_type.original.clone());
+        if original == target
+            || self.cg.rust_type_to_cs(&original) == target_cs
+            || target.is_fn()
+            || target.as_dyn_trait().is_some()
         {
-            tracing::trace!(
-                "adjusted type {original} to {adjusted} to {reason}\n{original_debug:?}\n{adjusted_debug:?}",
-                original = receiver_type.original.debug_display(self.db),
-                adjusted = adjusted.debug_display(self.db),
-                reason = reason(),
-                original_debug = receiver_type.original,
-                adjusted_debug = adjusted,
-            );
-            ".m_Deref()"
-        } else {
-            ""
+            return code;
         }
+        tracing::trace!(
+            "adjusted type {original} to {adjusted} to {reason}",
+            original = receiver_type.original.debug_display(db),
+            adjusted = adjusted.debug_display(db),
+            reason = reason(),
+        );
+        let deref_trait = self.cg.lang_items.Deref().expect("Deref");
+        let mut code = code;
+        let mut current = original;
+        // the unsizing of an array to a slice (`&[T; N]` to `&[T]`), the last step
+        let unsize = |current: &hir::Type<'db>, code: Code| {
+            (current.is_array() && target.is_slice()).then(|| code!(code, ".m_Deref()"))
+        };
+        if let Some(code) = unsize(&current, code.clone()) {
+            return code;
+        }
+        for next in current.clone().autoderef(db).skip(1).collect::<Vec<_>>() {
+            let next = ref_removed(next);
+            if self.cg.rust_type_to_cs(&current) != self.cg.rust_type_to_cs(&next) {
+                let witness = self.cg.witness_cs(&WitnessGoal::new(deref_trait, vec![current]));
+                code = code!("default(", witness, ").m_Deref(", code, ")");
+            }
+            if next == target || self.cg.rust_type_to_cs(&next) == target_cs {
+                return code;
+            }
+            if let Some(code) = unsize(&next, code.clone()) {
+                return code;
+            }
+            current = next;
+        }
+        self.unsupported(
+            "r2cs_unsupported_deref",
+            format!(
+                "no deref of {} to {}",
+                receiver_type.original.debug_display(db),
+                adjusted.debug_display(db)
+            ),
+            "<unknown>",
+        )
     }
 
     /// Emit a pattern as a condition check against a scrutinee expression.

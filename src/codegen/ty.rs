@@ -441,7 +441,9 @@ impl<'db> CodeGenerator<'db> {
         for source in cs_sources {
             let Some(index) = source.index() else {
                 let generic_params::CsTypeParamSource::Witness(goal) = source else {
-                    unreachable!()
+                    // a type of the use site, or an associated type of the bounds of an inherent
+                    // impl, whose bounds are witnesses
+                    continue;
                 };
                 let name = witness_names.next().unwrap();
                 witness_constraints.push(self.witness_constraint_cs(&name, goal));

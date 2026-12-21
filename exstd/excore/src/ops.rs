@@ -11,3 +11,15 @@ pub mod index {
     //  witness interface cannot name yet (the interface of a trait takes the associated types of
     //  its own only)
 }
+
+// ex crates implement the real `Deref`, which autoderef uses: this one defines its C# interface
+pub mod deref {
+    pub trait Deref {
+        type Target: ?Sized;
+
+        fn deref(&self) -> &Self::Target;
+    }
+
+    // TODO: `DerefMut: Deref` returns `Self::Target` of the supertrait, which the witness
+    //  interface of a trait cannot name yet (see `IndexMut`). Mutable derefs use `Deref`.
+}

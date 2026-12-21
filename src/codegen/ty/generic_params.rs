@@ -1,6 +1,6 @@
 use crate::codegen::CodeGenerator;
 use crate::codegen::simple_extensions::*;
-use crate::codegen::ty::trait_assoc_types::collect_assoc_type_params;
+use crate::codegen::ty::trait_assoc_types::{collect_assoc_type_params, collect_assoc_type_params_of_bounds};
 use crate::codegen::ty::generic_types;
 use crate::codegen::witness::WitnessGoal;
 use hir::db::HirDatabase;
@@ -97,6 +97,66 @@ impl<'db> CodeGenerator<'db> {
                     0,
                     vec![TraitTypeAlias::new(alias, generics[1..].to_vec())],
                 ));
+            }
+        }
+
+        // the associated types of the bounds of an inherent impl (`impl<T: Deref> Option<T>`)
+        // go to its methods with the witnesses (the C# class has the type parameters of the type
+        // only): the projection (`P_T_Target`) to declare them, the type at the use site
+        if let hir::GenericDef::Function(f) = def
+            && let hir::ItemContainer::Impl(impl_) = f.container(db)
+            && impl_.trait_(db).is_none()
+            && impl_.self_ty(db).as_adt().is_some()
+        {
+            let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
+            for (index, param) in impl_params.iter().enumerate() {
+                if param.is_ignored(db) {
+                    continue;
+                }
+                // the bounds of the impl, then those of the where clauses of the method
+                // (`fn as_deref(&self) where T: Deref`), in its environment
+                let method_ty = param.ty(db).with_owner(def);
+                let method_bounds = ra_internal::generic_def::GenericDefExt::own_trait_bounds_of_type_with_args(def, &method_ty, db);
+                let mut seen = std::collections::HashSet::new();
+                // those the C# class has (`A_T_NonZeroInner` of `NonZero<T: ZeroablePrimitive>`)
+                let alias_chain = |ty: &Type<'db>| {
+                    ty.as_assoc_of_type_param(db)
+                        .map(|(_, aliases)| aliases.into_iter().map(|(alias, _)| alias).collect::<Vec<_>>())
+                };
+                let adt_ty = impl_.self_ty(db);
+                let (adt, adt_args) = adt_ty.as_adt_with_args().unwrap();
+                let adt_params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+                let class_chains = (adt_args.iter().flatten().zip(&adt_params))
+                    .filter(|(arg, _)| arg.as_type_param(db) == Some(*param))
+                    .flat_map(|(_, adt_param)| collect_assoc_type_params(*adt_param, adt_param.ty(db), db))
+                    .filter_map(|x| alias_chain(&x))
+                    .collect::<Vec<_>>();
+                let instances = collect_assoc_type_params(*param, param.ty(db), db)
+                    .chain(collect_assoc_type_params_of_bounds(*param, method_bounds, method_ty, db))
+                    .filter(|x| alias_chain(x).is_none_or(|chain| !class_chains.contains(&chain)))
+                    .filter(|x| seen.insert(x.debug_display(db).to_string()))
+                    .collect::<Vec<_>>();
+                for instance in instances {
+                    if self.special_type_param(&instance).is_special_impl() {
+                        continue;
+                    }
+                    if parent_generics.len() == impl_params.len() {
+                        let (_, aliases) = instance.as_assoc_of_type_param(db).unwrap();
+                        let aliases = (aliases.into_iter())
+                            .map(|(alias, generics)| {
+                                TraitTypeAlias::new(alias, generics.into_iter().flatten().collect())
+                            })
+                            .collect::<Vec<_>>();
+                        let source = CsTypeParamSource::AliasOfParam(index, aliases);
+                        type_params.push(CsTypeParamSource::Type(resolve_cs_type_param_source(
+                            &source,
+                            parent_generics,
+                            db,
+                        )));
+                    } else {
+                        type_params.push(CsTypeParamSource::Type(instance));
+                    }
+                }
             }
         }
 

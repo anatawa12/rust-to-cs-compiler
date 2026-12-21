@@ -14,6 +14,17 @@ pub fn collect_assoc_type_params<'db>(
     collect_assoc_type_params_impl(param, traits, type_, db)
 }
 
+/// The associated types of the given bounds of the type parameter (`where T: Deref` of a method),
+/// on `type_` (the parameter in the environment where the bounds hold).
+pub fn collect_assoc_type_params_of_bounds<'db>(
+    param: hir::TypeParam,
+    traits: Vec<(hir::Trait, Vec<hir::Type<'db>>)>,
+    type_: hir::Type<'db>,
+    db: &'db dyn HirDatabase,
+) -> impl Iterator<Item = hir::Type<'db>> + 'db {
+    collect_assoc_type_params_impl(param, traits, type_, db)
+}
+
 /// The associated types of the trait on its `Self` (`<Self as Trait>::Alias`), and their nested
 /// associated types.
 pub fn collect_own_assoc_types<'db>(
