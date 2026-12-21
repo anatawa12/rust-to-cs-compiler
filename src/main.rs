@@ -78,6 +78,9 @@ fn load_workspace_from_cargo(
 struct Args {
     manifest_path: String,
     crate_name: String,
+    /// Instead of transpiling, list the impls of the trait at this path (e.g.
+    /// `core::clone::Clone`) with their modules, for writing the ex crates of std.
+    dump_impls: Option<String>,
 }
 
 fn parse_args() -> Result<Args, lexopt::Error> {
@@ -85,6 +88,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
 
     let mut manifest_path = None;
     let mut crate_name = None;
+    let mut dump_impls = None;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -94,6 +98,9 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             }
             Long("crate-name") => {
                 crate_name = Some(parser.value()?.parse()?);
+            }
+            Long("dump-impls") => {
+                dump_impls = Some(parser.value()?.parse()?);
             }
             Long("help") => {
                 println!(
@@ -109,6 +116,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     Ok(Args {
         manifest_path: manifest_path.ok_or("missing argument --manifest-path")?,
         crate_name: crate_name.ok_or("missing argument --crate-name")?,
+        dump_impls,
     })
 }
 
@@ -142,6 +150,11 @@ fn main() {
     );
     let db: &dyn HirDatabase = &db;
 
+    if let Some(path) = &args.dump_impls {
+        hir::attach_db(db, || dump_impls(db, &vfs, path));
+        return;
+    }
+
     let mut code = code_header("VrcGetVpm");
 
     hir::attach_db(db, || {
@@ -168,6 +181,55 @@ fn main() {
         eprintln!("error: {errors} unsupported construct(s); the C# output does not build");
         std::io::Write::flush(&mut std::io::stdout()).unwrap();
         std::process::exit(1);
+    }
+}
+
+/// Prints the impls of the trait at `path` (`crate::module::Trait`): the module of each impl, its
+/// self type and where it is.
+fn dump_impls(db: &dyn HirDatabase, vfs: &Vfs, path: &str) {
+    use ra_internal::DebugDisplay;
+    let mut segments = path.split("::");
+    let crate_name = segments.next().unwrap();
+    let krate = (hir::Crate::all(db).into_iter())
+        .find(|k| k.display_name(db).is_some_and(|n| n.crate_name().as_str() == crate_name))
+        .unwrap_or_else(|| panic!("no crate {crate_name}"));
+    let segments = segments.collect::<Vec<_>>();
+    let (trait_name, module_path) = segments.split_last().expect("no trait name");
+    let mut module = krate.root_module(db);
+    for name in module_path {
+        module = (module.children(db))
+            .find(|m| m.name(db).is_some_and(|n| n.as_str() == *name))
+            .unwrap_or_else(|| panic!("no module {name}"));
+    }
+    let trait_ = (module.declarations(db).into_iter())
+        .find_map(|d| match d {
+            hir::ModuleDef::Trait(t) if t.name(db).as_str() == *trait_name => Some(t),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no trait {trait_name}"));
+    let mut lines = vec![];
+    for impl_ in hir::Impl::all_for_trait(db, trait_) {
+        let module = impl_.module(db);
+        let module_path = (module.path_to_root(db).into_iter().rev())
+            .map(|m| match m.name(db) {
+                Some(n) => n.as_str().to_owned(),
+                None => (m.krate(db).display_name(db))
+                    .map_or("?".to_owned(), |n| n.crate_name().as_str().to_owned()),
+            })
+            .collect::<Vec<_>>()
+            .join("::");
+        // the file of the impl, or of the macro call that expands to it
+        let source = hir::HasSource::source(impl_, db)
+            .map(|src| vfs.file_path(src.file_id.original_file(db).file_id(db)).to_string());
+        lines.push(format!(
+            "{module_path}\t{}\t{}",
+            impl_.self_ty(db).debug_display(db),
+            source.unwrap_or_default(),
+        ));
+    }
+    lines.sort();
+    for line in lines {
+        println!("{line}");
     }
 }
 

@@ -353,9 +353,10 @@ impl<'db> CodeGenerator<'db> {
             .collect::<Vec<_>>();
         let sources = self.generic_params_cs_sources(def, &[], &instances);
         // the declaration names the witness type parameters
+        let mut witness_names = self.witness_source_names(&sources).into_iter();
         let type_params = (sources.iter())
             .map(|source| match source {
-                generic_params::CsTypeParamSource::Witness(goal) => self.witness_param_name(goal),
+                generic_params::CsTypeParamSource::Witness(_) => witness_names.next().unwrap(),
                 _ => self
                     .map_cs_type_param_source(std::slice::from_ref(source), &instances)
                     .next()
@@ -430,6 +431,14 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
+    /// The names of the witness type parameters among the sources, in order.
+    fn witness_source_names(&self, sources: &[generic_params::CsTypeParamSource<'db>]) -> Vec<String> {
+        self.witness_param_names(sources.iter().filter_map(|source| match source {
+            generic_params::CsTypeParamSource::Witness(goal) => Some(goal),
+            _ => None,
+        }))
+    }
+
     pub fn generic_params_cs_constraints(
         &self,
         cs_sources: &[generic_params::CsTypeParamSource<'db>],
@@ -443,12 +452,14 @@ impl<'db> CodeGenerator<'db> {
         let types = type_prams.iter().map(|x| x.ty(db)).collect::<Vec<_>>();
 
         let mut witness_constraints = vec![];
+        let mut witness_names = self.witness_source_names(cs_sources).into_iter();
         for source in cs_sources {
             let Some(index) = source.index() else {
                 let generic_params::CsTypeParamSource::Witness(goal) = source else {
                     unreachable!()
                 };
-                witness_constraints.push(self.witness_constraint_cs(goal));
+                let name = witness_names.next().unwrap();
+                witness_constraints.push(self.witness_constraint_cs(&name, goal));
                 continue;
             };
             let param_type = resolve_cs_type_param_source(source, &types, db);

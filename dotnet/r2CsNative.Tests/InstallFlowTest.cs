@@ -8,8 +8,8 @@ using AddPackageErr = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_
 using AddPackageOperation = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_AddPackage.s_AddPackageOperation;
 using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
 using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
-using CollectionWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.Impl_PackageCollection_for_PackageCollection;
-using InstallerWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.Impl_PackageInstaller_for_PackageInstaller<VrcGetVpm.IHttpClient, VrcGetVpm.HttpClientWitness>;
+using CollectionWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.Impl_VrcGetVpm_Traits_PackageCollection_for_PackageCollection;
+using InstallerWitness = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.Impl_VrcGetVpm_Traits_PackageInstaller_for_PackageInstaller<VrcGetVpm.IHttpClient, VrcGetVpm.HttpClientWitness>;
 using Settings = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_Settings.s_Settings;
 
 namespace r2CsNative.Tests;

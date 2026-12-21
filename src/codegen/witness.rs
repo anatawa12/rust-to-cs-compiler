@@ -205,9 +205,7 @@ impl<'db> CodeGenerator<'db> {
         stack.reverse();
         let mut visited_traits = HashSet::new();
         while let Some(goal) = stack.pop() {
-            let name = self.witness_param_name(&goal);
-            // with the trait: a legacy trait may have the name of a witness trait (`Error` of std
-            // and of serde), and its bound must not hide the other
+            let name = self.witness_key(&goal);
             if !visited_traits.insert((goal.trait_, name.clone())) {
                 continue;
             }
@@ -237,14 +235,20 @@ impl<'db> CodeGenerator<'db> {
             .collect()
     }
 
-    /// The name of the witness type parameter for the goal, e.g. `W_T_Clone`.
-    pub fn witness_param_name(&self, goal: &WitnessGoal<'db>) -> String {
-        let db = self.db;
-        let mut name = format!(
-            "W_{}_{}",
-            self.mangle_type(goal.self_ty()),
-            goal.trait_.name(db).as_str()
-        );
+    /// The name of the witness type parameter for the goal, e.g. `W_T_Clone`, if no other goal of
+    /// the declaration has it (see `witness_param_names`).
+    fn witness_param_name(&self, goal: &WitnessGoal<'db>) -> String {
+        self.witness_param_name_with(goal, goal.trait_.name(self.db).as_str())
+    }
+
+    /// What tells the goals apart: the name of the witness type parameter with the qualified name
+    /// of the trait (`W_T_SerdeCore_De_Error`).
+    pub fn witness_key(&self, goal: &WitnessGoal<'db>) -> String {
+        self.witness_param_name_with(goal, &self.trait_qualified_name(goal.trait_))
+    }
+
+    fn witness_param_name_with(&self, goal: &WitnessGoal<'db>, trait_name: &str) -> String {
+        let mut name = format!("W_{}_{}", self.mangle_type(goal.self_ty()), trait_name);
         for arg in &goal.args[1..] {
             name.push('_');
             name.push_str(&self.mangle_type(arg));
@@ -252,11 +256,54 @@ impl<'db> CodeGenerator<'db> {
         name
     }
 
-    /// The name of the witness struct of a trait impl, e.g. `Impl_From_Ref_str_for_String`.
+    /// The names of the witness type parameters of a declaration with the goals: `W_T_Clone`, with
+    /// a number if goals of different traits of the same name would have the same name
+    /// (`W_T_Error_1` and `W_T_Error_2` for `T: de::Error + ser::Error`).
+    pub fn witness_param_names<'a>(
+        &self,
+        goals: impl IntoIterator<Item = &'a WitnessGoal<'db>>,
+    ) -> Vec<String>
+    where
+        'db: 'a,
+    {
+        let goals = goals.into_iter().collect::<Vec<_>>();
+        let names = goals.iter().map(|g| self.witness_param_name(g)).collect::<Vec<_>>();
+        let keys = goals.iter().map(|g| self.witness_key(g)).collect::<Vec<_>>();
+        (names.iter().enumerate())
+            .map(|(i, name)| {
+                let mut same_name_keys = vec![];
+                for (other_name, key) in names.iter().zip(&keys) {
+                    if other_name == name && !same_name_keys.contains(&key) {
+                        same_name_keys.push(key);
+                    }
+                }
+                if same_name_keys.len() <= 1 {
+                    name.clone()
+                } else {
+                    let index = same_name_keys.iter().position(|k| *k == &keys[i]).unwrap();
+                    format!("{name}_{}", index + 1)
+                }
+            })
+            .collect()
+    }
+
+    /// The trait with the path of its module, e.g. `Core_Clone_Clone` for `core::clone::Clone`
+    /// (`crt_Core.mod_Clone`).
+    pub fn trait_qualified_name(&self, trait_: hir::Trait) -> String {
+        let module = self.module_class_cs(trait_.module(self.db));
+        let mut parts = (module.split('.'))
+            .map(|part| part.strip_prefix("crt_").or_else(|| part.strip_prefix("mod_")).unwrap_or(part))
+            .collect::<Vec<_>>();
+        let name = trait_.name(self.db);
+        parts.push(name.as_str());
+        parts.join("_")
+    }
+
+    /// The name of the witness struct of a trait impl, e.g. `Impl_Core_Convert_From_Ref_str_for_String`.
     pub fn impl_witness_name(&self, impl_: hir::Impl) -> String {
         let db = self.db;
         let trait_ref = impl_.trait_ref(db).expect("trait impl");
-        let mut name = format!("Impl_{}", trait_ref.trait_().name(db).as_str());
+        let mut name = format!("Impl_{}", self.trait_qualified_name(trait_ref.trait_()));
         for arg in trait_ref.generic_types(db).flatten().skip(1) {
             name.push('_');
             name.push_str(&self.mangle_type(&arg));
@@ -325,8 +372,10 @@ impl<'db> CodeGenerator<'db> {
     /// The C# type of the witness that proves the goal where the code is emitted.
     pub fn witness_cs(&self, goal: &WitnessGoal<'db>) -> String {
         let db = self.db;
-        let name = self.witness_param_name(goal);
-        if self.witness_env.borrow().iter().any(|env| env.contains(&name)) {
+        let key = self.witness_key(goal);
+        if let Some(name) = (self.witness_env.borrow().iter().rev())
+            .find_map(|env| env.iter().find(|(k, _)| *k == key).map(|(_, name)| name.clone()))
+        {
             return name;
         }
         if let Some((trait_, args)) = goal.self_ty().as_dyn_trait_with_args()
@@ -411,13 +460,10 @@ impl<'db> CodeGenerator<'db> {
         self.cs_path_with_args(goal.trait_, goal.args.clone())
     }
 
-    /// The constraint of a witness type parameter, e.g. `W_T_Clone : struct, t_Clone<P_T>`.
-    pub fn witness_constraint_cs(&self, goal: &WitnessGoal<'db>) -> String {
-        format!(
-            "{} : struct, {}",
-            self.witness_param_name(goal),
-            self.witness_interface_cs(goal)
-        )
+    /// The constraint of the witness type parameter `name` of the goal, e.g.
+    /// `W_T_Clone : struct, t_Clone<P_T>`.
+    pub fn witness_constraint_cs(&self, name: &str, goal: &WitnessGoal<'db>) -> String {
+        format!("{name} : struct, {}", self.witness_interface_cs(goal))
     }
 
     /// Makes the witness type parameters of the goals visible to `witness_cs` while the guard
@@ -429,7 +475,8 @@ impl<'db> CodeGenerator<'db> {
                 self.0.witness_env.borrow_mut().pop();
             }
         }
-        let names = goals.iter().map(|g| self.witness_param_name(g)).collect();
+        let keys = goals.iter().map(|g| self.witness_key(g));
+        let names = keys.zip(self.witness_param_names(goals)).collect();
         self.witness_env.borrow_mut().push(names);
         Guard(self)
     }

@@ -198,7 +198,7 @@ impl<'db> CodeGenerator<'db> {
         let mut result = vec![];
         for (goals, args) in groups {
             for goal in self.elaborate_witness_goals(goals) {
-                if seen.insert(self.witness_param_name(&goal)) {
+                if seen.insert(self.witness_key(&goal)) {
                     result.push(match &args {
                         Some(args) => goal.instantiate(db, args),
                         None => goal,

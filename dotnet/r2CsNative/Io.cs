@@ -9,7 +9,7 @@ namespace VrcGetVpm;
 
 // vrc-get-vpm src/io/tokio.rs.
 // The blanket `impl<T: TokioIoTraitImpl> IoTrait for T` is not transpiled: its witness
-// Impl_IoTrait_for_T runs TokioIo, on System.IO, with the paths resolved by the
+// Impl_VrcGetVpm_Io_IoTrait_for_T runs TokioIo, on System.IO, with the paths resolved by the
 // TokioIoTraitImpl of T. Blocking calls run on the thread pool (IoTasks.Run) like tokio::fs does.
 public partial class crt_VrcGetVpm
 {
@@ -23,7 +23,7 @@ public partial class crt_VrcGetVpm
                 internal TokioIo Tokio => new(Resolve);
 
                 internal string Resolve(s_Path path) =>
-                    PathString(IoTasks.Unwrap(default(Impl_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path)));
+                    PathString(IoTasks.Unwrap(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path)));
 
                 public static partial s_PathBuf m_GetLocalConfigFolder()
                 {
@@ -46,10 +46,10 @@ public partial class crt_VrcGetVpm
                 internal TokioIo Tokio => new(Resolve);
 
                 internal string Resolve(s_Path path) =>
-                    PathString(IoTasks.Unwrap(default(Impl_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path)));
+                    PathString(IoTasks.Unwrap(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path)));
             }
 
-            public partial struct Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl> : t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>
+            public partial struct Impl_VrcGetVpm_Io_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl> : t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>
                 where W_T_TokioIoTraitImpl : struct, t_TokioIoTraitImpl<P_T>
             {
                 private static TokioIo Io(P_T self) =>
@@ -70,10 +70,10 @@ public partial class crt_VrcGetVpm
                 public RustTask<crt_Core.mod_Result.s_Result<s_File, s_Error>> m_Open(P_T self, s_Path path) => Io(self).m_Open(path);
 
                 public RustTask<bool> m_IsFile(P_T self, s_Path path) =>
-                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_DirEntry_for_DirEntry>.m_IsFile(self, path);
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_VrcGetVpm_Io_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_VrcGetVpm_Io_DirEntry_for_DirEntry>.m_IsFile(self, path);
 
                 public RustTask<bool> m_IsDir(P_T self, s_Path path) =>
-                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_DirEntry_for_DirEntry>.m_IsDir(self, path);
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_VrcGetVpm_Io_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_VrcGetVpm_Io_DirEntry_for_DirEntry>.m_IsDir(self, path);
             }
 
             // The operations of IoTrait on the paths given by resolve

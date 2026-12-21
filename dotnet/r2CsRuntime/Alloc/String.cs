@@ -15,6 +15,7 @@ public static partial class crt_Alloc
             public static explicit operator s_String(string cast) => new s_String { f_0 = new mod_Vec.s_Vec<byte>(Encoding.UTF8.GetBytes(cast)) };
 
             public RustStr m_IntoBoxedStr() => m_AsStr();
+            public Slice<byte> m_AsBytes() => f_0.m_AsSlice();
 
             // str functions
             public RustStr m_AsRef() => m_AsStr().m_AsRef();

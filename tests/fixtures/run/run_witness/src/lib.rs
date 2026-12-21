@@ -309,3 +309,39 @@ pub fn test_dyn_trait() {
     let boxed: Box<dyn Expect> = Box::new(Apple { weight: 1 });
     assert!(report(&*boxed) == "show 1");
 }
+
+// traits of the same name: the witness structs and type parameters must not collide
+pub mod first {
+    pub trait Named {
+        fn name(&self) -> u32;
+    }
+}
+
+pub mod second {
+    pub trait Named {
+        fn name(&self) -> u32;
+    }
+}
+
+struct BothNamed;
+
+impl first::Named for BothNamed {
+    fn name(&self) -> u32 {
+        1
+    }
+}
+
+impl second::Named for BothNamed {
+    fn name(&self) -> u32 {
+        2
+    }
+}
+
+fn both_names<T: first::Named + second::Named>(value: &T) -> u32 {
+    first::Named::name(value) * 10 + second::Named::name(value)
+}
+
+#[cfg_attr(test, test)]
+pub fn test_traits_of_the_same_name() {
+    assert!(both_names(&BothNamed) == 12);
+}

@@ -182,11 +182,11 @@ impl<'db> CodeGenerator<'db> {
         }
 
         let env = self.trait_env_goals(t);
-        let witness_params = env.iter().map(|g| self.witness_param_name(g)).collect::<Vec<_>>();
+        let witness_params = self.witness_param_names(&env);
         out.w("public static class Defaults").wln(self.format_generics(&witness_params));
         out.indent();
-        for goal in &env {
-            out.w("where ").wln(self.witness_constraint_cs(goal));
+        for (name, goal) in witness_params.iter().zip(&env) {
+            out.w("where ").wln(self.witness_constraint_cs(name, goal));
         }
         out.dedent();
         out.open_brace();

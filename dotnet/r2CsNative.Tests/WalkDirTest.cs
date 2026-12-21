@@ -4,8 +4,8 @@ using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using s_PathBuf = VrcGetVpm.crt_Std.mod_Path.s_PathBuf;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using DirEntry = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DirEntry;
-using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_TokioIoTraitImpl_for_DefaultProjectIo>;
-using DirEntryWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_DirEntry_for_DirEntry;
+using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo>;
+using DirEntryWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_DirEntry_for_DirEntry;
 using ReadDir = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_ReadDir;
 using FileStream = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
 

@@ -66,7 +66,8 @@ pub struct CodeGenerator<'db> {
     /// String literals by their C# field name (see `literals`).
     string_literals: RefCell<BTreeMap<String, String>>,
     /// The names of the witness type parameters in scope (see `witness`).
-    witness_env: RefCell<Vec<HashSet<String>>>,
+    /// The witness type parameters in scope: the keys of their goals (`witness_key`) and their names.
+    witness_env: RefCell<Vec<Vec<(String, String)>>>,
 }
 
 impl<'db> CodeGenerator<'db> {
