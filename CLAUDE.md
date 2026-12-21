@@ -13,10 +13,11 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   `hir_ty` は upstream で `ra_ap_hir-ide` (`hir_ty` を re-export する) に改名されたが、`Cargo.toml` で `hir_ty` の名前のまま使っている。
   ra の private な型を、同じ形に書いた型と transmute している箇所がある (`internal.rs` の `TypeRepr` / `TypeOwnerId`、`consts.rs` の `ComplexMemoryMap`)。ra (`ra_ap_*`) を更新するときは `grep -rn transmute ra_internal` で全箇所を見て、variant の並びとフィールドの順が ra と一致しているか確かめる。ずれると、たとえば型の owner を読み違えて hir の中で panic する。
   ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
-- `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`、`exserde_core` → `serde_core`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
+- `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`、`exequivalent` → `equivalent`、`exserde_core` → `serde_core`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
   - 外部 crate の ex crate は、C# 名を本物の crate と合わせる。本物の crate を読み込んだ側から見た名前 (定義のモジュールのパス、impl の型パラメータの名前と制約の順) と一致するよう、モジュール構成も同じにする (`exserde_core` は serde の trait を定義する `serde_core` の `de`、`de::impls`、`ser` など)。本物の crate の `#[doc(hidden)]` のメソッド (private API) と unstable のメソッドは ex crate になくてよく、impl の witness でもデフォルトメソッドを転送しない。
   - できれば本物の crate の変換に戻したい ex crate と、戻すのに要るもの:
     - `exserde_core` (`serde_core`): 使われる item だけを変換する仕組み、変換できない item (`deserialize_in_place`、`impl Display for dyn Expected`、`from_utf8_unchecked` の unsafe) を外す仕組み、impl の対象の std の型 (net、`CString`、`Duration`、`BTreeMap`、`Rc` / `Arc`、`[T; N]` など) か、それらの impl を外す仕組み。
+    - `exequivalent` (`equivalent`): excore の `Borrow` を使うため。excore の trait を本物の core の trait として扱えれば戻せる。
     - `exserde_value` (`serde-value`、これから作る): `BTreeMap`、`ordered-float` (unsafe と num-traits があるので ex crate)、serde の `de::value` (`SeqDeserializer`、`MapDeserializer`、`IntoDeserializer`)、registry の crate を変換して出力する流れ。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。HTTP クライアントは C# の interface `IHttpClient` で表し、`t_HttpClient` の witness `HttpClientWitness` がそれに転送する (`Http.cs`)。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
@@ -38,12 +39,16 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
         - witness の名前では、`Self` をデフォルトに持つ trait の型引数 (`PartialEq<Rhs = Self>` の `Rhs`) が `Self` と同じなら省く (`Impl_Core_Cmp_PartialEq_for_String`、`Impl_Core_Cmp_PartialEq_str_for_String`)。
         - excore の中では、derive と演算子は本物の core の trait を使い、excore の impl は excore の trait を実装する。excore の総称的なコードでは演算子でなくパスで呼ぶ (`PartialEq::ne(&a, &b)`)。
       - `FromIterator` / `Extend` は witness。`collect()` は `default(W_B_FromIterator).m_FromIter(iter)` になる。Rust で書けない impl (`Option` / `Result` への `collect`、`VecDeque`、`FuturesUnordered`) の witness は手書き (`Core/CollectImpls.cs` など)。`()` を返す witness のメソッドは C# で `void` になり interface と合わないので、`impl FromIterator<()> for ()` はまだない。
-        - TODO: map / set のキーの比較は、まだ C# の `Equals` で実行時に行う (`TraitHelper.Eq`、IndexMap の `key_eq`)。メソッドは `K: Eq` の制約を持つが、使っていない。Hash の段階で `Hash` / `Equivalent` / `Borrow` と合わせて witness に移す。
+      - `Hash` / `Hasher` / `Borrow` / `BorrowMut` は witness。map / set のキーは、本物と同じ制約 (`K: Eq + Hash`、`K: Borrow<Q>`、indexmap の `Q: Hash + Equivalent<K>`) の witness で hash して比べる (exindexmap は FNV の hasher を持つ)。Rust で書けない impl (`Box`、`NonZero`) は手書き (`Core/Hash.cs`)。型パラメータを持たない `Hash` の impl は、ADT のクラスに witness で計算する `GetHashCode` を出力する。
+        - ex crate (exalloc、exstd、exindexmap、exequivalent) の `Hash` / `Hasher` / `Borrow` は `excore::hash::Hash` などとパスで書く。ex crate の impl は excore の trait を実装するので、制約もそれに合わせる (本物の `Hasher` には unstable のメソッドもあり、その impl の witness は転送しない)。
+        - 派生した `Hash::hash<H>` の呼び出しは ra が置換を返さないので、引数の型から `H` を求める (`derive_method_call_generics`)。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
     - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。
-    - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
+    - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
+  - inherent impl のメソッドが where 句で impl の型パラメータに付けた制約 (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`) も、メソッドの witness になる。ただしスライスなど組み込み型の impl (手書きのメソッド) は除く。
+  - `a[i]` は `.Index(i)` になる。`Index` の impl に witness があれば (`HashMap` の `Index<&Q>`)、型の型パラメータでない impl の型パラメータと witness を型引数に付ける。ex crate はそれと同じ制約の順の inherent メソッド `index` を `r2cs_name_override = "Index"` で書く。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_VrcGetVpm_Io_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
   - `#[derive]` の impl は ra では型パラメータを持たないので、ADT の型パラメータと、それぞれへの derive した trait の制約 (と ADT が宣言した制約) を付けて出力する。ADT で無視する型パラメータ (hasher の `S` など) に渡す impl の型パラメータも無視する。
   - witness trait のデフォルトメソッドに `r2cs_native` を付けると、`Defaults` の `partial` メソッドになる (trait の interface と `Defaults` は `partial`)。

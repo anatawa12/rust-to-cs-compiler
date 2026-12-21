@@ -259,11 +259,44 @@ impl<'db> CodeGenerator<'db> {
         let apply = generics.len() == params.len()
             && parent_generics.len() == parent_count
             && !(generics.is_empty() && parent_generics.is_empty());
-        let all_generics = (parent_generics.iter().chain(generics))
+        let mut all_generics = (parent_generics.iter().chain(generics))
             .cloned()
             .collect::<Vec<_>>();
+        // the type parameter of the derived `Hash::hash` is that of the method of the trait (see
+        // `params0`), whose parent is the trait: its parameters are `Self`, then `H`
+        if let hir::GenericDef::Function(f) = def
+            && f.is_builtin_derive(db)
+            && let hir::ItemContainer::Impl(impl_) = f.container(db)
+            && apply
+        {
+            let self_ty = impl_.self_ty(db).instantiate(db, parent_generics);
+            all_generics = std::iter::once(self_ty).chain(generics.iter().cloned()).collect();
+        }
 
         let mut goals = vec![];
+        // a method of an inherent impl may bound the type parameters of the impl in its where
+        // clauses (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`). Not those of builtin types
+        // (`fn to_vec(&self) where T: Clone` of `[T]`), whose methods are hand-written
+        // TODO: the witnesses of those
+        if let hir::GenericDef::Function(f) = def
+            && let hir::ItemContainer::Impl(impl_) = f.container(db)
+            && impl_.trait_(db).is_none()
+            && impl_.self_ty(db).as_adt().is_some()
+        {
+            for param in generic_types(&hir::GenericDef::from(impl_).params0(db)) {
+                if param.is_ignored(db) {
+                    continue;
+                }
+                // the type in the environment of the method, where its parameters are in scope
+                let ty = param.ty(db).with_owner(def);
+                let bounds = ra_internal::generic_def::GenericDefExt::own_trait_bounds_of_type_with_args(def, &ty, db);
+                for (trait_, args) in bounds {
+                    if !crate::codegen::ty::ignored_trait(trait_, db) {
+                        goals.push(WitnessGoal::new(trait_, args));
+                    }
+                }
+            }
+        }
         for param in params {
             if param.is_ignored(db) {
                 continue;

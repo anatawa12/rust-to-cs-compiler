@@ -162,17 +162,18 @@ public partial class crt_VrcGetVpm
                 s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Ok.ctor(
                     new crt_Alloc.mod_Vec.s_Vec<byte>(StrictUtf8.GetBytes(JsonWriter.Write(value._json))));
 
-            public static async RustTask<s_Result<ValueTuple, IoError>> m_SaveJson<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream, W_IO_IoTrait, W_IO_DirEntry_DirEntry>(
-                P_IO io, crt_Std.mod_Path.s_Path path, s_JsonValue data)
+            public static async RustTask<s_Result<ValueTuple, IoError>> m_SaveJson<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream, P_Data, W_IO_IoTrait, W_IO_DirEntry_DirEntry, W_Data_Borrow>(
+                P_IO io, crt_Std.mod_Path.s_Path path, P_Data data)
                 where A_ReadDirStream : crt_FuturesCore.mod_Stream.t_Stream<s_Result<A_DirEntry, IoError>>
                 where A_FileStream : crt_VrcGetVpm.mod_Io.t_FileStream, crt_FuturesIo.mod_IfStd.t_AsyncSeek, crt_FuturesIo.mod_IfStd.t_AsyncWrite, crt_FuturesIo.mod_IfStd.t_AsyncRead
                 where W_IO_IoTrait : struct, crt_VrcGetVpm.mod_Io.t_IoTrait<P_IO, A_DirEntry, A_ReadDirStream, A_FileStream>
                 where W_IO_DirEntry_DirEntry : struct, crt_VrcGetVpm.mod_Io.t_DirEntry<A_DirEntry>
+                where W_Data_Borrow : struct, crt_Core.mod_Borrow.t_Borrow<P_Data, s_JsonValue>
             {
                 var parent = path.m_Parent().m_UnwrapOr(Helpers.Str(""));
                 if ((await default(W_IO_IoTrait).m_CreateDirAll(io, parent)).Value is s_Result<ValueTuple, IoError>.v_Err { f_0: var createError })
                     return s_Result<ValueTuple, IoError>.v_Err.ctor(createError);
-                switch (m_ToVecPrettyOsEol(data).Value)
+                switch (m_ToVecPrettyOsEol(default(W_Data_Borrow).m_Borrow(data)).Value)
                 {
                     case s_Result<crt_Alloc.mod_Vec.s_Vec<byte>, IoError>.v_Err { f_0: var error }:
                         return s_Result<ValueTuple, IoError>.v_Err.ctor(error);

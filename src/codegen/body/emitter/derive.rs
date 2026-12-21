@@ -214,10 +214,27 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             DeriveKind::Hash => {
                 let state = param_name(0);
+                // the discriminant is hashed as an `isize`, by `Hasher::write_isize` of the
+                // witness of `H: Hasher`
+                let write_isize = |vi: usize| -> String {
+                    let h = generic_types(&hir::GenericDef::from(base_method).params0(db)).next();
+                    let hasher = h.and_then(|h| h.trait_bounds_with_args(db).into_iter().next());
+                    match hasher {
+                        Some((hasher, _)) if witness => {
+                            let goal = crate::codegen::witness::WitnessGoal::new(
+                                hasher,
+                                vec![generics[trait_arg_count].clone()],
+                            );
+                            let w = self.cg.witness_cs(&goal);
+                            format!("default({w}).m_WriteIsize({state}, (nint){vi});")
+                        }
+                        _ => format!("{state}.m_WriteIsize((nint){vi});"),
+                    }
+                };
                 for (vi, v) in variants.iter().enumerate() {
                     let mut body = Code::new();
                     if is_enum {
-                        body.wln(format!("{state}.m_WriteIsize((nint){vi});"));
+                        body.wln(write_isize(vi));
                     }
                     for (_, ty, s, _) in &v.fields {
                         body.wln(code!(
@@ -458,8 +475,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 }
 
+use crate::codegen::ty::generic_types;
+
 fn base_method_own_generics(f: hir::Function, db: &dyn HirDatabase) -> usize {
-    crate::codegen::ty::generic_types(&hir::GenericDef::from(f).params0(db)).count()
+    generic_types(&hir::GenericDef::from(f).params0(db)).count()
 }
 
 fn has_default_attr(v: hir::EnumVariant, db: &dyn HirDatabase) -> bool {

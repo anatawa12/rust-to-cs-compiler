@@ -177,7 +177,7 @@ public sealed class JsonTest : IDisposable
     public void SaveJsonCreatesParentAndLoadsBack()
     {
         var value = Ok(Parse("{\"name\": \"x\", \"list\": [1, 2]}"));
-        Ok(Run(() => Json.m_SaveJson<DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("dir/sub/test.json"), value)));
+        Ok(Run(() => Json.m_SaveJson<DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, JsonValue, IoWitness, DirEntryWitness, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<JsonValue>>(_io, P("dir/sub/test.json"), value)));
 
         Assert.Equal(Write(value), File.ReadAllText(Full("dir/sub/test.json")));
         Assert.Equal(Write(value), Write(Ok(Run(() => Json.m_LoadJson<JsonValue, DefaultEnvironmentIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(_io, P("dir/sub/test.json"), Identity)))));

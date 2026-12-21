@@ -1,6 +1,9 @@
 use crate::codegen::body::eir;
 use crate::codegen::body::eir::{EirNode, LowerToEir};
-use hir::HasSource;
+use crate::codegen::simple_extensions::*;
+use hir::{AsAssocItem, HasSource};
+use ra_internal::ImplExt as _;
+use syntax::ast::HasArgList;
 use hir::db::HirDatabase;
 use ide_db::line_index;
 use itertools::Either;
@@ -288,10 +291,13 @@ impl<'db> EirSemantics<'db> {
                 Some((resolution, generics(subst)))
             }
             eir::Path::MethodCall(ast) => match self.hir.resolve_method_call_fallback(ast) {
-                Some((Either::Left(f), sub)) => Some((
-                    hir::PathResolution::Def(hir::ModuleDef::Function(f)),
-                    generics(sub),
-                )),
+                Some((Either::Left(f), sub)) => {
+                    let generics = match sub {
+                        Some(sub) => Some(sub.all_types(self.db)),
+                        None => self.derive_method_call_generics(f, ast),
+                    };
+                    Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), generics))
+                }
                 _ => None,
             },
             eir::Path::Synthetic(id) => match self.synthetic(*id).resolution? {
@@ -303,6 +309,46 @@ impl<'db> EirSemantics<'db> {
             }
             eir::Path::BuiltinItem(_) => None,
         }
+    }
+
+    /// The type arguments of a call of a method of a builtin derive impl, for which
+    /// rust-analyzer gives no substitution: those of the type (the parameters of the impl are
+    /// those of the type), then those of the method, from the types of the arguments of the
+    /// parameters typed by them (`H` of `Hash::hash<H>(&self, state: &mut H)`).
+    fn derive_method_call_generics(
+        &self,
+        f: hir::Function,
+        call: &ast::MethodCallExpr,
+    ) -> Option<Vec<hir::Type<'db>>> {
+        let db = self.db;
+        let hir::AssocItemContainer::Impl(impl_) = f.as_assoc_item(db)?.container(db) else {
+            return None;
+        };
+        if !impl_.is_builtin_derive() {
+            return None;
+        }
+        let strip = |mut ty: hir::Type<'db>| {
+            while let Some((inner, _)) = ty.as_reference() {
+                ty = inner;
+            }
+            ty
+        };
+        let receiver = strip(self.hir.type_of_expr(&call.receiver()?)?.original);
+        let mut generics = receiver.type_arguments().collect::<Vec<_>>();
+        let impl_params =
+            crate::codegen::ty::generic_types(&hir::GenericDef::from(impl_).params0(db)).count();
+        if impl_params != generics.len() {
+            return None;
+        }
+        let params = f.params_without_self(db);
+        let args = call.arg_list()?.args().collect::<Vec<_>>();
+        for param in crate::codegen::ty::generic_types(&hir::GenericDef::from(f).params0(db)) {
+            let param_ty = param.ty(db);
+            let (_, arg) = (params.iter().zip(&args))
+                .find(|(p, _)| strip(p.ty().clone()) == param_ty)?;
+            generics.push(strip(self.hir.type_of_expr(arg)?.original));
+        }
+        Some(generics)
     }
 
     /// Resolves the name as written in the scope, like a single-segment path.

@@ -1,6 +1,7 @@
 #![cfg_attr(r2cs, r2cs_name_override = "crt_Core")]
 
 pub mod array;
+pub mod borrow;
 pub mod clone;
 pub mod cmp;
 pub mod convert;

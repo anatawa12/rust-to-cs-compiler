@@ -1,3 +1,6 @@
+use excore::hash::{Hash, Hasher};
+use exequivalent::Equivalent;
+
 /// A hash map that keeps the insertion order of the entries.
 pub struct IndexMap<K, V> {
     entries: Vec<Bucket<K, V>>,
@@ -45,42 +48,35 @@ impl<K, V> IndexMap<K, V> {
         self.entries.is_empty()
     }
 
-    fn find<Q: ?Sized>(&self, hash: u64, key: &Q) -> Option<usize> {
+    fn find<Q: ?Sized + Equivalent<K>>(&self, hash: u64, key: &Q) -> Option<usize> {
         self.indices
-            .find(hash, |i| key_eq(&self.entries[i].key, key))
+            .find(hash, |i| key.equivalent(&self.entries[i].key))
     }
 
-    /// Not in indexmap. `insert` without the bounds, for `VacantEntry::insert` of std's `HashMap`.
-    // TODO: with the witnesses of `Hash`
+    /// Not in indexmap. Adds an entry whose key is not in the map, with the hash of the key
+    /// (`hash_key`), for `VacantEntry::insert` of std's `HashMap`, which has no bounds.
     #[doc(hidden)]
-    pub fn insert_unbounded(&mut self, key: K, value: V) -> Option<V> {
-        let hash = hash_of(&key);
-        match self.find(hash, &key) {
-            Some(i) => Some(self.entries[i].replace_value(value)),
-            None => {
-                self.indices.insert(hash, self.entries.len());
-                self.entries.push(Bucket { hash, key, value });
-                None
-            }
-        }
+    pub fn push_new(&mut self, hash: u64, key: K, value: V) {
+        self.indices.insert(hash, self.entries.len());
+        self.entries.push(Bucket { hash, key, value });
     }
 
-    pub fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V> {
-        match self.find(hash_of(key), key) {
+    pub fn get<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<&V> {
+        match self.find(hash_key(key), key) {
             Some(i) => Some(&self.entries[i].value),
             None => None,
         }
     }
 
-    pub fn get_mut<Q: ?Sized>(&mut self, key: &Q) -> Option<&mut V> {
-        match self.find(hash_of(key), key) {
+    pub fn get_mut<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<&mut V> {
+        match self.find(hash_key(key), key) {
             Some(i) => Some(&mut self.entries[i].value),
             None => None,
         }
     }
 
-    pub fn get_key_value<Q: ?Sized>(&self, key: &Q) -> Option<(&K, &V)> {
-        match self.find(hash_of(key), key) {
+    pub fn get_key_value<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<(&K, &V)> {
+        match self.find(hash_key(key), key) {
             Some(i) => {
                 let bucket = &self.entries[i];
                 Some((&bucket.key, &bucket.value))
@@ -89,12 +85,12 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
-    pub fn get_index_of<Q: ?Sized>(&self, key: &Q) -> Option<usize> {
-        self.find(hash_of(key), key)
+    pub fn get_index_of<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<usize> {
+        self.find(hash_key(key), key)
     }
 
-    pub fn contains_key<Q: ?Sized>(&self, key: &Q) -> bool {
-        self.find(hash_of(key), key).is_some()
+    pub fn contains_key<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> bool {
+        self.find(hash_key(key), key).is_some()
     }
 
     pub fn get_index(&self, index: usize) -> Option<(&K, &V)> {
@@ -138,13 +134,13 @@ impl<K, V> IndexMap<K, V> {
     }
 
     /// Deprecated in indexmap 2 in favor of `swap_remove`, which it is the same as.
-    pub fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
+    pub fn remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
         self.swap_remove(key)
     }
 
     /// Removes the entry by swapping it with the last one. This changes the order.
-    pub fn swap_remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
-        let hash = hash_of(key);
+    pub fn swap_remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
+        let hash = hash_key(key);
         // not `?` nor `return` in a match: the transpiler does not support early return
         // from an expression yet
         match self.find(hash, key) {
@@ -162,8 +158,8 @@ impl<K, V> IndexMap<K, V> {
     }
 
     /// Removes the entry by shifting the following entries. This keeps the order.
-    pub fn shift_remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
-        let hash = hash_of(key);
+    pub fn shift_remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
+        let hash = hash_key(key);
         match self.find(hash, key) {
             Some(index) => {
                 self.indices.erase(hash, index);
@@ -227,16 +223,20 @@ impl<K, V> IndexMap<K, V> {
     }
 }
 
-// the bounds of indexmap. The keys are compared at runtime (`key_eq`) for now.
-// TODO: compare with the witnesses of the bounds, with those of `Hash` and `Equivalent`
-impl<K: Eq, V> IndexMap<K, V> {
+impl<K: Hash + Eq, V> IndexMap<K, V> {
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
-        self.insert_unbounded(key, value)
+        let hash = hash_key(&key);
+        match self.find(hash, &key) {
+            Some(i) => Some(self.entries[i].replace_value(value)),
+            None => {
+                self.push_new(hash, key, value);
+                None
+            }
+        }
     }
 }
 
-// TODO: the `Hash` bounds of indexmap (`K: Hash + Eq`)
-impl<K: Eq, V> FromIterator<(K, V)> for IndexMap<K, V> {
+impl<K: Hash + Eq, V> FromIterator<(K, V)> for IndexMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> IndexMap<K, V> {
         let mut map = IndexMap::new();
         map.extend(iterable);
@@ -244,7 +244,7 @@ impl<K: Eq, V> FromIterator<(K, V)> for IndexMap<K, V> {
     }
 }
 
-impl<K: Eq, V> Extend<(K, V)> for IndexMap<K, V> {
+impl<K: Hash + Eq, V> Extend<(K, V)> for IndexMap<K, V> {
     fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, iterable: I) {
         for (key, value) in iterable {
             self.insert(key, value);
@@ -282,17 +282,31 @@ impl<K: Clone, V: Clone> Clone for IndexMap<K, V> {
     }
 }
 
-/// Hash of the key with `std::hash::DefaultHasher`, dispatching `Hash` at runtime.
-#[cfg_attr(r2cs, r2cs_native)]
-fn hash_of<Q: ?Sized>(_key: &Q) -> u64 {
-    0
+/// Not in indexmap. The hash of a key, by FNV-1a (`hash_builder` of indexmap is not supported).
+#[doc(hidden)]
+pub fn hash_key<Q: ?Sized + Hash>(key: &Q) -> u64 {
+    let mut hasher = KeyHasher {
+        state: 0xcbf2_9ce4_8422_2325,
+    };
+    key.hash(&mut hasher);
+    hasher.finish()
 }
 
-/// Whether the key is equal to the borrowed form of a key (`k.borrow() == q`),
-/// dispatching `Borrow` and `PartialEq` at runtime.
-#[cfg_attr(r2cs, r2cs_native)]
-fn key_eq<K, Q: ?Sized>(_k: &K, _q: &Q) -> bool {
-    false
+struct KeyHasher {
+    state: u64,
+}
+
+impl Hasher for KeyHasher {
+    fn finish(&self) -> u64 {
+        self.state
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.state ^= byte as u64;
+            self.state = self.state.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
 }
 
 /// Hash -> indices of `entries`.

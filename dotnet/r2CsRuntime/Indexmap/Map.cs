@@ -14,21 +14,6 @@ public static partial class crt_Indexmap
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => DebugHelper.Map(f, this);
         }
 
-        public static partial ulong m_HashOf<P_Q>(P_Q key)
-        {
-            var hasher = crt_Std.mod_Hash.s_DefaultHasher.m_New();
-            TraitHelper.Hash(key, hasher);
-            return hasher.m_Finish();
-        }
-
-        public static partial bool m_KeyEq<P_K, P_Q>(P_K k, P_Q q) => k switch
-        {
-            // `impl<T> Borrow<T> for T`
-            P_Q same => TraitHelper.Eq(same, q),
-            crt_Alloc.mod_String.s_String s when q is RustStr str => s.m_AsStr() == str,
-            _ => throw new NotSupportedException($"Borrow<{typeof(P_Q)}> is not implemented for {k?.GetType()}"),
-        };
-
         /// hash -> indices of entries
         public partial class s_RawIndex
         {

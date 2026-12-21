@@ -164,7 +164,7 @@ public sealed class PackageInstallerTest : IDisposable
         new Random(1).NextBytes(content);
         var http = new FakeHttp(content);
         var headers = crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr>.m_New();
-        headers.m_Insert<StrEq, StrPartialEq>(S("Authorization"), S("token"));
+        headers.m_Insert<StrHash, StrEq, StrPartialEq>(S("Authorization"), S("token"));
         var url = new Uri("https://example.com/pkg.zip");
 
         var (file, hash) = Ok(Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(

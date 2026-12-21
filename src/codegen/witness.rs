@@ -80,10 +80,7 @@ impl<'db> CodeGenerator<'db> {
         }
         // TODO: `impl<const N: usize> FromHex for [u8; N]`: a witness struct cannot hold N. It
         // needs N as a type, e.g. a `ConstUsize` interface and a struct for each value.
-        // TODO: `Equivalent` bounds the key of the methods of indexmap, which exindexmap does not
-        // have yet: give exindexmap the bounds of indexmap and implement Equivalent.
-        let lang_items = self.lang_items;
-        if [lang_items.FromHex(), lang_items.Equivalent()].contains(&Some(trait_)) {
+        if self.lang_items.FromHex() == Some(trait_) {
             return false;
         }
         // an extension trait of such a trait (e.g. `Itertools: Iterator`, `StreamExt: Stream`) is
@@ -119,6 +116,8 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["clone"], "Clone")
                 | ("crt_Core", ["cmp"], "PartialEq" | "Eq" | "PartialOrd" | "Ord")
                 | ("crt_Core", ["iter", "traits", "collect"], "FromIterator" | "Extend")
+                | ("crt_Core", ["hash"], "Hash" | "Hasher")
+                | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
         )
     }
 
@@ -138,6 +137,16 @@ impl<'db> CodeGenerator<'db> {
         ["PartialEq", "Eq", "PartialOrd", "Ord"]
             .into_iter()
             .find(|&name| trait_.name(db).as_str() == name)
+    }
+
+    /// Whether the trait is `Hash` of core, of the real core or of excore.
+    pub fn is_core_hash_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        let module = trait_.module(db);
+        self.crate_cs_name(trait_.krate(db)) == "crt_Core"
+            && trait_.name(db).as_str() == "Hash"
+            && module.name(db).is_some_and(|name| name.as_str() == "hash")
+            && module.parent(db).is_some_and(|parent| parent.parent(db).is_none())
     }
 
     /// The name of `FromIterator` or `Extend` of core, of the real core or of excore.

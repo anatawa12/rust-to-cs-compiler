@@ -91,9 +91,9 @@ public class IterTest
     [Fact]
     public void Itertools()
     {
-        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy<RustStr, nuint, RustStr, UsizeEq, UsizePartialEq>(x => x.m_Len());
-        Assert.Equal(2u, (uint)groups.Index((nuint)2).m_Len());
-        Assert.Equal(1u, (uint)groups.Index((nuint)1).m_Len());
+        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy<RustStr, nuint, RustStr, UsizeHash, UsizeEq, UsizePartialEq>(x => x.m_Len());
+        Assert.Equal(2u, (uint)groups.Index<nuint, UsizeEq, UsizePartialEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizePartialEq, UsizeHash>((nuint)2).m_Len());
+        Assert.Equal(1u, (uint)groups.Index<nuint, UsizeEq, UsizePartialEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizePartialEq, UsizeHash>((nuint)1).m_Len());
 
         var mapped = ToList(new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e") }.m_Iter().m_MapOk(x => x + 1));
         Assert.Equal(2, Assert.IsType<Res.s_Result<int, string>.v_Ok>(mapped[0].Value).f_0);

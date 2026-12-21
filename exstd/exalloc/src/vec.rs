@@ -126,3 +126,10 @@ impl<T> Extend<T> for Vec<T> {
         }
     }
 }
+
+impl<T: excore::hash::Hash> excore::hash::Hash for Vec<T> {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        let slice: &[T] = self.as_slice();
+        excore::hash::Hash::hash(slice, state)
+    }
+}

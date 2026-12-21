@@ -34,3 +34,16 @@ mod equality {
 
     impl<T: Eq, const N: usize> Eq for [T; N] {}
 }
+
+impl<T: crate::hash::Hash, const N: usize> crate::hash::Hash for [T; N] {
+    fn hash<H: crate::hash::Hasher>(&self, state: &mut H) {
+        let slice: &[T] = self;
+        crate::hash::Hash::hash(slice, state)
+    }
+}
+
+impl<T, const N: usize> crate::borrow::Borrow<[T]> for [T; N] {
+    fn borrow(&self) -> &[T] {
+        self
+    }
+}

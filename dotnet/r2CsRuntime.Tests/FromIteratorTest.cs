@@ -21,10 +21,10 @@ public class FromIteratorTest
         int[] items = [1, 2, 2, 3];
         Assert.Equal(4u, (uint)Collect<Vec.s_Vec<int>, int, Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>(items).m_Len());
         Assert.Equal(4, Collect<VecDeque.s_VecDeque<int>, int, VecDeque.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_VecDeque_T<int>>(items).Count());
-        Assert.Equal(3u, (uint)Collect<Set.s_HashSet<int>, int, Set.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_HashSet_T<int, I32Eq, I32PartialEq>>(items).m_Len());
+        Assert.Equal(3u, (uint)Collect<Set.s_HashSet<int>, int, Set.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_HashSet_T<int, I32Eq, I32PartialEq, I32Hash>>(items).m_Len());
 
         var pairs = items.Select(x => (x, x * 10)).ToArray();
-        Assert.Equal(3u, (uint)Collect<Map.s_HashMap<int, int>, (int, int), Map.Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_HashMap_K_V<int, int, I32Eq, I32PartialEq>>(pairs).m_Len());
-        Assert.Equal(3u, (uint)Collect<IndexMap.s_IndexMap<int, int>, (int, int), IndexMap.Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_IndexMap_K_V<int, int, I32Eq, I32PartialEq>>(pairs).m_Len());
+        Assert.Equal(3u, (uint)Collect<Map.s_HashMap<int, int>, (int, int), Map.Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_HashMap_K_V<int, int, I32Eq, I32PartialEq, I32Hash>>(pairs).m_Len());
+        Assert.Equal(3u, (uint)Collect<IndexMap.s_IndexMap<int, int>, (int, int), IndexMap.Impl_Core_Iter_Traits_Collect_FromIterator_Tuple_K_V_for_IndexMap_K_V<int, int, I32Hash, I32Eq, I32PartialEq>>(pairs).m_Len());
     }
 }

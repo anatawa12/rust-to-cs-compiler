@@ -1,3 +1,5 @@
+use excore::borrow::Borrow;
+use excore::hash::Hash;
 use exindexmap::IndexMap;
 
 /// `std::collections::HashSet`, a thin wrapper over `IndexMap<T, ()>`.
@@ -6,17 +8,6 @@ pub struct HashSet<T> {
 }
 
 impl<T> HashSet<T> {
-    // `insert` without the bounds
-    // TODO: with the witnesses of `Hash`
-    fn insert_unbounded(&mut self, value: T) -> bool {
-        if self.map.contains_key(&value) {
-            false
-        } else {
-            self.map.insert_unbounded(value, ());
-            true
-        }
-    }
-
     pub fn new() -> HashSet<T> {
         HashSet {
             map: IndexMap::new(),
@@ -55,26 +46,35 @@ impl<T> HashSet<T> {
     }
 }
 
-// the bounds of std (`T: Eq + Hash`, `Q: Hash + Eq`). The values are compared at runtime by the
-// IndexMap for now.
-// TODO: compare with the witnesses of the bounds, with those of `Hash` and `Borrow`
-impl<T: Eq> HashSet<T> {
+impl<T: Eq + Hash> HashSet<T> {
     /// Returns whether the value was newly inserted. An existing value is not replaced.
     pub fn insert(&mut self, value: T) -> bool {
-        self.insert_unbounded(value)
+        if self.map.contains_key(&value) {
+            false
+        } else {
+            self.map.insert(value, ());
+            true
+        }
     }
 
-    pub fn contains<Q: ?Sized + Eq>(&self, value: &Q) -> bool {
+    pub fn contains<Q: ?Sized>(&self, value: &Q) -> bool
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.contains_key(value)
     }
 
-    pub fn remove<Q: ?Sized + Eq>(&mut self, value: &Q) -> bool {
+    pub fn remove<Q: ?Sized>(&mut self, value: &Q) -> bool
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.swap_remove(value).is_some()
     }
 }
 
-// TODO: the `Hash` bounds of std (`T: Eq + Hash`)
-impl<T: Eq> FromIterator<T> for HashSet<T> {
+impl<T: Eq + Hash> FromIterator<T> for HashSet<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iterable: I) -> HashSet<T> {
         let mut set = HashSet::new();
         set.extend(iterable);
@@ -82,7 +82,7 @@ impl<T: Eq> FromIterator<T> for HashSet<T> {
     }
 }
 
-impl<T: Eq> Extend<T> for HashSet<T> {
+impl<T: Eq + Hash> Extend<T> for HashSet<T> {
     fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
         for value in iter {
             self.insert(value);

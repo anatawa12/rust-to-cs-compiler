@@ -110,6 +110,19 @@ impl excore::hash::Hash for OsStr {
     }
 }
 
+impl excore::hash::Hash for OsString {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        let os_str: &OsStr = self;
+        excore::hash::Hash::hash(os_str, state)
+    }
+}
+
+impl excore::borrow::Borrow<OsStr> for OsString {
+    fn borrow(&self) -> &OsStr {
+        self
+    }
+}
+
 pub struct OsString(Vec<u8>);
 
 /// Native functions

@@ -309,6 +309,18 @@ impl excore::hash::Hash for Path {
     }
 }
 
+impl excore::hash::Hash for PathBuf {
+    fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
+        excore::hash::Hash::hash(self.as_path(), state)
+    }
+}
+
+impl excore::borrow::Borrow<Path> for PathBuf {
+    fn borrow(&self) -> &Path {
+        self.as_path()
+    }
+}
+
 impl<'a> From<&'a PathBuf> for &'a Path {
     fn from(value: &'a PathBuf) -> &'a Path {
         Path::new(value.inner.as_os_str())

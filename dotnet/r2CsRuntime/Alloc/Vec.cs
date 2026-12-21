@@ -210,8 +210,8 @@ public static partial class crt_Alloc
                 return true;
             }
 
-            // as the transpiler emits for PartialEq impls; Rust `==` is emitted as C# `==`.
-            // Equals / GetHashCode are kept: Vec does not implement Hash here.
+            // `==` of the hand-written C#, by C# `Equals` of the elements. The transpiled code
+            // compares and hashes `Vec` with the witnesses of exalloc's impls.
             public static bool operator ==(s_Vec<P_T> self, s_Vec<P_T> right) => self.m_Eq(right);
             public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
 

@@ -17,9 +17,35 @@ pub trait GenericDefExt: Copy {
         ty: hir::Type<'db>,
         db: &'db dyn HirDatabase,
     ) -> Vec<hir::Type<'db>>;
+
+    /// The trait bounds of `ty` that the item itself declares in its where clauses (not those of
+    /// the parent), e.g. `K: Borrow<Q>` of `fn get<Q>(&self, k: &Q) where K: Borrow<Q>` for the
+    /// type parameter `K` of the impl.
+    fn own_trait_bounds_of_type_with_args<'db>(
+        self,
+        ty: &hir::Type<'db>,
+        db: &'db dyn HirDatabase,
+    ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)>;
 }
 
 impl GenericDefExt for hir::GenericDef {
+    fn own_trait_bounds_of_type_with_args<'db>(
+        self,
+        ty: &hir::Type<'db>,
+        db: &'db dyn HirDatabase,
+    ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)> {
+        let Ok(generic_def_id) = GenericDefId::try_from(self) else {
+            return vec![];
+        };
+        let clauses = GenericPredicates::query_own_explicit(db, generic_def_id)
+            .iter_identity()
+            .collect::<Vec<_>>();
+        match crate::internal::parse_bounds_for(clauses, ty, db) {
+            crate::internal::ParsedProjection::Traits(traits) => traits,
+            _ => vec![],
+        }
+    }
+
     fn back_resolve_projection<'db>(
         self,
         ty: hir::Type<'db>,

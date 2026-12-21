@@ -32,6 +32,7 @@ transpile() {
 transpile exstd/excore excore dotnet/r2CsRuntime/Core/Generated.cs
 transpile exstd/exalloc exalloc dotnet/r2CsRuntime/Alloc/Generated.cs
 transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
+transpile exstd/exequivalent exequivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 

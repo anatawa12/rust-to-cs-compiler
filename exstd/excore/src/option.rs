@@ -14,8 +14,15 @@ impl<T> Option<T> {
         self
     }
 
-    pub fn cloned(self) -> Option<T> {
-        self
+    /// `Option<&T>::cloned`, with the bound of core (the references are erased in C#)
+    pub fn cloned(self) -> Option<T>
+    where
+        T: Clone,
+    {
+        match self {
+            Option::Some(value) => Option::Some(value.clone()),
+            Option::None => Option::None,
+        }
     }
 }
 

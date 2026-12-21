@@ -12,6 +12,7 @@ using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
 using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
 // the witnesses of `Box<str>: Eq` and `Box<str>: PartialEq`, the bounds of the keys of the maps and sets
 using BoxStrPartialEq = VrcGetVpm.crt_Alloc.mod_Boxed.Impl_Core_Cmp_PartialEq_for_Box_T<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>;
+using BoxStrHash = VrcGetVpm.crt_Alloc.mod_Boxed.Impl_Core_Hash_Hash_for_Box_T<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Hash.mod_Impls.Impl_Core_Hash_Hash_for_str>;
 using BoxStrEq = VrcGetVpm.crt_Alloc.mod_Boxed.Impl_Core_Cmp_Eq_for_Box_T<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>;
 using PackageChange = VrcGetVpm.crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_PackageChange;
 using PackageCollection = VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageCollection.s_PackageCollection;
@@ -131,7 +132,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
             foreach (var repo in config.VpmRepositories)
             {
                 var headers = Headers.m_New();
-                foreach (var header in repo.Headers) headers.m_Insert<BoxStrEq, BoxStrPartialEq>(S(header.Key), S(header.Value));
+                foreach (var header in repo.Headers) headers.m_Insert<BoxStrHash, BoxStrEq, BoxStrPartialEq>(S(header.Key), S(header.Value));
                 var pending = Ok(await Environment.m_DownloadRemoteRepo<IHttpClient, HttpClientWitness>(new Uri(repo.Url),
                     crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, headers, _http));
                 // already added repositories are allowed
@@ -170,7 +171,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
                     package = installed;
                 }
                 packages.Add(package);
-                if (dependency.Exact) exactPackages.m_Insert<BoxStrEq, BoxStrPartialEq>(S(dependency.Name));
+                if (dependency.Exact) exactPackages.m_Insert<BoxStrEq, BoxStrPartialEq, BoxStrHash>(S(dependency.Name));
             }
 
             if (unityIncompatibles.Count != 0)

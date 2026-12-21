@@ -7,7 +7,6 @@ namespace VrcGetVpm;
 
 /// `Clone`, `PartialEq`, `Ord` and `PartialOrd` for builtin types, same as core's impls.
 /// The transpiler does not emit impls for builtin types, so they are written here.
-/// See `BuiltinHashExt` for `Hash`.
 public static class BuiltinTraitsExt
 {
     public static bool m_Clone(this bool self) => self;
@@ -62,7 +61,7 @@ public static class BuiltinTraitsExt
     public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this Rune self, Rune other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.v_Some.ctor(self.m_Cmp(other));
 }
 
-/// `Clone`, `PartialEq` and `Hash` for arrays (`[T; N]`), same as core's impls.
+/// `PartialEq` for arrays (`[T; N]`), same as core's impls.
 public static class ArrayTraitsExt
 {
     public static bool m_Eq<T>(this T[] self, T[] other)
@@ -73,17 +72,6 @@ public static class ArrayTraitsExt
         return true;
     }
 
-    public static void m_Hash<T>(this T[] self, crt_Core.mod_Hash.t_Hasher state)
-    {
-        state.m_WriteLengthPrefix((nuint)self.Length);
-        if (self is byte[] bytes)
-        {
-            // core hashes `[u8]` with a single `write`
-            state.m_Write(bytes.m_Deref());
-            return;
-        }
-        foreach (var item in self) TraitHelper.Hash(item, state);
-    }
 }
 
 internal static class OrderingHelper
@@ -102,31 +90,8 @@ internal static class OrderingHelper
 /// on the type parameter of the class, so the transpiler calls these for such values.
 public static partial class TraitHelper
 {
-    // TODO: the keys of the maps: compare with the witnesses of their bounds, with those of Hash
+    /// `==` of the elements of the hand-written collections (`Slice`, `Vec`), with C# `Equals`.
     public static bool Eq<T>(T self, T other) => EqualityComparer<T>.Default.Equals(self, other);
-
-
-    public static void Hash<T>(T value, crt_Core.mod_Hash.t_Hasher state)
-    {
-        switch (value)
-        {
-            case crt_Core.mod_Hash.t_Hash hash: hash.m_Hash(state); break;
-            case bool v: v.m_Hash(state); break;
-            case byte v: v.m_Hash(state); break;
-            case ushort v: v.m_Hash(state); break;
-            case uint v: v.m_Hash(state); break;
-            case ulong v: v.m_Hash(state); break;
-            case nuint v: v.m_Hash(state); break;
-            case sbyte v: v.m_Hash(state); break;
-            case short v: v.m_Hash(state); break;
-            case int v: v.m_Hash(state); break;
-            case long v: v.m_Hash(state); break;
-            case nint v: v.m_Hash(state); break;
-            case Rune v: v.m_Hash(state); break;
-            case RustStr v: v.m_Hash(state); break;
-            default: throw new NotSupportedException($"Hash is not implemented for {value?.GetType()}");
-        }
-    }
 
     /// `T::default()`: calls the static `m_Default()` of the type, found by reflection once per type.
     public static T Default<T>() => DefaultCache<T>.Default();

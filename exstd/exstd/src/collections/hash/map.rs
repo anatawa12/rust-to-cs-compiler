@@ -1,3 +1,5 @@
+use excore::borrow::Borrow;
+use excore::hash::Hash;
 use exindexmap::IndexMap;
 
 /// `std::collections::HashMap`, a thin wrapper over `IndexMap`.
@@ -24,16 +26,6 @@ impl<K, V> HashMap<K, V> {
 
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
-    }
-
-    /// `Index::index` (`map[key]`). An inherent method because the impl's type parameter `Q`
-    /// cannot be expressed on the C# class; `map[key]` is converted to `.Index(key)`.
-    #[cfg_attr(r2cs, r2cs_name_override = "Index")]
-    pub fn index<Q: ?Sized>(&self, key: &Q) -> &V {
-        match self.map.get(key) {
-            Some(value) => value,
-            None => panic!("key not found in HashMap"),
-        }
     }
 
     pub fn retain(&mut self, keep: impl FnMut(&K, &mut V) -> bool) {
@@ -73,35 +65,70 @@ impl<K, V> HashMap<K, V> {
     }
 }
 
-// the bounds of std (`K: Eq + Hash`, `Q: Hash + Eq`). The keys are compared at runtime by the
-// IndexMap for now.
-// TODO: compare with the witnesses of the bounds, with those of `Hash` and `Borrow`
-impl<K: Eq, V> HashMap<K, V> {
+impl<K, V> HashMap<K, V> {
+    /// `Index::index` (`map[key]`). An inherent method because the impl's type parameter `Q`
+    /// cannot be expressed on the C# class; `map[key]` is converted to `.Index(key)` with the
+    /// type arguments of the impl (the bounds are those of the impl of std, in the same order).
+    #[cfg_attr(r2cs, r2cs_name_override = "Index")]
+    pub fn index<Q: ?Sized>(&self, key: &Q) -> &V
+    where
+        K: Eq + Hash + Borrow<Q>,
+        Q: Eq + Hash,
+    {
+        match self.get(key) {
+            Some(value) => value,
+            None => panic!("key not found in HashMap"),
+        }
+    }
+}
+
+impl<K: Eq + Hash, V> HashMap<K, V> {
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.map.insert(key, value)
     }
 
-    pub fn get<Q: ?Sized + Eq>(&self, key: &Q) -> Option<&V> {
+    pub fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.get(key)
     }
 
-    pub fn get_mut<Q: ?Sized + Eq>(&mut self, key: &Q) -> Option<&mut V> {
+    pub fn get_mut<Q: ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.get_mut(key)
     }
 
-    pub fn get_key_value<Q: ?Sized + Eq>(&self, key: &Q) -> Option<(&K, &V)> {
+    pub fn get_key_value<Q: ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.get_key_value(key)
     }
 
-    pub fn contains_key<Q: ?Sized + Eq>(&self, key: &Q) -> bool {
+    pub fn contains_key<Q: ?Sized>(&self, key: &Q) -> bool
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.contains_key(key)
     }
 
-    pub fn remove<Q: ?Sized + Eq>(&mut self, key: &Q) -> Option<V> {
+    pub fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq,
+    {
         self.map.swap_remove(key)
     }
 
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        let hash = exindexmap::map::hash_key(&key);
         match self.map.get_index_of(&key) {
             Some(index) => Entry::Occupied(OccupiedEntry {
                 map: &mut self.map,
@@ -109,14 +136,14 @@ impl<K: Eq, V> HashMap<K, V> {
             }),
             None => Entry::Vacant(VacantEntry {
                 map: &mut self.map,
+                hash,
                 key,
             }),
         }
     }
 }
 
-// TODO: the `Hash` bounds of std (`K: Eq + Hash`)
-impl<K: Eq, V> FromIterator<(K, V)> for HashMap<K, V> {
+impl<K: Eq + Hash, V> FromIterator<(K, V)> for HashMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iterable: I) -> HashMap<K, V> {
         HashMap {
             map: IndexMap::from_iter(iterable),
@@ -124,7 +151,7 @@ impl<K: Eq, V> FromIterator<(K, V)> for HashMap<K, V> {
     }
 }
 
-impl<K: Eq, V> Extend<(K, V)> for HashMap<K, V> {
+impl<K: Eq + Hash, V> Extend<(K, V)> for HashMap<K, V> {
     fn extend<T: IntoIterator<Item = (K, V)>>(&mut self, iter: T) {
         self.map.extend(iter)
     }
@@ -165,6 +192,7 @@ pub struct OccupiedEntry<'a, K, V> {
 
 pub struct VacantEntry<'a, K, V> {
     map: &'a mut IndexMap<K, V>,
+    hash: u64,
     key: K,
 }
 
@@ -232,7 +260,7 @@ impl<'a, K, V> VacantEntry<'a, K, V> {
     pub fn insert(self, value: V) -> &'a mut V {
         let index = self.map.len();
         // not `insert`, which has the bounds that the entry does not
-        self.map.insert_unbounded(self.key, value);
+        self.map.push_new(self.hash, self.key, value);
         self.map.get_index_mut(index).unwrap().1
     }
 }

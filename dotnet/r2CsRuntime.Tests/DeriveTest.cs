@@ -22,12 +22,15 @@ public class DeriveTest
     private static Option.s_Option<T> Some<T>(T value) => Option.s_Option<T>.v_Some.ctor(value);
     private static Option.s_Option<T> None<T>() => Option.s_Option<T>.v_None.instance;
 
-    private static ulong HashOf(crt_Core.mod_Hash.t_Hash value)
+    private static ulong HashOf<T, W>(T value) where W : struct, crt_Core.mod_Hash.t_Hash<T>
     {
         var hasher = crt_Std.mod_Hash.s_DefaultHasher.m_New();
-        value.m_Hash(hasher);
-        return hasher.m_Finish();
+        default(W).m_Hash<DefaultHasher, DefaultHasherHasher>(value, hasher);
+        return default(DefaultHasherHasher).m_Finish(hasher);
     }
+
+    private static ulong HashOfOptU32(Option.s_Option<uint> value) =>
+        HashOf<Option.s_Option<uint>, Option.Impl_Core_Hash_Hash_for_Option_T<uint, U32Hash>>(value);
 
     [Fact]
     public void OptionEq()
@@ -43,9 +46,9 @@ public class DeriveTest
     [Fact]
     public void OptionHash()
     {
-        Assert.Equal(HashOf(Some(1u)), HashOf(Some(1u)));
-        Assert.NotEqual(HashOf(Some(1u)), HashOf(Some(2u)));
-        Assert.NotEqual(HashOf(Some(0u)), HashOf(None<uint>()));
+        Assert.Equal(HashOfOptU32(Some(1u)), HashOfOptU32(Some(1u)));
+        Assert.NotEqual(HashOfOptU32(Some(1u)), HashOfOptU32(Some(2u)));
+        Assert.NotEqual(HashOfOptU32(Some(0u)), HashOfOptU32(None<uint>()));
     }
 
     [Fact]
