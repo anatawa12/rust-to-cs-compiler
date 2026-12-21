@@ -136,6 +136,8 @@ our_lang_items! {
         extern crate futures;
         extern crate either;
         extern crate url;
+        extern crate hex;
+        extern crate equivalent;
     }
 
     // core
@@ -201,6 +203,16 @@ our_lang_items! {
     TryFuture = futures::TryFuture as Trait;
     FusedFuture = futures::FusedFuture as Trait;
     AsyncRead = futures::io::AsyncRead as Trait;
+    Stream = futures::Stream as Trait;
+    AsyncWrite = futures::io::AsyncWrite as Trait;
+    AsyncSeek = futures::io::AsyncSeek as Trait;
+    AsyncBufRead = futures::io::AsyncBufRead as Trait;
+
+    // hex
+    FromHex = hex::FromHex as Trait;
+
+    // equivalent (of indexmap)
+    Equivalent = equivalent::Equivalent as Trait;
 
     // either
     Either = either::Either as Enum;

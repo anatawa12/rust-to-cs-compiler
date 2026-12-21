@@ -24,7 +24,13 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - `tests/fixtures/ui/`: 変換できないコードのエラーのテスト (`tests/ui.rs`)。報告されるエラーの (行, ID) が、ソースの `//~ ERROR <ID>` 注釈と一致することを確かめる。
   - `tests/fixtures/run/`: 変換結果の実行テスト。`#[cfg_attr(test, test)] pub fn test_*()` の中で `assert!` する。Rust では `cargo test` (`tests/run.rs`)、C# では `run-test.sh` が `dotnet/r2CsFixture.Tests/Generated/` に変換したものを `dotnet/r2CsFixture.Tests/` が実行する。
 - trait の制約は witness で表す (`src/codegen/witness.rs`)。trait は interface `t_Trait<P_Self, …>` になり、メソッドは `self` を最初の引数に取る。impl ブロックはその interface を実装する struct `Impl_<Trait>_for_<Self>` (impl のモジュールのクラス内) になり、呼び出しは `default(W).m_F(self, …)`。型パラメータの制約は、制約ごと (supertrait も別に) の型パラメータ `W_<型>_<Trait>` で渡す。ADT のクラス自体は interface を実装しない。手書きの関数も、制約があれば witness の型パラメータを取る。
-  - 今 witness にするのは、変換中の crate で定義された trait のうち、その crate に `r2cs_name_override` が無いもの (exstd の trait、つまり std の trait は従来どおり型が interface を実装する)。次の trait も従来どおり: trait first、`r2cs_disposable`、`r2cs_native` のモジュール内、`Fn*` / `Future` / `Iterator` などの消去される lang trait、関連型しかない trait。
+  - witness にしない (従来どおり型が interface を実装する) trait:
+    - core / alloc / std の trait (C# の crate 名で判定するので、本物の crate と exstd の両方に効く)。手書きのランタイムを witness に書き直すまで。
+    - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
+    - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
+    - `r2cs_native` のモジュール内の trait、関連型しかない trait。
+    - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
+  - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) は出力しないので、witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
   - witness trait の `dyn` / `impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。

@@ -157,6 +157,11 @@ impl CodeGenerator<'_> {
     pub fn mod_simple_name(&self, module: hir::Module) -> String {
         self.mod_simple_name_impl(module, None)
     }
+    /// The C# name of a crate (`crt_*`).
+    pub(crate) fn crate_cs_name(&self, krate: hir::Crate) -> String {
+        self.mod_simple_name_impl(krate.root_module(self.db), None)
+    }
+
     fn mod_simple_name_impl(&self, module: hir::Module, _child: Option<hir::Module>) -> String {
         if module.is_crate_root(self.db) {
             let krate = module.krate(self.db);

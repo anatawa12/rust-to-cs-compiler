@@ -7,13 +7,15 @@
 //! of the impl that proves the bound.
 //!
 //! The other traits stay as they were (legacy traits): the C# types implement their interfaces,
-//! and their bounds are interface constraints. Those are the traits of other crates, the
-//! trait-first traits, the traits erased to C# types (Fn*, Future, Iterator, IntoIterator) and
-//! the marker traits.
+//! and their bounds are interface constraints. Those are
+//! - the traits of core / alloc / std,
+//! - the traits whose values implement an interface (see `is_value_interface_trait`): trait-first
+//!   and disposable traits, and the traits erased to C# types (Fn*, Future, Iterator, Stream, the
+//!   io traits of futures, ...), and their extension traits (`Itertools: Iterator`),
+//! - the traits of r2cs_native modules, marker traits, and a few traits not supported yet.
 //!
-//! TODO: witnesses for the traits of std (and the crates of exstd), which needs the hand-written
-//! runtime to provide witness structs. Until then the crates of exstd have no witness traits, so
-//! that a trait of exstd is the same in their C# and in the C# of the crates using std.
+//! TODO: witnesses for the traits of std, which needs the hand-written runtime to provide witness
+//! structs.
 
 use crate::codegen::CodeGenerator;
 use crate::codegen::simple_extensions::*;
@@ -50,9 +52,14 @@ impl<'db> CodeGenerator<'db> {
     /// Whether the bounds of the trait are passed as witnesses (see the module documentation).
     pub fn is_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
-        if trait_.krate(db) != self.krate
-            || crate::codegen::item_exclusion::r2cs_name_override(self.krate, db).is_some()
-        {
+        // the traits of core / alloc / std are implemented as interfaces by the hand-written
+        // runtime. They are named by the C# crate name, which is the same for the real crates and
+        // for exstd.
+        // TODO: make them witnesses too, with the runtime rewritten
+        if matches!(
+            self.crate_cs_name(trait_.krate(db)).as_str(),
+            "crt_Core" | "crt_Alloc" | "crt_Std"
+        ) {
             return false;
         }
         // a trait in a hand-written module keeps the representation of the hand-written C#
@@ -63,13 +70,30 @@ impl<'db> CodeGenerator<'db> {
             }
             module = m.parent(db);
         }
-        // the values of a disposable trait are disposed through its interface
-        if ignored_trait(trait_, db)
-            || self.trait_first_traits.contains(&trait_)
-            || self.disposable_traits.contains(&trait_)
-        {
+        if ignored_trait(trait_, db) || self.is_value_interface_trait(trait_) {
             return false;
         }
+        // TODO: `impl<const N: usize> FromHex for [u8; N]`: a witness struct cannot hold N. It
+        // needs N as a type, e.g. a `ConstUsize` interface and a struct for each value.
+        // TODO: `Equivalent` bounds the key of the methods of indexmap, which exindexmap does not
+        // have yet: give exindexmap the bounds of indexmap and implement Equivalent.
+        let lang_items = self.lang_items;
+        if [lang_items.FromHex(), lang_items.Equivalent()].contains(&Some(trait_)) {
+            return false;
+        }
+        // an extension trait of such a trait (e.g. `Itertools: Iterator`, `StreamExt: Stream`) is
+        // implemented by a blanket impl over it, and its methods are hand-written on the interface
+        if self.has_value_interface_super_trait(trait_, &mut HashSet::new()) {
+            return false;
+        }
+        // a marker trait (e.g. `Eq`): nothing to call, its supertraits have their own witnesses
+        !trait_.items(db).iter().all(|x| x.as_type_alias().is_some())
+    }
+
+    /// Whether the trait is represented by an interface that its values implement: trait-first
+    /// traits, disposable traits (disposed through the interface) and the traits erased to C# types
+    /// or whose interfaces are hand-written in the runtime (Stream and the io traits of futures).
+    fn is_value_interface_trait(&self, trait_: hir::Trait) -> bool {
         let lang_items = self.lang_items;
         let erased = [
             lang_items.Fn(),
@@ -81,12 +105,34 @@ impl<'db> CodeGenerator<'db> {
             lang_items.IntoIterator(),
             lang_items.DoubleEndedIterator(),
             lang_items.ExactSizeIterator(),
+            lang_items.Stream(),
+            lang_items.AsyncWrite(),
+            lang_items.AsyncSeek(),
+            lang_items.AsyncBufRead(),
         ];
-        if erased.contains(&Some(trait_)) {
+        self.trait_first_traits.contains(&trait_)
+            || self.disposable_traits.contains(&trait_)
+            || erased.contains(&Some(trait_))
+    }
+
+    fn has_value_interface_super_trait(
+        &self,
+        trait_: hir::Trait,
+        visited: &mut HashSet<hir::Trait>,
+    ) -> bool {
+        let db = self.db;
+        let Some(self_param) = generic_types(&hir::GenericDef::from(trait_).params0(db)).next()
+        else {
             return false;
-        }
-        // a marker trait (e.g. `Eq`): nothing to call, its supertraits have their own witnesses
-        !trait_.items(db).iter().all(|x| x.as_type_alias().is_some())
+        };
+        (self_param.trait_bounds_with_args(db).into_iter())
+            .map(|(super_trait, _)| super_trait)
+            .filter(|&super_trait| super_trait != trait_)
+            .any(|super_trait| {
+                visited.insert(super_trait)
+                    && (self.is_value_interface_trait(super_trait)
+                        || self.has_value_interface_super_trait(super_trait, visited))
+            })
     }
 
     /// The bounds that are interface constraints in C#: the legacy traits of the bounds, and those
