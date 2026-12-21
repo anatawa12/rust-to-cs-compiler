@@ -286,6 +286,39 @@ public static partial class crt_Core
 
     public static class mod_Str
     {
+        public static class mod_Converts
+        {
+            private static readonly System.Text.UTF8Encoding Strict = new(false, true);
+
+            // core::str::from_utf8
+            public static crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v)
+            {
+                try
+                {
+                    var (array, offset, len) = v.AsArrayWithOffsets();
+                    Strict.GetCharCount(array, offset, len);
+                }
+                catch (System.Text.DecoderFallbackException)
+                {
+                    return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Err.ctor(new mod_Error.s_Utf8Error());
+                }
+                return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Ok.ctor(RustStr.FromUtf8Unsafe(v));
+            }
+        }
+
+        public static class mod_Error
+        {
+            // core::str::Utf8Error. TODO: valid_up_to and error_len
+            public sealed class s_Utf8Error : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug
+            {
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                    f.m_WriteStr(((crt_Alloc.mod_String.s_String)"invalid utf-8 sequence").m_AsStr());
+
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
+                    f.m_WriteStr(((crt_Alloc.mod_String.s_String)"Utf8Error").m_AsStr());
+            }
+        }
+
         public static class mod_Traits
         {
             public interface t_FromStr<T_Self, T_SelfStatics, A_Error>

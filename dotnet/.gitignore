@@ -22,6 +22,7 @@ artifacts/
 /r2CsRuntime/Alloc/Generated.cs
 /r2CsRuntime/Std/Generated.cs
 /r2CsRuntime/Indexmap/Generated.cs
+/r2CsRuntime/SerdeCore/Generated.cs
 
 # the output of run-test.sh for tests/fixtures/run/
 /r2CsFixture.Tests/Generated/

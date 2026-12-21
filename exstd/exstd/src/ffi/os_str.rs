@@ -45,6 +45,10 @@ impl OsStr {
         self.0.ends_with(&suffix.0)
     }
 
+    pub fn to_str(&self) -> Option<&str> {
+        std::str::from_utf8(&self.0).ok()
+    }
+
     pub fn to_string_lossy(&self) -> Box<str> {
         let mut result = String::new();
         let bytes = &self.0;

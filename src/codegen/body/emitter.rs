@@ -711,7 +711,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         value_cs: Code,
         else_gen: impl FnOnce(&EirEmitter<'g, 'db>, &mut Code),
     ) {
-        if self.is_cs_supported_decl(pat) {
+        if let eir::Pat::WildcardPat(_) = pat {
+            // a discard: `var _ = ..` declares a variable named `_`, which cannot be declared twice
+            out.w("_ = ").w(value_cs).wln(";");
+        } else if self.is_cs_supported_decl(pat) {
             out.w(self.emit_pattern_ast(pat))
                 .w(" = ")
                 .w(value_cs)
@@ -1160,6 +1163,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             && self.is_url(&ty.adjusted()) =>
                         {
                             return code!("(", self.emit_expr_str_ast(arg), ").AbsoluteUri");
+                        }
+                        // `bool.ToString()` of C# is `True` / `False`
+                        _ if let eir::Path::BuiltinItem(eir::BuiltinItem::DisplayStr) =
+                            path_expr.path()
+                            && let [arg] = &call_expr.arg_list().args().collect::<Vec<_>>()[..]
+                            && let Some(ty) = self.eir_sem.type_of_expr_opt(arg)
+                            && Self::strip_references(ty.adjusted()).is_bool() =>
+                        {
+                            return code!("((", self.emit_expr_str_ast(arg), ") ? \"true\" : \"false\")");
                         }
                         _ if let eir::Path::BuiltinItem(builtin) = path_expr.path()
                             && let Some(resolved) = self.resolve_builtin_function(builtin) =>
@@ -1955,6 +1967,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     || self.cg.is_arg_only_into_iterator(&ty))
             })
             .collect()
+    }
+
+    fn strip_references(mut ty: Type<'db>) -> Type<'db> {
+        while let Some((inner, _)) = ty.as_reference() {
+            ty = inner;
+        }
+        ty
     }
 
     fn is_url(&self, ty: &Type<'db>) -> bool {

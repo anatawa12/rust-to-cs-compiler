@@ -13,7 +13,8 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   `hir_ty` は upstream で `ra_ap_hir-ide` (`hir_ty` を re-export する) に改名されたが、`Cargo.toml` で `hir_ty` の名前のまま使っている。
   ra の private な型を、同じ形に書いた型と transmute している箇所がある (`internal.rs` の `TypeRepr` / `TypeOwnerId`、`consts.rs` の `ComplexMemoryMap`)。ra (`ra_ap_*`) を更新するときは `grep -rn transmute ra_internal` で全箇所を見て、variant の並びとフィールドの順が ra と一致しているか確かめる。ずれると、たとえば型の owner を読み違えて hir の中で panic する。
   ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
-- `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
+- `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`、`exserde` → `serde_core`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
+  - 外部 crate の ex crate は、C# 名を本物の crate と合わせる。本物の crate を読み込んだ側から見た名前 (定義のモジュールのパス、impl の型パラメータの名前と制約の順) と一致するよう、モジュール構成も同じにする (`exserde` は serde の trait を定義する `serde_core` の `de`、`de::impls`、`ser` など)。本物の crate の `#[doc(hidden)]` のメソッド (private API) は ex crate になくてよく、impl の witness でもデフォルトメソッドを転送しない。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。HTTP クライアントは C# の interface `IHttpClient` で表し、`t_HttpClient` の witness `HttpClientWitness` がそれに転送する (`Http.cs`)。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
@@ -23,12 +24,12 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。
   - `tests/fixtures/ui/`: 変換できないコードのエラーのテスト (`tests/ui.rs`)。報告されるエラーの (行, ID) が、ソースの `//~ ERROR <ID>` 注釈と一致することを確かめる。
   - `tests/fixtures/run/`: 変換結果の実行テスト。`#[cfg_attr(test, test)] pub fn test_*()` の中で `assert!` する。Rust では `cargo test` (`tests/run.rs`)、C# では `run-test.sh` が `dotnet/r2CsFixture.Tests/Generated/` に変換したものを `dotnet/r2CsFixture.Tests/` が実行する。
-- trait の制約は witness で表す (`src/codegen/witness.rs`)。trait は interface `t_Trait<P_Self, …>` になり、メソッドは `self` を最初の引数に取る。impl ブロックはその interface を実装する struct `Impl_<Trait>_for_<Self>` (impl のモジュールのクラス内) になり、呼び出しは `default(W).m_F(self, …)`。型パラメータの制約は、制約ごと (supertrait も別に) の型パラメータ `W_<型>_<Trait>` で渡す。ADT のクラス自体は interface を実装しない。手書きの関数も、制約があれば witness の型パラメータを取る。
+- trait の制約は witness で表す (`src/codegen/witness.rs`)。trait は interface `t_Trait<P_Self, …>` になり、メソッドは `self` を最初の引数に取る。impl ブロックはその interface を実装する struct `Impl_<Trait>_for_<Self>` (impl のモジュールのクラス内) になり、呼び出しは `default(W).m_F(self, …)`。型パラメータの制約は、制約ごと (supertrait も別に) の型パラメータ `W_<型>_<Trait>` で渡す。関連型の制約 (`type Error: Error;`) も `W_D_Error_Error` のように witness で渡す (trait のデフォルトメソッドの `Defaults` にも)。ADT のクラス自体は interface を実装しない。手書きの関数も、制約があれば witness の型パラメータを取る。
   - witness にしない (従来どおり型が interface を実装する) trait:
     - core / alloc / std の trait (C# の crate 名で判定するので、本物の crate と exstd の両方に効く)。手書きのランタイムを witness に書き直すまで。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
-    - `r2cs_native` のモジュール内の trait、関連型しかない trait。
+    - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。

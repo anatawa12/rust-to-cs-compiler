@@ -70,10 +70,10 @@ public partial class crt_VrcGetVpm
                 public RustTask<crt_Core.mod_Result.s_Result<s_File, s_Error>> m_Open(P_T self, s_Path path) => Io(self).m_Open(path);
 
                 public RustTask<bool> m_IsFile(P_T self, s_Path path) =>
-                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>>.m_IsFile(self, path);
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_DirEntry_for_DirEntry>.m_IsFile(self, path);
 
                 public RustTask<bool> m_IsDir(P_T self, s_Path path) =>
-                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>>.m_IsDir(self, path);
+                    t_IoTrait<P_T, s_DirEntry, s_ReadDir, s_File>.Defaults<Impl_IoTrait_for_T<P_T, W_T_TokioIoTraitImpl>, Impl_DirEntry_for_DirEntry>.m_IsDir(self, path);
             }
 
             // The operations of IoTrait on the paths given by resolve

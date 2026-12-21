@@ -90,8 +90,19 @@ impl<'db> CodeGenerator<'db> {
         if self.has_value_interface_super_trait(trait_, &mut HashSet::new()) {
             return false;
         }
-        // a marker trait (e.g. `Eq`): nothing to call, its supertraits have their own witnesses
+        // a marker trait (e.g. `Eq`): nothing to call, its supertraits have their own witnesses.
+        // One with a witness supertrait (`DeserializeOwned: for<'de> Deserialize<'de>`) is a
+        // witness too: an interface would extend the witness interface.
         !trait_.items(db).iter().all(|x| x.as_type_alias().is_some())
+            || self.has_witness_super_trait(trait_)
+    }
+
+    /// Whether a supertrait of the trait is a witness trait.
+    fn has_witness_super_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        let self_param = generic_types(&hir::GenericDef::from(trait_).params0(db)).next().unwrap();
+        (self_param.trait_bounds_with_args(db).into_iter())
+            .any(|(super_trait, _)| super_trait != trait_ && self.is_witness_trait(super_trait))
     }
 
     /// Whether the trait is represented by an interface that its values implement: trait-first
@@ -179,7 +190,9 @@ impl<'db> CodeGenerator<'db> {
         let mut visited_traits = HashSet::new();
         while let Some(goal) = stack.pop() {
             let name = self.witness_param_name(&goal);
-            if !visited_traits.insert(name.clone()) {
+            // with the trait: a legacy trait may have the name of a witness trait (`Error` of std
+            // and of serde), and its bound must not hide the other
+            if !visited_traits.insert((goal.trait_, name.clone())) {
                 continue;
             }
             if self.is_witness_trait(goal.trait_) && seen.insert(name) {

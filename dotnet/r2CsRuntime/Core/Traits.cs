@@ -21,6 +21,8 @@ public static class BuiltinTraitsExt
     public static int m_Clone(this int self) => self;
     public static long m_Clone(this long self) => self;
     public static nint m_Clone(this nint self) => self;
+    public static float m_Clone(this float self) => self;
+    public static double m_Clone(this double self) => self;
     public static Rune m_Clone(this Rune self) => self;
     public static bool m_Eq(this bool self, bool other) => self == other;
     public static bool m_Eq(this byte self, byte other) => self == other;

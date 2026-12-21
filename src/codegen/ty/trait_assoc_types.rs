@@ -1,5 +1,5 @@
 use crate::codegen::simple_extensions::*;
-use crate::codegen::ty::ignored_trait;
+use crate::codegen::ty::{generic_types, ignored_trait};
 use hir::HirDisplay;
 use hir::db::HirDatabase;
 use ra_internal::{DebugDisplay, TypeExt};
@@ -12,6 +12,19 @@ pub fn collect_assoc_type_params<'db>(
 ) -> impl Iterator<Item = hir::Type<'db>> + 'db {
     let traits = param.trait_bounds_with_args(db);
     collect_assoc_type_params_impl(param, traits, type_, db)
+}
+
+/// The associated types of the trait on its `Self` (`<Self as Trait>::Alias`), and their nested
+/// associated types.
+pub fn collect_own_assoc_types<'db>(
+    trait_: hir::Trait,
+    db: &'db dyn HirDatabase,
+) -> impl Iterator<Item = hir::Type<'db>> + 'db {
+    let def = hir::GenericDef::from(trait_);
+    let params = generic_types(&def.params0(db)).collect::<Vec<_>>();
+    let self_param = params[0];
+    let identity = params.iter().map(|x| x.ty(db)).collect();
+    collect_assoc_type_params_impl(self_param, vec![(trait_, identity)], self_param.ty(db), db)
 }
 
 fn collect_assoc_type_params_impl<'db>(

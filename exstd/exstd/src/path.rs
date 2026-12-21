@@ -128,6 +128,10 @@ impl Path {
 }
 
 impl Path {
+    pub fn to_str(&self) -> Option<&str> {
+        self.inner.to_str()
+    }
+
     pub fn to_string_lossy(&self) -> Box<str> {
         self.inner.to_string_lossy()
     }
@@ -281,6 +285,10 @@ pub struct PathBuf {
 }
 
 impl PathBuf {
+    pub fn as_path(&self) -> &Path {
+        Path::new(&self.inner)
+    }
+
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             inner: OsString::with_capacity(capacity),

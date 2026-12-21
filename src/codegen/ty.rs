@@ -292,13 +292,14 @@ impl<'db> CodeGenerator<'db> {
             "i16" => "short",
             "i32" => "int",
             "i64" => "long",
-            "i128" => "Int128",
+            // no Int128 in netstandard2.0. i128 is only in signatures (serde), not computed.
+            "i128" => "r2CsRuntime.I128",
             "isize" => "nint",
             "u8" => "byte",
             "u16" => "ushort",
             "u32" => "uint",
             "u64" => "ulong",
-            "u128" => "UInt128",
+            "u128" => "r2CsRuntime.U128",
             "usize" => "nuint",
             "f16" => "global::System.Half",
             "f32" => "float",
@@ -477,6 +478,8 @@ impl<'db> CodeGenerator<'db> {
             // the bounds come in an order that changes between runs (supertraits of `impl Trait`)
             let first = usize::from(source.is_static_container());
             cs_constraints[first..].sort();
+            // a trait can come twice: as a bound and as a supertrait of another bound
+            cs_constraints.dedup();
             if !cs_constraints.is_empty() {
                 constraints.push(format!("{name} : {}", cs_constraints.join(", ")));
             }

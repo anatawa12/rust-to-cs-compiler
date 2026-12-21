@@ -217,6 +217,15 @@ impl<'db> CodeGenerator<'db> {
         let identity = generic_types(&def.params0(db)).map(|x| x.ty(db)).collect();
         let mut goals = vec![WitnessGoal::new(trait_, identity)];
         goals.extend(self.own_bound_goals(def, &[], &[]).0);
+        // the bounds of the associated types of the trait (`type Error: Error;`)
+        let self_param = generic_types(&def.params0(db)).next().unwrap();
+        for instance in super::trait_assoc_types::collect_own_assoc_types(trait_, db) {
+            if let itertools::Either::Left(bounds) =
+                self_param.trait_bounds_of_nested_type_with_args(&instance, db)
+            {
+                goals.extend(bounds.into_iter().map(|(t, args)| WitnessGoal::new(t, args)));
+            }
+        }
         self.elaborate_witness_goals(goals)
     }
 
