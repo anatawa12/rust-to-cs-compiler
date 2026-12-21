@@ -15,6 +15,9 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   ra にパッチが必要になったら、upstream に出したうえで `[patch.crates-io]` でパッチ済みの crate を参照し、取り込まれた版に更新したら外す。
 - `exstd/`: C# 側の core / alloc / std と、一部の外部 crate (`exindexmap` → `indexmap`、`exserde_core` → `serde_core`) を Rust で書いたもの。トランスパイラで変換して `dotnet/r2CsRuntime/*/Generated.cs` になる。Cargo workspace の外 (`exclude`) なので、ルートの `cargo build` ではビルドされない。
   - 外部 crate の ex crate は、C# 名を本物の crate と合わせる。本物の crate を読み込んだ側から見た名前 (定義のモジュールのパス、impl の型パラメータの名前と制約の順) と一致するよう、モジュール構成も同じにする (`exserde_core` は serde の trait を定義する `serde_core` の `de`、`de::impls`、`ser` など)。本物の crate の `#[doc(hidden)]` のメソッド (private API) は ex crate になくてよく、impl の witness でもデフォルトメソッドを転送しない。
+  - できれば本物の crate の変換に戻したい ex crate と、戻すのに要るもの:
+    - `exserde_core` (`serde_core`): 使われる item だけを変換する仕組み、変換できない item (`deserialize_in_place`、`impl Display for dyn Expected`、`from_utf8_unchecked` の unsafe) を外す仕組み、impl の対象の std の型 (net、`CString`、`Duration`、`BTreeMap`、`Rc` / `Arc`、`[T; N]` など) か、それらの impl を外す仕組み。
+    - `exserde_value` (`serde-value`、これから作る): `BTreeMap`、`ordered-float` (unsafe と num-traits があるので ex crate)、serde の `de::value` (`SeqDeserializer`、`MapDeserializer`、`IntoDeserializer`)、registry の crate を変換して出力する流れ。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。HTTP クライアントは C# の interface `IHttpClient` で表し、`t_HttpClient` の witness `HttpClientWitness` がそれに転送する (`Http.cs`)。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
