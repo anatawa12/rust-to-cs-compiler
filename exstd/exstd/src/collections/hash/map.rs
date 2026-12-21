@@ -65,16 +65,14 @@ impl<K, V> HashMap<K, V> {
     }
 }
 
-impl<K, V> HashMap<K, V> {
-    /// `Index::index` (`map[key]`). An inherent method because the impl's type parameter `Q`
-    /// cannot be expressed on the C# class; `map[key]` is converted to `.Index(key)` with the
-    /// type arguments of the impl (the bounds are those of the impl of std, in the same order).
-    #[cfg_attr(r2cs, r2cs_name_override = "Index")]
-    pub fn index<Q: ?Sized>(&self, key: &Q) -> &V
-    where
-        K: Eq + Hash + Borrow<Q>,
-        Q: Eq + Hash,
-    {
+impl<K, Q: ?Sized, V> excore::ops::index::Index<&Q> for HashMap<K, V>
+where
+    K: Eq + Hash + Borrow<Q>,
+    Q: Eq + Hash,
+{
+    type Output = V;
+
+    fn index(&self, key: &Q) -> &V {
         match self.get(key) {
             Some(value) => value,
             None => panic!("key not found in HashMap"),

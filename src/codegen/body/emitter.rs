@@ -10,8 +10,7 @@ use crate::codegen::decl::CsFunctionType;
 use crate::codegen::diagnostics;
 use crate::codegen::function_resolution::{ArgSource, ResolvedFunction};
 use crate::codegen::simple_extensions::*;
-use crate::codegen::ty::generic_params::CsTypeParamSource;
-use crate::codegen::ty::{CsTypeOption, generic_types};
+use crate::codegen::ty::CsTypeOption;
 use eir::{ArithOp, BinaryOp, LogicOp, RangeOp, UnaryOp};
 use hir::db::HirDatabase;
 use hir::{HasCrate, ModuleDef, PathResolution, StructKind, Type, sym};
@@ -184,42 +183,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         Some(self.cg.witness_cs(&WitnessGoal::new(trait_, vec![lhs, rhs])))
     }
 
-    /// The type arguments of the `.Index` method for an `Index` impl with bounds, such as
-    /// `impl<K, Q: ?Sized, V, S> Index<&Q> for HashMap<K, V, S> where K: Eq + Hash + Borrow<Q>, Q:
-    /// Eq + Hash`: the type parameters of the impl that are not those of the type (`Q`), and the
-    /// witnesses. The inherent `index` method of the ex crate has them in the same order. Empty
-    /// for the impls without witnesses (slices, `Vec`, `str`, hand-written in the runtime).
-    fn index_type_args(&self, base: &eir::Expr, index: &eir::Expr) -> String {
-        let db = self.cg.db;
-        let mut base = self.eir_sem.type_of_expr(base).original;
-        while let Some((inner, _)) = base.as_reference() {
-            base = inner;
+    /// The witness of `Index` for `base[index]`, or `None` for the indexing built into the
+    /// transpiler (`is_builtin_index_type`), converted to the hand-written `.Index(i)`.
+    fn index_witness(&self, base: &eir::Expr, index: &eir::Expr) -> Option<String> {
+        let base_ty = self.eir_sem.type_of_expr(base);
+        let mut base_ty = base_ty.adjusted.unwrap_or(base_ty.original);
+        if self.cg.is_builtin_index_type(&base_ty) {
+            return None;
         }
-        let index = self.eir_sem.type_of_expr(index).original;
-        let Some(index_trait) = self.cg.lang_items.Index() else { return String::new() };
-        let TraitSelection::Impl { impl_, args } =
-            select_trait_impl(db, index_trait, &[base, index])
-        else {
-            return String::new();
-        };
-        let sources = self.cg.generic_params_cs_sources(impl_.into(), &[], &args);
-        if !sources.iter().any(|s| matches!(s, CsTypeParamSource::Witness(_))) {
-            return String::new();
+        while let Some((inner, _)) = base_ty.as_reference() {
+            base_ty = inner;
         }
-        // the type parameters of the impl that are the type arguments of the type are those of
-        // the C# class
-        let self_args = (impl_.self_ty(db).type_arguments())
-            .filter_map(|arg| arg.as_type_param(db))
-            .collect::<Vec<_>>();
-        let params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
-        let sources = (sources.into_iter())
-            .filter(|s| match s {
-                CsTypeParamSource::TypeParam(i) => !self_args.contains(&params[*i]),
-                _ => true,
-            })
-            .collect::<Vec<_>>();
-        let args = self.cg.map_cs_type_param_source(&sources, &args).collect::<Vec<_>>();
-        format!("<{}>", args.join(", "))
+        let index_ty = self.eir_sem.type_of_expr(index).original;
+        let index_trait = self.cg.lang_items.Index()?;
+        Some(self.cg.witness_cs(&WitnessGoal::new(index_trait, vec![base_ty, index_ty])))
     }
 
     fn alloc_binding(&self, binding: Binding<'db>) -> String {
@@ -1555,8 +1532,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::IndexExpr(index_expr) => {
                 let base_str = self.emit_expr_str_ast(index_expr.base());
                 let idx_str = self.emit_expr_str_ast(index_expr.index());
-                let type_args = self.index_type_args(index_expr.base(), index_expr.index());
-                code!(base_str, ".Index", type_args, "(", idx_str, ")")
+                match self.index_witness(index_expr.base(), index_expr.index()) {
+                    // TODO: `IndexMut`: an index that is written to (`a[i] = v`, `&mut a[i]`)
+                    //  is read with `Index` here; the C# value of a value type would not be
+                    //  written back
+                    Some(witness) => {
+                        code!("default(", witness, ").m_Index(", base_str, ", ", idx_str, ")")
+                    }
+                    None => code!(base_str, ".Index(", idx_str, ")"),
+                }
             }
             eir::Expr::RangeExpr(range_expr) => {
                 fn single_generics<'db>(sem: &EirSemantics<'db>, expr: &eir::Expr) -> Type<'db> {

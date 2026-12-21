@@ -295,9 +295,9 @@ public static partial class crt_Core
 
     }
 
-    public static class mod_Ops
+    public static partial class mod_Ops
     {
-        public static class mod_Deref
+        public static partial class mod_Deref
         {
             public interface t_Deref<P_T>
             {

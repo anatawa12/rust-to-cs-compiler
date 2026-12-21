@@ -166,3 +166,35 @@ pub fn test_to_owned_and_write() {
     write_twice(&mut out, "x").unwrap();
     assert!(out == "x-x");
 }
+
+// `a[i]`: the built-in indexing of slices / `Vec` / `str`, and `Index` impls through witnesses
+struct Grid {
+    width: usize,
+    cells: Vec<u32>,
+}
+
+impl std::ops::Index<(usize, usize)> for Grid {
+    type Output = u32;
+
+    fn index(&self, index: (usize, usize)) -> &u32 {
+        &self.cells[index.1 * self.width + index.0]
+    }
+}
+
+// the indexing of `Vec` is built in, without a witness to pass to such a bound
+fn origin_of<C: std::ops::Index<(usize, usize), Output = u32>>(items: &C) -> u32 {
+    items[(0, 0)]
+}
+
+#[cfg_attr(test, test)]
+pub fn test_index() {
+    let mut map = HashMap::new();
+    map.insert(String::from("a"), 1);
+    assert!(map["a"] == 1);
+    let grid = Grid { width: 2, cells: vec![1, 2, 3, 4] };
+    assert!(grid[(1, 1)] == 4);
+    let values = vec![9u32, 8];
+    assert!(values[1] == 8);
+    assert!(origin_of(&grid) == 1);
+    assert!(&"hello"[1..3] == "el");
+}

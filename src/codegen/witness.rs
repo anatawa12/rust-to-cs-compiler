@@ -122,6 +122,7 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["hash"], "Hash" | "Hasher")
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
                 | ("crt_Core", ["default"], "Default")
+                | ("crt_Core", ["ops", "index"], "Index")
                 | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto" | "AsRef" | "AsMut")
                 | ("crt_Core", ["str", "traits"], "FromStr")
                 | ("crt_Core", ["fmt"], "Display" | "Debug" | "Write")
@@ -579,6 +580,15 @@ impl<'db> CodeGenerator<'db> {
         {
             return self.dyn_witness_impl_cs(trait_, implemented, args);
         }
+        if same_trait(goal.trait_, self.lang_items.Index().expect("Index"))
+            && self.is_builtin_index_type(goal.self_ty())
+        {
+            return self.unsupported_witness(
+                goal,
+                "the indexing of slices, arrays, `str`, `Vec` and `String` is built into the \
+                 transpiler and has no witness",
+            );
+        }
         // the associated types of concrete types (`<Value as IntoDeserializer>::Deserializer` of
         // the bounds of the associated types) are proven by the impls of the types they are
         let args = (goal.args.iter())
@@ -592,6 +602,25 @@ impl<'db> CodeGenerator<'db> {
             },
             TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
         }
+    }
+
+    /// Whether `a[i]` of the type is built into the transpiler (converted to the hand-written
+    /// `.Index(i)`): slices, arrays, `str`, `Vec` and `String`, whose `Index` impls are over the
+    /// sealed `SliceIndex` (a closed set of impls). References are looked through.
+    pub fn is_builtin_index_type(&self, ty: &hir::Type<'db>) -> bool {
+        let mut ty = ty.clone();
+        while let Some((inner, _)) = ty.as_reference() {
+            ty = inner;
+        }
+        ty.is_slice()
+            || ty.is_array()
+            || ty.is_str()
+            || ty.as_adt().is_some_and(|adt| {
+                matches!(
+                    self.adt_name_cs(adt).as_str(),
+                    "crt_Alloc.mod_Vec.s_Vec" | "crt_Alloc.mod_String.s_String"
+                )
+            })
     }
 
     /// The witness of an impl built into the compiler, hand-written in the runtime (`Clone.cs`):

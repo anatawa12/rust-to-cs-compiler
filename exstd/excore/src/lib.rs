@@ -13,6 +13,7 @@ pub mod io;
 pub mod iter;
 pub mod marker;
 pub mod num;
+pub mod ops;
 pub mod option;
 pub mod result;
 pub mod slice;
