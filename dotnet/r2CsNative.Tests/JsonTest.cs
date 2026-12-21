@@ -56,7 +56,11 @@ public sealed class JsonTest : IDisposable
         crt_Core.mod_Result.s_Result<JsonValue, JsonError>.v_Ok.ctor(value);
 
     private static crt_Core.mod_Result.s_Result<JsonValue, s_Error> Parse(byte[] data) =>
-        Json.m_ParseJsonFile(data, "test.json", Identity);
+        ParseFile(data, "test.json", Identity);
+
+    // `parse_json_file` takes `impl Display` for the source
+    private static crt_Core.mod_Result.s_Result<T, s_Error> ParseFile<T>(byte[] data, string source, Func<JsonValue, crt_Core.mod_Result.s_Result<T, JsonError>> parser) =>
+        Json.m_ParseJsonFile<T, RustStr, crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_str>(data, Helpers.Str(source), parser);
 
     private static crt_Core.mod_Result.s_Result<JsonValue, s_Error> Parse(string text) => Parse(Encoding.UTF8.GetBytes(text));
 
@@ -106,7 +110,7 @@ public sealed class JsonTest : IDisposable
     [Fact]
     public void ParserErrorIsInvalidData()
     {
-        var result = Json.m_ParseJsonFile(Encoding.UTF8.GetBytes("{\"a\": 1}"), "test.json",
+        var result = ParseFile(Encoding.UTF8.GetBytes("{\"a\": 1}"), "test.json",
             value => Ok(value.m_IntoObject()).m_GetReq(S("a")).m_AndThen(a => a.m_IntoString()));
         var error = Err(result);
         Assert.True(error.m_Kind() == s_ErrorKind.v_InvalidData.instance);
@@ -215,7 +219,8 @@ public sealed class RepositoryJsonTest
               }
             }
             """;
-        var repo = Unwrap(crt_VrcGetVpm.mod_Utils.mod_Json.m_ParseJsonFile(Encoding.UTF8.GetBytes(json), "repo",
+        var repo = Unwrap(crt_VrcGetVpm.mod_Utils.mod_Json.m_ParseJsonFile<crt_VrcGetVpm.mod_Repository.mod_Remote.s_RemoteRepository, RustStr, crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_str>(
+            Encoding.UTF8.GetBytes(json), Helpers.Str("repo"),
             crt_VrcGetVpm.mod_Repository.mod_Remote.s_RemoteRepository.m_FromJsonValue));
 
         Assert.True(repo.f_id.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some { f_0: var id } && id.ToString() == "com.example.repo");

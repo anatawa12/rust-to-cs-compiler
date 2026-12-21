@@ -8,7 +8,7 @@ public static partial class crt_Alloc
 {
     public static partial class mod_Vec
     {
-        public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Fmt.t_Debug
+        public partial class s_Vec<P_T> : IEnumerable<P_T>
         {
             private P_T[] body;
             private int length;
@@ -207,8 +207,6 @@ public static partial class crt_Alloc
             // compares and hashes `Vec` with the witnesses of exalloc's impls.
             public static bool operator ==(s_Vec<P_T> self, s_Vec<P_T> right) => self.m_Eq(right);
             public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
-
-            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => DebugHelper.List(f, this);
 
             public void m_Truncate(nuint len)
             {

@@ -1215,23 +1215,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 self.constructable_name_cs(&Constructable::new(def, generic_args));
                             return code!(callee_type, ".ctor(", join(args_codes, ", "), ")");
                         }
-                        // `System.Uri.ToString()` decodes the escaped characters
-                        _ if let eir::Path::BuiltinItem(eir::BuiltinItem::DisplayStr) =
-                            path_expr.path()
-                            && let [arg] = &call_expr.arg_list().args().collect::<Vec<_>>()[..]
-                            && let Some(ty) = self.eir_sem.type_of_expr_opt(arg)
-                            && self.is_url(&ty.adjusted()) =>
+                        // a hole of a format string
+                        _ if let eir::Path::BuiltinItem(
+                            builtin @ (eir::BuiltinItem::DisplayStr | eir::BuiltinItem::DebugStr),
+                        ) = path_expr.path()
+                            && let [arg] = &call_expr.arg_list().args().collect::<Vec<_>>()[..] =>
                         {
-                            return code!("(", self.emit_expr_str_ast(arg), ").AbsoluteUri");
-                        }
-                        // `bool.ToString()` of C# is `True` / `False`
-                        _ if let eir::Path::BuiltinItem(eir::BuiltinItem::DisplayStr) =
-                            path_expr.path()
-                            && let [arg] = &call_expr.arg_list().args().collect::<Vec<_>>()[..]
-                            && let Some(ty) = self.eir_sem.type_of_expr_opt(arg)
-                            && Self::strip_references(ty.adjusted()).is_bool() =>
-                        {
-                            return code!("((", self.emit_expr_str_ast(arg), ") ? \"true\" : \"false\")");
+                            return self.emit_format_hole(builtin, arg);
                         }
                         _ if let eir::Path::BuiltinItem(builtin) = path_expr.path()
                             && let Some(resolved) = self.resolve_builtin_function(builtin) =>
@@ -2022,12 +2012,47 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         ty
     }
 
-    fn is_url(&self, ty: &Type<'db>) -> bool {
-        let mut ty = ty.clone();
-        while let Some((inner, _)) = ty.as_reference() {
-            ty = inner;
+    /// A hole of a format string (`{x}` / `{x:?}`), as a C# string: the `Display` / `Debug`
+    /// witness of the type writes the value (`FmtHelper.Display<T, W>(x)`), but the C# string of
+    /// `str` and `String` is their `Display`.
+    fn emit_format_hole(&self, builtin: &eir::BuiltinItem, arg: &eir::Expr) -> Code {
+        let ty = match self.eir_sem.type_of_expr_opt(arg) {
+            Some(info) => info.adjusted(),
+            // an implicit capture (`{name}`) is a synthetic path without the type of an expression
+            None => match arg {
+                eir::Expr::PathExpr(path_expr) => match self.eir_sem.resolve_path_with_subst(path_expr.path()) {
+                    Some((hir::PathResolution::Local(local), _)) => local.ty(self.db),
+                    Some((hir::PathResolution::Def(hir::ModuleDef::Const(c)), _)) => c.ty(self.db),
+                    Some((hir::PathResolution::Def(hir::ModuleDef::Static(s)), _)) => s.ty(self.db),
+                    _ => self.eir_sem.type_of_expr(arg).adjusted(),
+                },
+                _ => self.eir_sem.type_of_expr(arg).adjusted(),
+            },
+        };
+        let ty = Self::strip_references(ty);
+        let value = self.emit_expr_str_ast(arg);
+        let (trait_, helper) = match builtin {
+            eir::BuiltinItem::DisplayStr => (self.cg.lang_items.Display(), "Display"),
+            eir::BuiltinItem::DebugStr => (self.cg.lang_items.Debug(), "Debug"),
+        };
+        if helper == "Display"
+            && (ty.is_str() || ty.as_adt().is_some_and(|adt| Some(adt) == self.cg.lang_items.String().map(Into::into)))
+        {
+            let value = if ty.is_str() { value } else { code!(value, ".m_AsStr()") };
+            return code!(value, ".ToString()");
         }
-        ty.as_adt().is_some() && ty.as_adt() == self.cg.lang_items.Url().map(Into::into)
+        let goal = WitnessGoal::new(trait_.expect("Display / Debug lang item"), vec![ty.clone()]);
+        code!(
+            "r2CsRuntime.FmtHelper.",
+            helper,
+            "<",
+            self.rust_type_to_cs(&ty),
+            ", ",
+            self.cg.witness_cs(&goal),
+            ">(",
+            value,
+            ")"
+        )
     }
 
     /// The C# expression to access the static members (trait functions without `self`) of the

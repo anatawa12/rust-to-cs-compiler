@@ -1,4 +1,17 @@
-use std::fmt::Debug;
-use std::fmt::Display;
+use crate::fmt::{Debug, Display};
+use crate::option::Option::{self, None};
 
-pub trait Error: Display + Debug {}
+pub trait Error: Debug + Display {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
+
+    // deprecated in the real core, with the same defaults
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}

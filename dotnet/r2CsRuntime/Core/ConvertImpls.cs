@@ -60,36 +60,43 @@ public static partial class crt_Alloc
             }
 
             // `impl From<&str> for Box<dyn Error>` (and `+ Send + Sync`)
-            public struct Impl_Core_Convert_From_Ref_str_for_Box_Dyn_Error : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.t_Error, RustStr>
+            public struct Impl_Core_Convert_From_Ref_str_for_Box_Dyn_Error : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, RustStr>
             {
-                public crt_Core.mod_Error.t_Error m_From(RustStr value) => new StringError(value.ToString());
+                public crt_Core.mod_Error.d_Error m_From(RustStr value) => StringError.Of(value.ToString());
             }
 
             // `impl From<String> for Box<dyn Error>` (and `+ Send + Sync`)
             public struct Impl_Core_Convert_From_String_for_Box_Dyn_Error
-                : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.t_Error, crt_Alloc.mod_String.s_String>
+                : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, crt_Alloc.mod_String.s_String>
             {
-                public crt_Core.mod_Error.t_Error m_From(crt_Alloc.mod_String.s_String value) => new StringError(value.ToString());
+                public crt_Core.mod_Error.d_Error m_From(crt_Alloc.mod_String.s_String value) => StringError.Of(value.ToString());
             }
 
             // `impl<E: Error> From<E> for Box<dyn Error>` (and `+ Send + Sync`)
-            public struct Impl_Core_Convert_From_E_for_Box_Dyn_Error<P_E> : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.t_Error, P_E>
-                where P_E : crt_Core.mod_Error.t_Error
+            public struct Impl_Core_Convert_From_E_for_Box_Dyn_Error<P_E, W_E_Error, W_E_Debug, W_E_Display>
+                : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, P_E>
+                where W_E_Error : struct, crt_Core.mod_Error.t_Error<P_E>
+                where W_E_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_E>
+                where W_E_Display : struct, crt_Core.mod_Fmt.t_Display<P_E>
             {
-                public crt_Core.mod_Error.t_Error m_From(P_E value) => value;
+                public crt_Core.mod_Error.d_Error m_From(P_E value) =>
+                    new crt_Core.mod_Error.d_Error.Of<P_E, W_E_Error, W_E_Debug, W_E_Display>(value);
             }
 
-            // the private `StringError` of alloc
-            private sealed class StringError(string message) : crt_Core.mod_Error.t_Error
+            // the private `StringError` of alloc: `Display` and `Debug` of the `String`
+            private sealed class StringError
             {
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    f.m_WriteStr(Helpers.Str(message));
+                public static crt_Core.mod_Error.d_Error Of(string message) =>
+                    new crt_Core.mod_Error.d_Error.Of<crt_Alloc.mod_String.s_String, ErrorWitness,
+                        crt_Alloc.mod_String.Impl_Core_Fmt_Debug_for_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>((crt_Alloc.mod_String.s_String)message);
 
-                // `Debug` of the `String`
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    DebugHelper.Write(f, DebugHelper.Quote(message, '"'));
-
-                public override string ToString() => message;
+                public struct ErrorWitness : crt_Core.mod_Error.t_Error<crt_Alloc.mod_String.s_String>
+                {
+                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(crt_Alloc.mod_String.s_String self) =>
+                        crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
+                    public RustStr m_Description(crt_Alloc.mod_String.s_String self) => r2CsRuntime.Helpers.Str("description() is deprecated; use Display");
+                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(crt_Alloc.mod_String.s_String self) => m_Source(self);
+                }
             }
         }
     }

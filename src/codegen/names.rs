@@ -115,42 +115,6 @@ impl CodeGenerator<'_> {
             return override_name;
         }
 
-        // We name special name for some special trait implementation
-        let db = self.db;
-        match function.container(db) {
-            ItemContainer::Impl(impl_) => {
-                if impl_.trait_(db) == self.lang_items.Debug() && function.name(db) == hir::sym::fmt
-                {
-                    return "DebugFmt".into();
-                }
-
-                //if impl_.trait_(db) == self.lang_items.Display.map(Into::into) {
-                if impl_
-                    .trait_(db)
-                    .map(|x| x.name(db))
-                    .as_ref()
-                    .map(|x| x.as_str())
-                    == Some("Display")
-                    && function.name(db) == hir::sym::fmt
-                {
-                    return "DisplayFmt".into();
-                }
-            }
-            ItemContainer::Trait(trait_) => {
-                if Some(trait_) == self.lang_items.Debug() && function.name(db) == hir::sym::fmt {
-                    return "DebugFmt".into();
-                }
-
-                //if impl_.trait_(db) == self.lang_items.Display.map(Into::into) {
-                if trait_.name(db).as_str() == "Display" && function.name(db) == hir::sym::fmt {
-                    return "DisplayFmt".into();
-                }
-            }
-            ItemContainer::Module(_) => {}
-            ItemContainer::ExternBlock(_) => {}
-            ItemContainer::Crate(_) => {}
-        }
-
         method_name(function.name(self.db).as_str())
     }
 

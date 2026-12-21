@@ -25,6 +25,20 @@ public static class crt_Url
         public bool m_Ne(System.Uri self, System.Uri other) => !m_Eq(self, other);
     }
 
+    // `Display` of `Url` is its serialization (`System.Uri.ToString()` decodes the escaped characters)
+    public struct Impl_Core_Fmt_Display_for_Url : crt_Core.mod_Fmt.t_Display<Uri>
+    {
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(Uri self, crt_Core.mod_Fmt.s_Formatter f) =>
+            DebugHelper.Write(f, self.AbsoluteUri);
+    }
+
+    // `Url("...")`-like in the url crate; the quoted serialization here
+    public struct Impl_Core_Fmt_Debug_for_Url : crt_Core.mod_Fmt.t_Debug<Uri>
+    {
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(Uri self, crt_Core.mod_Fmt.s_Formatter f) =>
+            DebugHelper.Write(f, DebugHelper.Quote(self.AbsoluteUri, '"'));
+    }
+
     // `impl FromStr for Url`
     public struct Impl_Core_Str_Traits_FromStr_for_Url : crt_Core.mod_Str.mod_Traits.t_FromStr<Uri, mod_Parser.s_ParseError>
     {
@@ -34,17 +48,32 @@ public static class crt_Url
     // `url::ParseError` is defined in `url::parser` and re-exported at the crate root
     public static class mod_Parser
     {
-        public sealed class s_ParseError : crt_Core.mod_Fmt.t_Display
+        public sealed class s_ParseError
         {
             private readonly string _message;
             internal s_ParseError(string message) => _message = message;
 
-            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(
-                crt_Core.mod_Fmt.s_Formatter p_0) =>
-                p_0.m_WriteStr(((crt_Alloc.mod_String.s_String)_message).m_AsStr());
-
-            public crt_Alloc.mod_String.s_String m_ToString() => (crt_Alloc.mod_String.s_String)_message;
             public override string ToString() => _message;
+        }
+
+        public struct Impl_Core_Fmt_Display_for_ParseError : crt_Core.mod_Fmt.t_Display<s_ParseError>
+        {
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_ParseError self, crt_Core.mod_Fmt.s_Formatter f) =>
+                DebugHelper.Write(f, self.ToString());
+        }
+
+        public struct Impl_Core_Fmt_Debug_for_ParseError : crt_Core.mod_Fmt.t_Debug<s_ParseError>
+        {
+            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_ParseError self, crt_Core.mod_Fmt.s_Formatter f) =>
+                DebugHelper.Write(f, self.ToString());
+        }
+
+        public struct Impl_Core_Error_Error_for_ParseError : crt_Core.mod_Error.t_Error<s_ParseError>
+        {
+            public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(s_ParseError self) =>
+                crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
+                public RustStr m_Description(s_ParseError self) => r2CsRuntime.Helpers.Str("description() is deprecated; use Display");
+                public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(s_ParseError self) => m_Source(self);
         }
     }
 

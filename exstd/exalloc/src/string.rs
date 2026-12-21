@@ -201,3 +201,32 @@ impl Extend<String> for String {
         }
     }
 }
+
+pub trait ToString {
+    fn to_string(&self) -> String;
+}
+
+// the real alloc also has impls for `str`, `String`, `char`, ... by specialization, which do the
+// same as this one
+impl<T: excore::fmt::Display + ?Sized> ToString for T {
+    fn to_string(&self) -> String {
+        let mut buf = String::new();
+        let mut f = excore::fmt::Formatter::new(&mut buf);
+        if excore::fmt::Display::fmt(self, &mut f).is_err() {
+            panic!("a Display implementation returned an error unexpectedly");
+        }
+        buf
+    }
+}
+
+impl excore::fmt::Display for String {
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        excore::fmt::Display::fmt(self.as_str(), f)
+    }
+}
+
+impl excore::fmt::Debug for String {
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        excore::fmt::Debug::fmt(self.as_str(), f)
+    }
+}

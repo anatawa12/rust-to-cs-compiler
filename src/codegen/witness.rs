@@ -124,6 +124,9 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["default"], "Default")
                 | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto")
                 | ("crt_Core", ["str", "traits"], "FromStr")
+                | ("crt_Core", ["fmt"], "Display" | "Debug")
+                | ("crt_Core", ["error"], "Error")
+                | ("crt_Alloc", ["string"], "ToString")
         )
     }
 
@@ -152,6 +155,16 @@ impl<'db> CodeGenerator<'db> {
         self.crate_cs_name(trait_.krate(db)) == "crt_Core"
             && trait_.name(db).as_str() == "Hash"
             && module.name(db).is_some_and(|name| name.as_str() == "hash")
+            && module.parent(db).is_some_and(|parent| parent.parent(db).is_none())
+    }
+
+    /// Whether the trait is `Display` of core, of the real core or of excore.
+    pub fn is_core_display_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        let module = trait_.module(db);
+        self.crate_cs_name(trait_.krate(db)) == "crt_Core"
+            && trait_.name(db).as_str() == "Display"
+            && module.name(db).is_some_and(|name| name.as_str() == "fmt")
             && module.parent(db).is_some_and(|parent| parent.parent(db).is_none())
     }
 
@@ -326,7 +339,17 @@ impl<'db> CodeGenerator<'db> {
     ) -> Vec<WitnessGoal<'db>> {
         let mut result = vec![];
         let mut seen = HashSet::new();
-        let mut stack = goals.into_iter().collect::<Vec<_>>();
+        let goals = goals.into_iter().collect::<Vec<_>>();
+        // the goals implied by the supertraits of another goal are elaborated from it: rust-analyzer
+        // gives the bounds of associated types (`D::Error: de::Error`) with their supertraits, in
+        // an order that differs between crates
+        let implied = (goals.iter())
+            .flat_map(|goal| self.all_super_trait_goals(goal))
+            .map(|goal| self.witness_key(&goal))
+            .collect::<HashSet<_>>();
+        let mut stack = (goals.into_iter())
+            .filter(|goal| !implied.contains(&self.witness_key(goal)))
+            .collect::<Vec<_>>();
         stack.reverse();
         let mut visited_traits = HashSet::new();
         while let Some(goal) = stack.pop() {
@@ -340,6 +363,17 @@ impl<'db> CodeGenerator<'db> {
             let mut supers = self.super_trait_goals(&goal);
             supers.reverse();
             stack.extend(supers);
+        }
+        result
+    }
+
+    /// The supertraits of the goal, transitively.
+    fn all_super_trait_goals(&self, goal: &WitnessGoal<'db>) -> Vec<WitnessGoal<'db>> {
+        let mut result = vec![];
+        let mut stack = self.super_trait_goals(goal);
+        while let Some(goal) = stack.pop() {
+            stack.extend(self.super_trait_goals(&goal));
+            result.push(goal);
         }
         result
     }
@@ -532,11 +566,17 @@ impl<'db> CodeGenerator<'db> {
         {
             return name;
         }
-        // `dyn Trait: Trait` and `dyn Trait: Super` of its supertraits
+        // `dyn Trait: Trait` and `dyn Trait: Super` of its supertraits. The traits are compared by
+        // their C# names, as the traits of excore are those of the real core in C#.
+        let same_trait = |a: hir::Trait, b: hir::Trait| {
+            a == b || self.trait_qualified_name(a) == self.trait_qualified_name(b)
+        };
         if let Some((trait_, args)) = goal.self_ty().as_dyn_trait_with_args()
-            && (trait_ == goal.trait_ || self.dyn_supertraits(trait_).contains(&goal.trait_))
+            && let Some(implemented) = std::iter::once(trait_)
+                .chain(self.dyn_supertraits(trait_))
+                .find(|&t| same_trait(t, goal.trait_))
         {
-            return self.dyn_witness_impl_cs(trait_, goal.trait_, args);
+            return self.dyn_witness_impl_cs(trait_, implemented, args);
         }
         // the associated types of concrete types (`<Value as IntoDeserializer>::Deserializer` of
         // the bounds of the associated types) are proven by the impls of the types they are

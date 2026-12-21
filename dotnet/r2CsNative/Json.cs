@@ -5,7 +5,6 @@ using r2CsRuntime;
 using IoError = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using IoErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_String = VrcGetVpm.crt_Alloc.mod_String.s_String;
-using t_Display = VrcGetVpm.crt_Core.mod_Fmt.t_Display;
 
 namespace VrcGetVpm;
 
@@ -98,7 +97,7 @@ public partial class crt_VrcGetVpm
                     case s_Result<A_FileStream, IoError>.v_Err { f_0: var error }:
                         return s_Result<T, IoError>.v_Err.ctor(error);
                     case s_Result<A_FileStream, IoError>.v_Ok { f_0: var file }:
-                        return (await ReadToEnd(file)).m_AndThen(data => m_ParseJsonFile(data, path.m_Display(), parser));
+                        return (await ReadToEnd(file)).m_AndThen(data => m_ParseJsonFile<T, crt_Std.mod_Path.s_Display, crt_Std.mod_Path.Impl_Core_Fmt_Display_for_Display>(data, path.m_Display(), parser));
                     default:
                         throw new InvalidOperationException();
                 }
@@ -126,7 +125,7 @@ public partial class crt_VrcGetVpm
                             case s_Result<byte[], IoError>.v_Ok { f_0: var data }:
                                 if (IsBlank(data))
                                     return s_Result<s_Option<T>, IoError>.v_Ok.ctor(s_Option<T>.v_None.instance);
-                                return m_ParseJsonFile(data, path.m_Display(), parser).m_Map(s_Option<T>.v_Some.ctor);
+                                return m_ParseJsonFile<T, crt_Std.mod_Path.s_Display, crt_Std.mod_Path.Impl_Core_Fmt_Display_for_Display>(data, path.m_Display(), parser).m_Map(s_Option<T>.v_Some.ctor);
                             default:
                                 throw new InvalidOperationException();
                         }
@@ -135,8 +134,10 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            public static s_Result<T, IoError> m_ParseJsonFile<T>(Slice<byte> data, object source, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
+            public static s_Result<T, IoError> m_ParseJsonFile<T, P_Source, W_Source_Display>(Slice<byte> data, P_Source l_source_0, Func<s_JsonValue, s_Result<T, s_JsonError>> parser)
+                where W_Source_Display : struct, crt_Core.mod_Fmt.t_Display<P_Source>
             {
+                var source = FmtHelper.Display<P_Source, W_Source_Display>(l_source_0);
                 var (array, offset, length) = data.AsArrayWithOffsets();
                 if (length >= 3 && array[offset] == 0xEF && array[offset + 1] == 0xBB && array[offset + 2] == 0xBF)
                 {
@@ -222,14 +223,29 @@ public partial class crt_VrcGetVpm
                     crt_Core.mod_Clone.t_Clone<s_JsonObject>.Defaults<Impl_Core_Clone_Clone_for_JsonObject>.m_CloneFrom(self, source);
             }
 
-            public sealed partial class s_JsonValue : crt_Core.mod_Fmt.t_Debug
+            // the JSON text, unlike the `Object {..}` form of serde_json
+            public struct Impl_Core_Fmt_Debug_for_JsonValue : crt_Core.mod_Fmt.t_Debug<s_JsonValue>
+            {
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_JsonValue self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, JsonWriter.Write(self._json));
+            }
+
+            public struct Impl_Core_Fmt_Debug_for_JsonObject : crt_Core.mod_Fmt.t_Debug<s_JsonObject>
+            {
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_JsonObject self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, JsonWriter.Write(self._json));
+            }
+
+            public struct Impl_Core_Fmt_Display_for_JsonError : crt_Core.mod_Fmt.t_Display<s_JsonError>
+            {
+                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_JsonError self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, self.ToString());
+            }
+
+            public sealed partial class s_JsonValue
             {
                 internal readonly object? _json;
                 internal readonly string _path;
-
-                // the JSON text, unlike the `Object {..}` form of serde_json
-                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    DebugHelper.Write(f, JsonWriter.Write(_json));
 
                 internal s_JsonValue(object? json, string path)
                 {
@@ -261,22 +277,14 @@ public partial class crt_VrcGetVpm
                         ? s_Result<s_String, s_JsonError>.v_Ok.ctor((s_String)str)
                         : s_Result<s_String, s_JsonError>.v_Err.ctor(Unexpected("string"));
 
-                public s_Result<s_Option<T>, s_JsonError> m_ParseOpt<T, E>(Func<s_String, s_Result<T, E>> parser)
-                    where E : t_Display
-                    => m_TryMap(x => x.m_ParseReq(parser));
+                public s_Result<s_Option<T>, s_JsonError> m_ParseOpt<T, E, W_E_Display>(Func<s_String, s_Result<T, E>> parser)
+                    where W_E_Display : struct, crt_Core.mod_Fmt.t_Display<E>
+                    => m_TryMap(x => x.m_ParseReq<T, E, W_E_Display>(parser));
 
-                public s_Result<T, s_JsonError> m_ParseReq<T, E>(Func<s_String, s_Result<T, E>> parser)
-                    where E : t_Display
+                public s_Result<T, s_JsonError> m_ParseReq<T, E, W_E_Display>(Func<s_String, s_Result<T, E>> parser)
+                    where W_E_Display : struct, crt_Core.mod_Fmt.t_Display<E>
                     => m_IntoString().m_AndThen(value =>
-                        parser(value).m_MapErr(x => s_JsonError.InvalidValue(x.m_ToString().ToString(), _path)));
-
-                // E = String (not t_Display in C#)
-                public s_Result<s_Option<T>, s_JsonError> m_ParseOpt<T>(Func<s_String, s_Result<T, s_String>> parser)
-                    => m_TryMap(x => x.m_ParseReq(parser));
-
-                public s_Result<T, s_JsonError> m_ParseReq<T>(Func<s_String, s_Result<T, s_String>> parser)
-                    => m_IntoString().m_AndThen(value =>
-                        parser(value).m_MapErr(x => s_JsonError.InvalidValue(x.ToString(), _path)));
+                        parser(value).m_MapErr(x => s_JsonError.InvalidValue(FmtHelper.Display<E, W_E_Display>(x), _path)));
 
                 public s_Result<s_JsonArray, s_JsonError> m_IntoArray() =>
                     _json is List<object> array
@@ -294,13 +302,10 @@ public partial class crt_VrcGetVpm
                     new($"unexpected value: {TypeName(_json)}, expected: {expected}, in: {_path}");
             }
 
-            public sealed partial class s_JsonObject : crt_Core.mod_Fmt.t_Debug
+            public sealed partial class s_JsonObject
             {
                 internal readonly JsonObj _json;
                 internal readonly string _path;
-
-                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    DebugHelper.Write(f, JsonWriter.Write(_json));
 
                 internal s_JsonObject(JsonObj json, string path)
                 {
@@ -344,8 +349,8 @@ public partial class crt_VrcGetVpm
 
                 public void m_Remove(RustStr key) => _json.SwapRemove(key.ToString(), out _);
 
-                public IEnumerator<s_Result<(T, s_JsonValue), s_JsonError>> m_IntoKeysParsed<T, E>(Func<s_String, s_Result<T, E>> parser)
-                    where E : t_Display
+                public IEnumerator<s_Result<(T, s_JsonValue), s_JsonError>> m_IntoKeysParsed<T, E, W_E_Display>(Func<s_String, s_Result<T, E>> parser)
+                    where W_E_Display : struct, crt_Core.mod_Fmt.t_Display<E>
                 {
                     foreach (var (key, value) in _json)
                     {
@@ -353,7 +358,7 @@ public partial class crt_VrcGetVpm
                         yield return parser((s_String)key).Value switch
                         {
                             s_Result<T, E>.v_Ok { f_0: var parsed } => s_Result<(T, s_JsonValue), s_JsonError>.v_Ok.ctor((parsed, new s_JsonValue(value, path))),
-                            s_Result<T, E>.v_Err { f_0: var err } => s_Result<(T, s_JsonValue), s_JsonError>.v_Err.ctor(s_JsonError.InvalidValue(err.m_ToString().ToString(), path)),
+                            s_Result<T, E>.v_Err { f_0: var err } => s_Result<(T, s_JsonValue), s_JsonError>.v_Err.ctor(s_JsonError.InvalidValue(FmtHelper.Display<E, W_E_Display>(err), path)),
                             _ => throw new InvalidOperationException(),
                         };
                     }
@@ -431,12 +436,9 @@ public partial class crt_VrcGetVpm
                 internal static s_JsonArray FromIter<T>(IEnumerator<T> iterator) => FromValues(iterator, s_JsonObject.JsonOf);
             }
 
-            public sealed partial class s_JsonError(string message) : t_Display
+            public sealed partial class s_JsonError(string message)
             {
                 internal static s_JsonError InvalidValue(string description, string at) => new($"invalid value: {description}, in: {at}");
-
-                public s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) =>
-                    ((s_String)message).DisplayFmt(p_0);
 
                 public override string ToString() => message;
             }

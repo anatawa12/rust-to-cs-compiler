@@ -55,7 +55,7 @@ public static class Logging
 
         public void AppendLiteral(string value) => _builder!.Append(value);
 
-        // the holes are already strings (`x.ToString()`, `x.DebugStr()`) in the transpiled code
+        // the holes are already strings (`FmtHelper.Display<T, W>(x)` など) in the transpiled code
         public void AppendFormatted<T>(T value) => _builder!.Append(value?.ToString());
 
         internal string? Text => _builder?.ToString();

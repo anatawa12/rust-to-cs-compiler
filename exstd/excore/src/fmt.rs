@@ -3,7 +3,10 @@ pub trait Write {
 }
 
 pub trait Debug {
-    #[cfg_attr(r2cs, r2cs_name_override = "DebugFmt")]
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+
+pub trait Display {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result;
 }
 
@@ -17,6 +20,11 @@ pub struct Formatter<'a> {
 }
 
 impl<'a> Formatter<'a> {
+    // unstable in the real core: for the hand-written runtime and exalloc
+    pub fn new(write: &'a mut dyn Write) -> Formatter<'a> {
+        Formatter { write }
+    }
+
     pub fn write_str(&mut self, s: &str) -> Result {
         self.write.write_str(s)
     }
@@ -56,4 +64,245 @@ impl<'a, 'b> DebugStruct<'a, 'b> {
         }
         self.result
     }
+}
+
+// The impls of the real core, in the same modules (`--dump-impls core::fmt::Display`). The
+// numbers are written by the hand-written runtime (`Core/Fmt.cs`).
+
+impl<T: ?Sized + Debug> Debug for &T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Debug::fmt(&**self, f)
+    }
+}
+
+impl<T: ?Sized + Debug> Debug for &mut T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Debug::fmt(&**self, f)
+    }
+}
+
+impl<T: ?Sized + Display> Display for &T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Display::fmt(&**self, f)
+    }
+}
+
+impl<T: ?Sized + Display> Display for &mut T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Display::fmt(&**self, f)
+    }
+}
+
+impl Debug for bool {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Display::fmt(self, f)
+    }
+}
+
+impl Display for bool {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str(if *self { "true" } else { "false" })
+    }
+}
+
+impl Debug for str {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        debug_str(self, f)
+    }
+}
+
+impl Display for str {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str(self)
+    }
+}
+
+impl Debug for char {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        debug_char(*self, f)
+    }
+}
+
+impl Display for char {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        display_char(*self, f)
+    }
+}
+
+impl Debug for () {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("()")
+    }
+}
+
+impl<T: Debug> Debug for [T] {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("[")?;
+        let mut first = true;
+        for item in self {
+            if !first {
+                f.write_str(", ")?;
+            }
+            first = false;
+            Debug::fmt(item, f)?;
+        }
+        f.write_str("]")
+    }
+}
+
+impl Debug for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("Error")
+    }
+}
+
+impl Display for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("an error occurred when formatting an argument")
+    }
+}
+
+/// `"text"`, escaped like `str::escape_debug`.
+#[cfg_attr(r2cs, r2cs_native)]
+fn debug_str(_value: &str, _f: &mut Formatter<'_>) -> Result {
+    Ok(())
+}
+
+/// `'c'`, escaped like `char::escape_debug`.
+#[cfg_attr(r2cs, r2cs_native)]
+fn debug_char(_value: char, _f: &mut Formatter<'_>) -> Result {
+    Ok(())
+}
+
+#[cfg_attr(r2cs, r2cs_native)]
+fn display_char(_value: char, _f: &mut Formatter<'_>) -> Result {
+    Ok(())
+}
+
+pub mod num {
+    use super::{Debug, Display, Formatter, Result};
+
+    macro_rules! debug_impls {
+        ($($t:ident)*) => {
+            $(
+                impl Debug for $t {
+                    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                        Display::fmt(self, f)
+                    }
+                }
+            )*
+        };
+    }
+
+    debug_impls! { i8 i16 i32 i64 isize u8 u16 u32 u64 usize }
+
+    // TODO: i128 / u128
+    pub mod imp {
+        use super::super::{Display, Formatter, Result};
+
+        macro_rules! display_impls {
+            ($via:ident $wide:ident: $($t:ident)*) => {
+                $(
+                    impl Display for $t {
+                        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                            $via(*self as $wide, f)
+                        }
+                    }
+                )*
+            };
+        }
+
+        display_impls! { display_signed i64: i8 i16 i32 i64 isize }
+        display_impls! { display_unsigned u64: u8 u16 u32 u64 usize }
+
+        #[cfg_attr(r2cs, r2cs_native)]
+        fn display_signed(_value: i64, _f: &mut Formatter<'_>) -> Result {
+            Ok(())
+        }
+
+        #[cfg_attr(r2cs, r2cs_native)]
+        fn display_unsigned(_value: u64, _f: &mut Formatter<'_>) -> Result {
+            Ok(())
+        }
+    }
+}
+
+pub mod float {
+    use super::{Debug, Display, Formatter, Result};
+
+    impl Debug for f32 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            debug_f32(*self, f)
+        }
+    }
+
+    impl Display for f32 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            display_f32(*self, f)
+        }
+    }
+
+    impl Debug for f64 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            debug_f64(*self, f)
+        }
+    }
+
+    impl Display for f64 {
+        fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+            display_f64(*self, f)
+        }
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn debug_f32(_value: f32, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn display_f32(_value: f32, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn debug_f64(_value: f64, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn display_f64(_value: f64, _f: &mut Formatter<'_>) -> Result {
+        Ok(())
+    }
+}
+
+// the type parameters are named like those of the real core (`(U, T)` for a pair), so the
+// witnesses get the same names
+macro_rules! tuple_debug_impls {
+    ($( ($close:literal; $($T:ident $i:tt),+) )+) => {
+        $(
+            impl<$($T: Debug),+> Debug for ($($T,)+) {
+                #[allow(unused_assignments)]
+                fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                    f.write_str("(")?;
+                    let mut first = true;
+                    $(
+                        if !first {
+                            f.write_str(", ")?;
+                        }
+                        first = false;
+                        Debug::fmt(&self.$i, f)?;
+                    )+
+                    f.write_str($close)
+                }
+            }
+        )+
+    };
+}
+
+tuple_debug_impls! {
+    // `(a,)` for a 1-tuple
+    (",)"; T 0)
+    (")"; U 0, T 1)
+    (")"; V 0, U 1, T 2)
+    (")"; W 0, V 1, U 2, T 3)
 }

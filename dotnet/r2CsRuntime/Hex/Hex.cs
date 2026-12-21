@@ -8,7 +8,13 @@ namespace VrcGetVpm;
 // hex crate
 public static class crt_Hex
 {
-    public sealed class s_FromHexError : crt_Core.mod_Fmt.t_Display
+    public struct Impl_Core_Fmt_Display_for_FromHexError : crt_Core.mod_Fmt.t_Display<s_FromHexError>
+    {
+        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_FromHexError self, crt_Core.mod_Fmt.s_Formatter f) =>
+            DebugHelper.Write(f, self.ToString());
+    }
+
+    public sealed class s_FromHexError
     {
         private readonly string _message;
         private s_FromHexError(string message) => _message = message;
@@ -17,10 +23,6 @@ public static class crt_Hex
             new($"Invalid character {c} at position {index}");
         public static readonly s_FromHexError OddLength = new("Odd number of digits");
         public static readonly s_FromHexError InvalidStringLength = new("Invalid string length");
-
-        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(
-            crt_Core.mod_Fmt.s_Formatter p_0) =>
-            p_0.m_WriteStr(((crt_Alloc.mod_String.s_String)_message).m_AsStr());
 
         public override string ToString() => _message;
     }

@@ -3,7 +3,7 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug
+public partial struct RustStr
 {
     private Slice<byte> _slice;
 
@@ -186,8 +186,6 @@ public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_D
         return Encoding.UTF8.GetString(array, offset, len);
     }
 
-    public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter p_0) => p_0.m_WriteStr(this);
-    public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0) => DebugHelper.Write(p_0, DebugHelper.Quote(ToString(), '"'));
 
     public static bool operator==(RustStr a, RustStr b) => ByteSlice.Equal(a._slice, b._slice);
     public static bool operator !=(RustStr a, RustStr b) => !(a == b);

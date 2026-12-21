@@ -19,11 +19,11 @@ public static partial class crt_Core
             public mod_Result.s_Result<ValueTuple, s_Error> m_WriteFmt(crt_Alloc.mod_String.s_String value) => m_WriteStr(value.m_AsStr());
         }
 
-        public interface t_Display
+        // core writes `PhantomData<type name>`
+        public struct Impl_Core_Fmt_Debug_for_PhantomData_T<P_T> : t_Debug<mod_Marker.s_PhantomData<P_T>>
         {
-            public global::VrcGetVpm.crt_Core.mod_Result.s_Result<global::System.ValueTuple,
-                    global::VrcGetVpm.crt_Core.mod_Fmt.s_Error>
-                DisplayFmt(global::VrcGetVpm.crt_Core.mod_Fmt.s_Formatter p_0);
+            public mod_Result.s_Result<ValueTuple, s_Error> m_Fmt(mod_Marker.s_PhantomData<P_T> self, s_Formatter f) =>
+                DebugHelper.Write(f, $"PhantomData<{typeof(P_T).Name}>");
         }
     }
 
@@ -107,12 +107,9 @@ public static partial class crt_Core
 
     public static partial class mod_Marker
     {
-        public class s_PhantomData<T> : crt_Core.mod_Fmt.t_Debug
+        public class s_PhantomData<T>
         {
             public static s_PhantomData<T> instance = new();
-            // core writes `PhantomData<type name>`
-            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                DebugHelper.Write(f, $"PhantomData<{typeof(T).Name}>");
         }
     }
 
@@ -271,13 +268,28 @@ public static partial class crt_Core
         public static class mod_Error
         {
             // core::str::Utf8Error. TODO: valid_up_to and error_len
-            public sealed class s_Utf8Error : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug
+            public sealed class s_Utf8Error
             {
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    f.m_WriteStr(((crt_Alloc.mod_String.s_String)"invalid utf-8 sequence").m_AsStr());
+            }
 
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) =>
-                    f.m_WriteStr(((crt_Alloc.mod_String.s_String)"Utf8Error").m_AsStr());
+            public struct Impl_Core_Fmt_Display_for_Utf8Error : crt_Core.mod_Fmt.t_Display<s_Utf8Error>
+            {
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_Utf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, "invalid utf-8 sequence");
+            }
+
+            public struct Impl_Core_Fmt_Debug_for_Utf8Error : crt_Core.mod_Fmt.t_Debug<s_Utf8Error>
+            {
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_Utf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, "Utf8Error");
+            }
+
+            public struct Impl_Core_Error_Error_for_Utf8Error : crt_Core.mod_Error.t_Error<s_Utf8Error>
+            {
+                public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(s_Utf8Error self) =>
+                    crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
+                public RustStr m_Description(s_Utf8Error self) => r2CsRuntime.Helpers.Str("description() is deprecated; use Display");
+                public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(s_Utf8Error self) => m_Source(self);
             }
         }
 
@@ -302,20 +314,6 @@ public static partial class crt_Core
         }
     }
 
-    public static partial class mod_Io
-    {
-        public static partial class mod_Error
-        {
-            public partial class s_Error : crt_Core.mod_Error.t_Error
-            {
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter p_0)
-                {
-                    return p_0.m_WriteStr(this.f_message.m_AsStr());
-                }
-            }
-        }
-    }
-
     // `&mut place` arguments are passed by C# `ref` (see the emitter): the place itself is replaced
     public static class mod_Mem
     {
@@ -337,27 +335,6 @@ public static partial class crt_Core
             => m_Replace(ref dest, default(W_T_Default).m_Default());
 
         public static void m_Swap<T>(ref T x, ref T y) => (x, y) = (y, x);
-    }
-}
-
-public static class DebugDisplayExt
-{
-    extension(crt_Core.mod_Fmt.t_Debug self)
-    {
-        public crt_Alloc.mod_String.s_String DebugStr() => FormatterToString(self.DebugFmt);
-    }
-    
-    extension(crt_Core.mod_Fmt.t_Display self)
-    {
-        public crt_Alloc.mod_String.s_String m_ToString() => FormatterToString(self.DisplayFmt);
-    }
-
-    internal static crt_Alloc.mod_String.s_String FormatterToString(Func<crt_Core.mod_Fmt.s_Formatter, crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>> fmt)
-    {
-        var builder = crt_Alloc.mod_String.s_String.m_New();
-        var result = fmt(new crt_Core.mod_Fmt.s_Formatter { f_write = builder });
-        if (!result.m_IsOk()) throw new PanicException("Formatting");
-        return builder;
     }
 }
 
@@ -388,7 +365,5 @@ public static class StringExt
         public string m_Clone() => self;
         public bool m_EndsWith(RustStr other) => self.EndsWith(other.ToString(), StringComparison.Ordinal);
         public bool m_StartsWith(RustStr other) => self.StartsWith(other.ToString(), StringComparison.Ordinal);
-
-        public string DebugStr() => DebugHelper.Quote(self, '"');
     }
 }

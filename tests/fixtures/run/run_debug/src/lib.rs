@@ -78,3 +78,50 @@ pub fn test_collections() {
     let path = PathBuf::from("dir/file.txt");
     assert!(format!("{:?}", path) == r#""dir/file.txt""#);
 }
+
+// Display, to_string and a `Box<dyn Error>` with a source
+#[derive(Debug)]
+struct InnerError;
+
+impl std::fmt::Display for InnerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("inner")
+    }
+}
+
+impl std::error::Error for InnerError {}
+
+#[derive(Debug)]
+struct OuterError(InnerError);
+
+impl std::fmt::Display for OuterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "outer {}", 1)
+    }
+}
+
+impl std::error::Error for OuterError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+fn show_all<T: std::fmt::Display>(items: &[T]) -> String {
+    let mut out = String::new();
+    for item in items {
+        out.push_str(&item.to_string());
+        out.push_str(&format!("[{item}]"));
+    }
+    out
+}
+
+#[cfg_attr(test, test)]
+pub fn test_display_and_error() {
+    let boxed: Box<dyn std::error::Error> = Box::new(OuterError(InnerError));
+    assert!(boxed.to_string() == "outer 1");
+    assert!(boxed.source().unwrap().to_string() == "inner");
+    assert!(format!("{:?}", boxed) == "OuterError(InnerError)");
+    assert!(show_all(&[1u32, 20]) == "1[1]20[20]");
+    assert!(format!("{} {} {}", 1.5f64, true, 'c') == "1.5 true c");
+    assert!(format!("{}", -3i64) == "-3");
+}

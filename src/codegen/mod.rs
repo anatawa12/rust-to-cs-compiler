@@ -220,15 +220,16 @@ impl<'db> CodeGenerator<'db> {
         impl_.trait_(self.db).is_some_and(|t| self.is_witness_trait(t))
     }
 
-    /// Whether the impl is of `PartialEq` / `PartialOrd` / `Ord` / `Hash` and has no type
-    /// parameters, so that the C# operators (and `GetHashCode`) of the class can call its witness
-    /// (`emit_cmp_operators`). The impls
+    /// Whether the impl is of `PartialEq` / `PartialOrd` / `Ord` / `Hash` / `Display` and has no
+    /// type parameters, so that the C# operators (and `GetHashCode` / `ToString`) of the class can
+    /// call its witness (`emit_cmp_operators`). The impls
     /// with type parameters have none: the operators cannot choose the witnesses of them.
     fn is_cmp_operator_impl(&self, impl_: Impl) -> bool {
         let db = self.db;
         impl_.trait_(db).is_some_and(|trait_| {
             self.core_cmp_trait_name(trait_).is_some_and(|name| name != "Eq")
                 || self.is_core_hash_trait(trait_)
+                || self.is_core_display_trait(trait_)
         }) && generic_types(&hir::GenericDef::from(impl_).params0(db))
                 .all(|param| param.is_ignored(db))
     }
@@ -265,6 +266,8 @@ impl<'db> CodeGenerator<'db> {
                 }
             } else if trait_name == Some("Ord") {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other).CsOrder();"));
+            } else if self.is_core_display_trait(trait_) {
+                out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
             } else {
                 // Hash
                 out.wln(fcode!("public override int GetHashCode() => HashHelper.HashCode<{self_cs}, {witness}>(this);"));
@@ -692,10 +695,6 @@ impl<'db> CodeGenerator<'db> {
         }
 
         if let Some(trait_ref) = impl_.trait_ref(db)
-            && Some(trait_ref.trait_()) == self.lang_items.Display()
-        {
-            out.wln("public override string ToString() => this.m_ToString().ToString();");
-        } else if let Some(trait_ref) = impl_.trait_ref(db)
             && Some(trait_ref.trait_()) == self.lang_items.IntoIterator()
             && let Some(item) = (impl_.items(db).iter())
                 .filter_map(|x| x.as_type_alias())

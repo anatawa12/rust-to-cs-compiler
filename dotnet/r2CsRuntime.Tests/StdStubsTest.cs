@@ -63,21 +63,18 @@ public class StdStubsTest
         var start = Time.s_Instant.m_Now();
         Assert.True((Time.s_Instant.m_Now() - start).Span >= TimeSpan.Zero);
         Assert.True(start.m_Elapsed().Span >= TimeSpan.Zero);
-        Assert.Equal("1.5s", new Time.s_Duration(TimeSpan.FromMilliseconds(1500)).DebugStr().m_AsStr().ToString());
-        Assert.Equal("12.3ms", new Time.s_Duration(TimeSpan.FromTicks(123_000)).DebugStr().m_AsStr().ToString());
-        Assert.Equal("250µs", new Time.s_Duration(TimeSpan.FromTicks(2_500)).DebugStr().m_AsStr().ToString());
-        Assert.Equal("100ns", new Time.s_Duration(TimeSpan.FromTicks(1)).DebugStr().m_AsStr().ToString());
+        static string Debug(crt_Core.mod_Time.s_Duration d) =>
+            FmtHelper.Debug<crt_Core.mod_Time.s_Duration, crt_Core.mod_Time.Impl_Core_Fmt_Debug_for_Duration>(d);
+        Assert.Equal("1.5s", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromMilliseconds(1500))));
+        Assert.Equal("12.3ms", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(123_000))));
+        Assert.Equal("250µs", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(2_500))));
+        Assert.Equal("100ns", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(1))));
     }
 }
 
 public class BuiltinDisplayTest
 {
-    private sealed class Show(ulong value) : crt_Core.mod_Fmt.t_Display
-    {
-        public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DisplayFmt(crt_Core.mod_Fmt.s_Formatter f) => value.DisplayFmt(f);
-    }
-
     [Fact]
     public void UlongDisplay() =>
-        Assert.Equal("18446744073709551615", new Show(ulong.MaxValue).m_ToString().m_AsStr().ToString());
+        Assert.Equal("18446744073709551615", FmtHelper.Display<ulong, U64Display>(ulong.MaxValue));
 }

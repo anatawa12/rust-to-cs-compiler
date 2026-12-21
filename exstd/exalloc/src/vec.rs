@@ -139,3 +139,9 @@ impl<T: excore::hash::Hash> excore::hash::Hash for Vec<T> {
         excore::hash::Hash::hash(slice, state)
     }
 }
+
+impl<T: excore::fmt::Debug> excore::fmt::Debug for Vec<T> {
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        <[T] as excore::fmt::Debug>::fmt(self.as_slice(), f)
+    }
+}

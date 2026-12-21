@@ -263,6 +263,16 @@ impl<'db> CodeGenerator<'db> {
             ));
             out.dedent();
         }
+        // `Display` as the C# string, for the hand-written C#
+        if let Some(display) = std::iter::once(t)
+            .chain(supers.iter().map(|&(trait_, _)| trait_))
+            .find(|&trait_| self.is_core_display_trait(trait_))
+        {
+            out.wln(format!(
+                "public override string ToString() => r2CsRuntime.FmtHelper.Display<P_Self, {}>(value);",
+                witness_of(display)
+            ));
+        }
         for (super_trait, super_iface) in &supers {
             for f in methods_of(*super_trait) {
                 // a dyn compatible trait has no generic methods
@@ -570,11 +580,17 @@ impl<'db> CodeGenerator<'db> {
                         this.emit_function(out, f, None);
                     }
                     &ItemInBody::Adt(adt) => {
-                        this.emit_adt_with_impls(
-                            out,
-                            adt,
-                            adt_impls.get(&adt).map(Vec::as_slice).unwrap_or(&[]),
-                        );
+                        let impls = adt_impls.get(&adt).map(Vec::as_slice).unwrap_or(&[]);
+                        this.emit_adt_with_impls(out, adt, impls);
+                        // the impls of witness traits that are not items of the body: those of
+                        // `#[derive]`
+                        for &impl_ in impls {
+                            let in_body = (module.items.iter())
+                                .any(|item| matches!(item, &ItemInBody::Impl(i) if i == impl_));
+                            if !in_body && this.is_witness_impl(impl_) {
+                                this.emit_witness_impl(out, impl_);
+                            }
+                        }
                     }
                     &ItemInBody::Const(c) => {
                         this.emit_const(out, c);

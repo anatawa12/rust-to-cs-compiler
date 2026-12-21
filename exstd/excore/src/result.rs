@@ -48,16 +48,22 @@ impl<T, E> Result<T, E> {
         }
     }
 
-    pub fn unwrap(self) -> T {
+    pub fn unwrap(self) -> T
+    where
+        E: crate::fmt::Debug,
+    {
         match self {
             Self::Ok(t) => t,
-            Self::Err(e) => panic!("called `Result::unwrap()` on an `Err` value"),
+            Self::Err(e) => unwrap_failed("called `Result::unwrap()` on an `Err` value", &e),
         }
     }
 
-    pub fn unwrap_err(self) -> E {
+    pub fn unwrap_err(self) -> E
+    where
+        T: crate::fmt::Debug,
+    {
         match self {
-            Self::Ok(t) => panic!("called `Result::unwrap_err()` on an `Ok` value"),
+            Self::Ok(t) => unwrap_failed("called `Result::unwrap_err()` on an `Ok` value", &t),
             Self::Err(e) => e,
         }
     }
@@ -85,6 +91,12 @@ impl<T, E> Result<T, E> {
             Self::Err(e) => f(e),
         }
     }
+}
+
+/// Panics with `msg: {error:?}`. Returns `R` instead of `!`, which C# cannot express.
+#[cfg_attr(r2cs, r2cs_native)]
+fn unwrap_failed<R>(_msg: &str, _error: &dyn crate::fmt::Debug) -> R {
+    panic!()
 }
 
 // collects the `Ok` values until the first `Err`; the iterator adapter is hand-written

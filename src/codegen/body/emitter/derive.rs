@@ -138,7 +138,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     DeriveKind::Hash => Some("Hash"),
                     DeriveKind::PartialOrd => Some("PartialCmp"),
                     DeriveKind::Ord => Some("Cmp"),
-                    DeriveKind::Debug => Some("Debug"),
+                    // Debug is a witness trait
+                    DeriveKind::Debug => None,
                     DeriveKind::Default => None,
                 }
             {
