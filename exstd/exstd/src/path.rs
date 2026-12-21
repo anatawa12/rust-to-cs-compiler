@@ -1,6 +1,7 @@
 use crate::ffi::{OsStr, OsString};
 use crate::path::platform::{MAIN_SEPARATOR_STR, is_sep_byte, is_verbatim_sep};
 use excore::fmt;
+use exalloc::borrow::ToOwned;
 use excore::convert::AsRef;
 use std::ops::Deref;
 
@@ -142,12 +143,8 @@ impl Path {
     }
 
     pub fn to_path_buf(&self) -> PathBuf {
-        self.to_owned()
-    }
-
-    pub fn to_owned(&self) -> PathBuf {
         PathBuf {
-            inner: self.inner.to_owned(),
+            inner: ToOwned::to_owned(&self.inner),
         }
     }
 
@@ -523,6 +520,14 @@ impl Deref for PathBuf {
 
     fn deref(&self) -> &Path {
         Path::new(&self.inner)
+    }
+}
+
+impl ToOwned for Path {
+    type Owned = PathBuf;
+
+    fn to_owned(&self) -> PathBuf {
+        self.to_path_buf()
     }
 }
 

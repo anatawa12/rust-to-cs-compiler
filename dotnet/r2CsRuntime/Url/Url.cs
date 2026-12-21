@@ -111,7 +111,6 @@ public static class UrlExt
         public RustStr m_AsStr() => ((crt_Alloc.mod_String.s_String)self.AbsoluteUri).m_AsStr();
         public crt_Alloc.mod_String.s_String m_ToString() => (crt_Alloc.mod_String.s_String)self.AbsoluteUri;
         public RustStr m_Scheme() => ((crt_Alloc.mod_String.s_String)self.Scheme).m_AsStr();
-        public Uri m_ToOwned() => self;
         public Uri m_Clone() => self;
     }
 }

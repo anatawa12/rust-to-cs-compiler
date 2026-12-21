@@ -124,9 +124,10 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["default"], "Default")
                 | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto" | "AsRef" | "AsMut")
                 | ("crt_Core", ["str", "traits"], "FromStr")
-                | ("crt_Core", ["fmt"], "Display" | "Debug")
+                | ("crt_Core", ["fmt"], "Display" | "Debug" | "Write")
                 | ("crt_Core", ["error"], "Error")
                 | ("crt_Alloc", ["string"], "ToString")
+                | ("crt_Alloc", ["borrow"], "ToOwned")
         )
     }
 

@@ -31,9 +31,6 @@ public static partial class RustStrExtensions
         public crt_Alloc.mod_String.s_String m_Replace(Rune from, RustStr to) => 
             str.Replace(from.ToBytes(), to.m_AsBytes());
 
-        public crt_Alloc.mod_String.s_String m_ToOwned() => new crt_Alloc.mod_String.s_String()
-            { f_0 = new crt_Alloc.mod_Vec.s_Vec<byte>(str.m_AsBytes().ToArray()) };
-
         public static RustStr m_From(crt_Alloc.mod_String.s_String s) => s.m_AsStr();
         public static RustStr m_From(RustStr s) => s;
 

@@ -18,6 +18,22 @@ namespace VrcGetVpm
             }
         }
     }
+
+    public static partial class crt_Alloc
+    {
+        public static partial class mod_Borrow
+        {
+            public partial interface t_ToOwned<P_Self, A_Owned>
+            {
+                public static partial class Defaults<W_Self_ToOwned, W_Self_Owned_Borrow_Self>
+                {
+                    // TODO: C# cannot replace the value behind a reference to a class
+                    public static partial void m_CloneInto(P_Self self, A_Owned l_target_0) =>
+                        throw new System.NotSupportedException("ToOwned::clone_into");
+                }
+            }
+        }
+    }
 }
 
 namespace r2CsRuntime

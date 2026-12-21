@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 excore = { path = "../excore" }
+exalloc = { path = "../exalloc" }
 exindexmap = { path = "../exindexmap" }

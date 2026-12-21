@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use exalloc::borrow::ToOwned;
 use excore::convert::AsRef;
 use std::ops::Deref;
 
@@ -32,10 +33,6 @@ impl OsStr {
 
     pub fn as_os_str(&self) -> &Self {
         self
-    }
-
-    pub fn to_owned(&self) -> OsString {
-        OsString(self.0.to_vec())
     }
 
     pub fn starts_with(&self, prefix: &OsStr) -> bool {
@@ -161,6 +158,14 @@ impl OsString {
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString {
     fn from(value: &T) -> Self {
         OsString(value.as_ref().0.to_vec())
+    }
+}
+
+impl ToOwned for OsStr {
+    type Owned = OsString;
+
+    fn to_owned(&self) -> OsString {
+        OsString(self.0.to_vec())
     }
 }
 

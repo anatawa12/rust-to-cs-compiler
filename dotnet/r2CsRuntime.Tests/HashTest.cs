@@ -48,7 +48,7 @@ public class HashTest
     public void StringHashesLikeStr()
     {
         var str = Helpers.Str("vpm");
-        crt_Alloc.mod_String.s_String owned = str.m_ToOwned();
+        crt_Alloc.mod_String.s_String owned = default(crt_Alloc.mod_Str.Impl_Alloc_Borrow_ToOwned_for_str).m_ToOwned(str);
         Assert.Equal(HashOf(h => Hash<RustStr, StrHash>(str, h)), HashOf(h => Hash<crt_Alloc.mod_String.s_String, StringHash>(owned, h)));
     }
 }

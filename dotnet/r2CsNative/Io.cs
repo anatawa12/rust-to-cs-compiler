@@ -274,7 +274,8 @@ public partial class crt_VrcGetVpm
                 internal s_DirEntry(FileSystemInfo info) => _info = info;
 
                 public crt_Std.mod_Ffi.mod_OsStr.s_OsString m_FileName() =>
-                    crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()).m_ToOwned();
+                    default(crt_Std.mod_Ffi.mod_OsStr.Impl_Alloc_Borrow_ToOwned_for_OsStr).m_ToOwned(
+                        crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()));
 
                 // Like DirEntry::file_type, a symbolic link is neither a file nor a directory
                 public RustTask<crt_Core.mod_Result.s_Result<s_FileType, s_Error>> m_FileType() =>

@@ -8,3 +8,11 @@ impl Borrow<str> for String {
     }
 }
 
+
+impl crate::borrow::ToOwned for str {
+    type Owned = String;
+
+    fn to_owned(&self) -> String {
+        String::from(self)
+    }
+}

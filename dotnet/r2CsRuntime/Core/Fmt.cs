@@ -32,7 +32,8 @@ namespace r2CsRuntime
         public static crt_Alloc.mod_String.s_String FormatterToString(Func<Formatter, FmtResult> fmt)
         {
             var builder = crt_Alloc.mod_String.s_String.m_New();
-            var result = fmt(crt_Core.mod_Fmt.s_Formatter.m_New(builder));
+            var result = fmt(crt_Core.mod_Fmt.s_Formatter.m_New(
+                new crt_Core.mod_Fmt.d_Write.Of<crt_Alloc.mod_String.s_String, crt_Alloc.mod_String.Impl_Core_Fmt_Write_for_String>(builder)));
             if (!result.m_IsOk()) throw new PanicException("a Display implementation returned an error unexpectedly");
             return builder;
         }
@@ -55,6 +56,19 @@ namespace VrcGetVpm
 
         public static partial class mod_Fmt
         {
+            public partial interface t_Write<P_Self>
+            {
+                public static partial class Defaults<W_Self_Write>
+                {
+                    public static partial FmtResult m_WriteChar(P_Self self, Rune l_c_0) =>
+                        default(W_Self_Write).m_WriteStr(self, l_c_0.EncodeUtf8());
+
+                    // `Arguments` is the formatted `String`
+                    public static partial FmtResult m_WriteFmt(P_Self self, crt_Alloc.mod_String.s_String l_args_0) =>
+                        default(W_Self_Write).m_WriteStr(self, l_args_0.m_AsStr());
+                }
+            }
+
             public static partial FmtResult m_DisplayChar(Rune l__value_0, Formatter l__f_0) =>
                 l__f_0.m_WriteChar(l__value_0);
 

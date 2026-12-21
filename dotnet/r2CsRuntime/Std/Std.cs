@@ -25,7 +25,7 @@ public partial class crt_Std
             public partial class s_OsString
             {
                 public static crt_Std.mod_Ffi.mod_OsStr.s_OsString m_From(mod_Path.s_Path l_value_0) =>
-                    l_value_0.m_AsOsStr().m_ToOwned();
+                    default(Impl_Alloc_Borrow_ToOwned_for_OsStr).m_ToOwned(l_value_0.m_AsOsStr());
             }
         }
     }

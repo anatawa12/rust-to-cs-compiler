@@ -1,5 +1,37 @@
 pub trait Write {
     fn write_str(&mut self, s: &str) -> Result;
+
+    // hand-written (`Core/Fmt.cs`)
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn write_char(&mut self, c: char) -> Result {
+        self.write_str(c.encode_utf8(&mut [0; 4]))
+    }
+
+    // hand-written (`Core/Fmt.cs`): `Arguments` is a `String` in C#
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) -> Result {
+        self.write_str(args.as_str().unwrap_or_default())
+    }
+}
+
+impl<W: Write + ?Sized> Write for &mut W {
+    fn write_str(&mut self, s: &str) -> Result {
+        (**self).write_str(s)
+    }
+
+    fn write_char(&mut self, c: char) -> Result {
+        (**self).write_char(c)
+    }
+
+    fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) -> Result {
+        (**self).write_fmt(args)
+    }
+}
+
+impl Write for Formatter<'_> {
+    fn write_str(&mut self, s: &str) -> Result {
+        Formatter::write_str(self, s)
+    }
 }
 
 pub trait Debug {

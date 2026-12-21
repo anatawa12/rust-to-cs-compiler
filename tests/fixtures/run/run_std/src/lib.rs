@@ -139,3 +139,30 @@ pub fn test_as_ref() {
     buf.set_extension("txt");
     assert!(buf.to_str() == Some("dir/file.txt"));
 }
+
+// `ToOwned` and `fmt::Write` through bounds
+fn owned_of<T: ToOwned + ?Sized>(value: &T) -> T::Owned {
+    value.to_owned()
+}
+
+fn write_twice<W: std::fmt::Write>(out: &mut W, text: &str) -> std::fmt::Result {
+    out.write_str(text)?;
+    out.write_char('-')?;
+    write!(out, "{text}")
+}
+
+#[cfg_attr(test, test)]
+pub fn test_to_owned_and_write() {
+    let s: String = owned_of("abc");
+    assert!(s == "abc");
+    let bytes = vec![1u8, 2];
+    let v: Vec<u8> = owned_of(bytes.as_slice());
+    assert!(v.len() == 2);
+    let p: PathBuf = owned_of(Path::new("a/b"));
+    assert!(p == Path::new("a/b"));
+    let n: u32 = owned_of(&5u32);
+    assert!(n == 5);
+    let mut out = String::new();
+    write_twice(&mut out, "x").unwrap();
+    assert!(out == "x-x");
+}

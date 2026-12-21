@@ -68,9 +68,9 @@ public class IndexMapTest
     {
         // `IndexMap<String, _>` looked up by `&str` (`String: Borrow<str>`)
         var map = Map.s_IndexMap<crt_Alloc.mod_String.s_String, uint>.m_New();
-        map.m_Insert<StringHash, StringEq, StringPartialEq>(Str("key").m_ToOwned(), 7);
+        map.m_Insert<StringHash, StringEq, StringPartialEq>((crt_Alloc.mod_String.s_String)"key", 7);
         Assert.Equal(7u, Unwrap(map.m_Get<RustStr, StrHash, StrEquivString>(Str("key"))));
-        Assert.Equal(7u, Unwrap(map.m_Get<crt_Alloc.mod_String.s_String, StringHash, StringEquivString>(Str("key").m_ToOwned())));
+        Assert.Equal(7u, Unwrap(map.m_Get<crt_Alloc.mod_String.s_String, StringHash, StringEquivString>((crt_Alloc.mod_String.s_String)"key")));
     }
 
     [Fact]
