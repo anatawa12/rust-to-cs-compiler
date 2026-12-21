@@ -31,7 +31,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - witness にしない (従来どおり型が interface を実装する) trait:
     - core / alloc / std の trait (C# の crate 名で判定するので、本物の crate と exstd の両方に効く)。trait ごとに witness に移している途中 (Clone、比較、Hash、Default、Debug / Display / Error、残りの順)。std の impl の witness は、本物と同じモジュールに ex crate で書く。本物の impl のモジュールは `--dump-impls core::clone::Clone` (`--manifest-path` と `--crate-name` も要る) で一覧できる。
       - `core::io::Write` は witness (`Vec<u8>` の impl を interface で表せないため)。
-      - `Clone` / `Copy` は witness。Rust で書けない std の impl の witness (配列、`Box`、`NonZero` など) は手書き (`Core/CloneImpls.cs`)。`r2cs_native` のモジュールの型 (`Json.cs`) や手書きの型 (`Url.cs`) の witness も手書きする。コンパイラ組み込みの impl (`()`、タプル、クロージャ、関数ポインタ) は `Core/Clone.cs` の `r2CsRuntime.Builtin_Clone_*` / `Builtin_Copy_*`。
+      - `Clone` は witness (`Copy` は呼ぶものがないので、`Sized` などと同じく無視する)。Rust で書けない std の impl の witness (配列、`Box`、`NonZero` など) は手書き (`Core/CloneImpls.cs`)。`r2cs_native` のモジュールの型 (`Json.cs`) や手書きの型 (`Url.cs`) の witness も手書きする。コンパイラ組み込みの impl (`()`、タプル、クロージャ、関数ポインタ) は `Core/Clone.cs` の `r2CsRuntime.Builtin_Clone_*`。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
     - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。

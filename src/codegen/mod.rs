@@ -372,6 +372,9 @@ impl<'db> CodeGenerator<'db> {
             //if let Some((trait_, args)) = impl_.trait_with_args(db) {
             if let Some(trait_ref) = impl_.trait_ref(db) {
                 let trait_ = trait_ref.trait_();
+                if crate::codegen::ty::ignored_trait(trait_, db) {
+                    continue;
+                }
                 if self.lang_items.Drop() == Some(trait_) {
                     // `IDisposable` below
                     continue;

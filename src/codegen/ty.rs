@@ -924,6 +924,15 @@ pub fn ignored_trait(trait_: hir::Trait, db: &dyn HirDatabase) -> bool {
         || Some(trait_) == lang_item.Sync()
         || Some(trait_) == lang_item.Unpin()
         || Some(trait_) == lang_item.Copy()
+        || is_excore_copy(trait_, db)
+}
+
+/// `Copy` of excore, which defines its own: ignored as the one of core. It has nothing to call,
+/// and a copy of a value is the C# value itself.
+fn is_excore_copy(trait_: hir::Trait, db: &dyn HirDatabase) -> bool {
+    trait_.name(db).as_str() == "Copy"
+        && trait_.module(db).name(db).is_some_and(|n| n.as_str() == "marker")
+        && (trait_.krate(db).display_name(db)).is_some_and(|n| n.to_string() == "excore")
 }
 
 pub fn is_omit_trait_assoc_type(db: &dyn HirDatabase, alias: hir::TypeAlias) -> bool {

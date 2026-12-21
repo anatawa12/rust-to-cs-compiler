@@ -102,7 +102,7 @@ impl<'db> CodeGenerator<'db> {
     /// trait. They are moved to witnesses one by one, with the hand-written runtime.
     /// - `io::Write`: `Vec<u8>` implements it, which a C# class `s_Vec<P_T>` cannot implement as an
     ///   interface only for `byte`.
-    /// - `Clone`, and `Copy` with it as its supertrait.
+    /// - `Clone`.
     fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
         let module = trait_.module(db);
@@ -116,7 +116,6 @@ impl<'db> CodeGenerator<'db> {
             (self.crate_cs_name(trait_.krate(db)).as_str(), &path[..], name.as_str()),
             ("crt_Core", ["io", "write"], "Write")
                 | ("crt_Core", ["clone"], "Clone")
-                | ("crt_Core", ["marker"], "Copy")
         )
     }
 
@@ -405,22 +404,18 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
-    /// The witness of an impl built into the compiler, hand-written in the runtime
-    /// (`BuiltinWitness.cs`): `Clone` and `Copy` of `()`, tuples, closures and fn pointers.
+    /// The witness of an impl built into the compiler, hand-written in the runtime (`Clone.cs`):
+    /// `Clone` of `()`, tuples, closures and fn pointers.
     fn builtin_witness_cs(&self, goal: &WitnessGoal<'db>, args: &[hir::Type<'db>]) -> Option<String> {
         let db = self.db;
         let self_ty = &args[0];
-        let lang_items = self.lang_items;
-        let is_clone = Some(goal.trait_) == lang_items.Clone();
-        let is_copy = Some(goal.trait_) == lang_items.Copy();
-        if !(is_clone || is_copy) {
+        if Some(goal.trait_) != self.lang_items.Clone() {
             return None;
         }
-        let trait_name = if is_clone { "Clone" } else { "Copy" };
         let self_cs = self.rust_type_to_cs(self_ty);
         if self_ty.is_unit() || self_ty.is_closure() || self_ty.is_fn() {
             // shared: a closure clones its captures, which C# shares
-            return Some(format!("r2CsRuntime.Builtin_{trait_name}_Value<{self_cs}>"));
+            return Some(format!("r2CsRuntime.Builtin_Clone_Value<{self_cs}>"));
         }
         if self_ty.is_tuple() {
             let fields = self_ty.tuple_fields(db);
@@ -429,7 +424,7 @@ impl<'db> CodeGenerator<'db> {
                 generics.push(self.witness_cs(&WitnessGoal::new(goal.trait_, vec![field.clone()])));
             }
             return Some(format!(
-                "r2CsRuntime.Builtin_{trait_name}_Tuple{}<{}>",
+                "r2CsRuntime.Builtin_Clone_Tuple{}<{}>",
                 fields.len(),
                 generics.join(", ")
             ));
