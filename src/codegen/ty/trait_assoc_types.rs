@@ -3,6 +3,7 @@ use crate::codegen::ty::{generic_types, ignored_trait};
 use hir::HirDisplay;
 use hir::db::HirDatabase;
 use ra_internal::{DebugDisplay, TypeExt};
+use itertools::Itertools;
 use std::ops::Not;
 
 pub fn collect_assoc_type_params<'db>(
@@ -12,6 +13,48 @@ pub fn collect_assoc_type_params<'db>(
 ) -> impl Iterator<Item = hir::Type<'db>> + 'db {
     let traits = param.trait_bounds_with_args(db);
     collect_assoc_type_params_impl(param, traits, type_, db)
+}
+
+/// The arguments of a bound of the trait other than `Self`: the bounds give them with `Self` (the
+/// bounds of a type parameter) or without it (`collect_own_assoc_types`).
+pub fn non_self_args<'db>(
+    trait_: hir::Trait,
+    args: &[hir::Type<'db>],
+    db: &'db dyn HirDatabase,
+) -> Vec<hir::Type<'db>> {
+    let count = generic_types(&hir::GenericDef::from(trait_).params0(db)).count();
+    if args.len() == count { args[1..].to_vec() } else { args.to_vec() }
+}
+
+/// The supertraits of `trait_`, transitively, with their arguments other than `Self`, for the
+/// arguments `args` (other than `Self`) of `trait_` on `self_ty`. `IndexMut<I>` gives `Index<I>`.
+pub fn super_traits_with_args<'db>(
+    trait_: hir::Trait,
+    self_ty: &hir::Type<'db>,
+    args: &[hir::Type<'db>],
+    db: &'db dyn HirDatabase,
+) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)> {
+    let mut result = vec![];
+    let mut seen = std::collections::HashSet::from([trait_]);
+    let mut stack = vec![(trait_, args.to_vec())];
+    while let Some((trait_, args)) = stack.pop() {
+        let Some(self_param) = generic_types(&hir::GenericDef::from(trait_).params0(db)).next()
+        else {
+            continue;
+        };
+        let full = std::iter::once(self_ty.clone()).chain(args).collect::<Vec<_>>();
+        for (super_trait, super_args) in self_param.trait_bounds_with_args(db) {
+            if ignored_trait(super_trait, db) || !seen.insert(super_trait) {
+                continue;
+            }
+            let super_args = (non_self_args(super_trait, &super_args, db).iter())
+                .map(|x| x.instantiate(db, &full))
+                .collect::<Vec<_>>();
+            result.push((super_trait, super_args.clone()));
+            stack.push((super_trait, super_args));
+        }
+    }
+    result
 }
 
 /// The associated types of the given bounds of the type parameter (`where T: Deref` of a method),
@@ -52,6 +95,8 @@ fn collect_assoc_type_params_impl<'db>(
     traits
         .into_iter()
         .filter(|&(trait_, _)| !ignored_trait(trait_, db))
+        .map(|(trait_, args)| (trait_, non_self_args(trait_, &args, db)))
+        .unique_by(|(trait_, _)| *trait_)
         .flat_map(move |(trait_, args)| {
             trait_
                 .assoc_types_for_cs(db)

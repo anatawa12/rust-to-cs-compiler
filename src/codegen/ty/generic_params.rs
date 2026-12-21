@@ -1,6 +1,6 @@
 use crate::codegen::CodeGenerator;
 use crate::codegen::simple_extensions::*;
-use crate::codegen::ty::trait_assoc_types::{collect_assoc_type_params, collect_assoc_type_params_of_bounds};
+use crate::codegen::ty::trait_assoc_types::{self, non_self_args, super_traits_with_args};
 use crate::codegen::ty::generic_types;
 use crate::codegen::witness::WitnessGoal;
 use hir::db::HirDatabase;
@@ -43,6 +43,34 @@ impl CsTypeParamSource<'_> {
 }
 
 impl<'db> CodeGenerator<'db> {
+    /// The associated types of the bounds of the type parameter on `ty` (see
+    /// `trait_assoc_types::collect_assoc_type_params`), with those of the supertraits of the
+    /// witness traits (`T::Output` of `T: IndexMut<I>`, whose witness interface takes it).
+    pub fn assoc_type_params_of(&self, param: hir::TypeParam, ty: Type<'db>) -> Vec<Type<'db>> {
+        self.assoc_type_params_of_bounds(param, param.trait_bounds_with_args(self.db), ty)
+    }
+
+    /// `assoc_type_params_of` for the given bounds of the type parameter.
+    pub fn assoc_type_params_of_bounds(
+        &self,
+        param: hir::TypeParam,
+        bounds: Vec<(hir::Trait, Vec<Type<'db>>)>,
+        ty: Type<'db>,
+    ) -> Vec<Type<'db>> {
+        let db = self.db;
+        let mut traits = vec![];
+        for (trait_, args) in bounds {
+            if self.is_witness_trait(trait_) {
+                let supers = super_traits_with_args(trait_, &ty, &non_self_args(trait_, &args, db), db);
+                traits.push((trait_, args));
+                traits.extend(supers.into_iter().filter(|&(t, _)| self.is_witness_trait(t)));
+            } else {
+                traits.push((trait_, args));
+            }
+        }
+        trait_assoc_types::collect_assoc_type_params_of_bounds(param, traits, ty, db).collect()
+    }
+
     /// The C# type parameters of `def`, for the type arguments `generics` of the item itself and
     /// `parent_generics` of the impl or trait it is in (the witnesses of the bounds of an inherent
     /// impl are type parameters of its methods). The arguments may be left empty to declare the
@@ -72,7 +100,7 @@ impl<'db> CodeGenerator<'db> {
                 type_params.push(CsTypeParamSource::TypeParam(index));
             }
 
-            for instance in collect_assoc_type_params(param, param.ty(db), db) {
+            for instance in self.assoc_type_params_of(param, param.ty(db)) {
                 let (param_instance, aliases) = instance.as_assoc_of_type_param(db).unwrap();
                 let aliases = aliases
                     .into_iter()
@@ -97,6 +125,18 @@ impl<'db> CodeGenerator<'db> {
                     0,
                     vec![TraitTypeAlias::new(alias, generics[1..].to_vec())],
                 ));
+            }
+            // the methods of a witness trait may name the associated types of its supertraits
+            // (`Self::Output` of `IndexMut<Idx>: Index<Idx>`), which follow its own
+            if self.is_witness_trait(trait_) {
+                for (super_trait, args) in super_traits_with_args(trait_, &generics[0], &generics[1..], db) {
+                    for alias in super_trait.assoc_types_for_cs(db) {
+                        type_params.push(CsTypeParamSource::AliasOfParam(
+                            0,
+                            vec![TraitTypeAlias::new(alias, args.clone())],
+                        ));
+                    }
+                }
             }
         }
 
@@ -128,11 +168,11 @@ impl<'db> CodeGenerator<'db> {
                 let adt_params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
                 let class_chains = (adt_args.iter().flatten().zip(&adt_params))
                     .filter(|(arg, _)| arg.as_type_param(db) == Some(*param))
-                    .flat_map(|(_, adt_param)| collect_assoc_type_params(*adt_param, adt_param.ty(db), db))
+                    .flat_map(|(_, adt_param)| self.assoc_type_params_of(*adt_param, adt_param.ty(db)))
                     .filter_map(|x| alias_chain(&x))
                     .collect::<Vec<_>>();
-                let instances = collect_assoc_type_params(*param, param.ty(db), db)
-                    .chain(collect_assoc_type_params_of_bounds(*param, method_bounds, method_ty, db))
+                let instances = (self.assoc_type_params_of(*param, param.ty(db)).into_iter())
+                    .chain(self.assoc_type_params_of_bounds(*param, method_bounds, method_ty))
                     .filter(|x| alias_chain(x).is_none_or(|chain| !class_chains.contains(&chain)))
                     .filter(|x| seen.insert(x.debug_display(db).to_string()))
                     .collect::<Vec<_>>();
@@ -312,7 +352,7 @@ impl<'db> CodeGenerator<'db> {
             } else {
                 param.trait_bounds_with_args(db)
             };
-            for instance in collect_assoc_type_params(param, param.ty(db), db) {
+            for instance in self.assoc_type_params_of(param, param.ty(db)) {
                 if let itertools::Either::Left(nested) =
                     param.trait_bounds_of_nested_type_with_args(&instance, db)
                 {

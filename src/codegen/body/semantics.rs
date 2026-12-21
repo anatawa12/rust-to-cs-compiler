@@ -265,6 +265,24 @@ impl<'db> EirSemantics<'db> {
         }
     }
 
+    /// Whether the index expression is a place that is written to, which rust-analyzer resolves
+    /// to `IndexMut::index_mut` (`a[i] = v`, `&mut a[i]`).
+    pub fn is_index_mut(&self, index_expr: &eir::IndexExpr) -> bool {
+        let eir::NodeInfo::Ast(ast) = index_expr.node_info() else {
+            return false;
+        };
+        let Some(function) = self.hir.resolve_index_expr(&ast) else {
+            return false;
+        };
+        // the method of the trait, or that of the impl for a known type
+        let trait_ = match function.as_assoc_item(self.db).map(|x| x.container(self.db)) {
+            Some(hir::AssocItemContainer::Trait(trait_)) => Some(trait_),
+            Some(hir::AssocItemContainer::Impl(impl_)) => impl_.trait_(self.db),
+            None => None,
+        };
+        trait_.is_some() && trait_ == self.lang_items.IndexMut()
+    }
+
     pub fn is_divergent(&self, expr: &eir::Expr) -> bool {
         if let eir::Expr::RawCodeExpr(raw) = expr
             && raw.divergent()

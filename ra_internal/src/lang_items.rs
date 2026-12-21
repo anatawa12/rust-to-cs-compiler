@@ -260,6 +260,7 @@ lang_item_wrapper! {
         Hash: Trait,
         Drop: Trait,
         Index: Trait,
+        IndexMut: Trait,
         Deref: Trait,
     }
 }

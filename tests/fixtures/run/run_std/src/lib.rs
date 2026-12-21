@@ -228,3 +228,59 @@ pub fn test_deref() {
     let owned: Option<String> = None;
     assert!(owned.as_deref().is_none());
 }
+
+pub struct Names {
+    names: Vec<String>,
+}
+
+impl std::ops::Index<usize> for Names {
+    type Output = String;
+    fn index(&self, index: usize) -> &String {
+        &self.names[index]
+    }
+}
+
+impl std::ops::IndexMut<usize> for Names {
+    fn index_mut(&mut self, index: usize) -> &mut String {
+        &mut self.names[index]
+    }
+}
+
+fn append_first<C: std::ops::IndexMut<usize, Output = String>>(c: &mut C) {
+    c[0].push('!');
+}
+
+pub struct Stack {
+    items: Vec<u32>,
+}
+
+impl std::ops::Deref for Stack {
+    type Target = Vec<u32>;
+    fn deref(&self) -> &Vec<u32> {
+        &self.items
+    }
+}
+
+impl std::ops::DerefMut for Stack {
+    fn deref_mut(&mut self) -> &mut Vec<u32> {
+        &mut self.items
+    }
+}
+
+fn push_through<D: std::ops::DerefMut<Target = Vec<u32>>>(d: &mut D) {
+    d.push(5);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_index_mut_and_deref_mut() {
+    let mut names = Names { names: vec![String::from("a"), String::from("b")] };
+    names[1].push('c');
+    assert!(names[1] == "bc");
+    append_first(&mut names);
+    assert!(names[0] == "a!");
+    let mut stack = Stack { items: Vec::new() };
+    stack.push(1);
+    push_through(&mut stack);
+    assert!(stack.len() == 2);
+    assert!(stack[1] == 5);
+}

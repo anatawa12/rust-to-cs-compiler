@@ -7,9 +7,9 @@ pub mod index {
         fn index(&self, index: Idx) -> &Self::Output;
     }
 
-    // TODO: `IndexMut<Idx>: Index<Idx>` returns `Self::Output` of the supertrait, which the
-    //  witness interface cannot name yet (the interface of a trait takes the associated types of
-    //  its own only)
+    pub trait IndexMut<Idx: ?Sized>: Index<Idx> {
+        fn index_mut(&mut self, index: Idx) -> &mut Self::Output;
+    }
 }
 
 // ex crates implement the real `Deref`, which autoderef uses: this one defines its C# interface
@@ -20,6 +20,7 @@ pub mod deref {
         fn deref(&self) -> &Self::Target;
     }
 
-    // TODO: `DerefMut: Deref` returns `Self::Target` of the supertrait, which the witness
-    //  interface of a trait cannot name yet (see `IndexMut`). Mutable derefs use `Deref`.
+    pub trait DerefMut: Deref {
+        fn deref_mut(&mut self) -> &mut Self::Target;
+    }
 }

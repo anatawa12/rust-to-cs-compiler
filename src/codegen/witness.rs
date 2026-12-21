@@ -122,8 +122,8 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["hash"], "Hash" | "Hasher")
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
                 | ("crt_Core", ["default"], "Default")
-                | ("crt_Core", ["ops", "index"], "Index")
-                | ("crt_Core", ["ops", "deref"], "Deref")
+                | ("crt_Core", ["ops", "index"], "Index" | "IndexMut")
+                | ("crt_Core", ["ops", "deref"], "Deref" | "DerefMut")
                 | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto" | "AsRef" | "AsMut")
                 | ("crt_Core", ["str", "traits"], "FromStr")
                 | ("crt_Core", ["fmt"], "Display" | "Debug" | "Write")
@@ -587,7 +587,8 @@ impl<'db> CodeGenerator<'db> {
         {
             return self.dyn_witness_impl_cs(trait_, implemented, args);
         }
-        if same_trait(goal.trait_, self.lang_items.Index().expect("Index"))
+        if (same_trait(goal.trait_, self.lang_items.Index().expect("Index"))
+            || same_trait(goal.trait_, self.lang_items.IndexMut().expect("IndexMut")))
             && self.is_builtin_index_type(goal.self_ty())
         {
             return self.unsupported_witness(

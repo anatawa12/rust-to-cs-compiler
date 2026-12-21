@@ -380,7 +380,7 @@ impl<'db> CodeGenerator<'db> {
             .flat_map(|param| {
                 iter::chain(
                     [param.ty(db)],
-                    trait_assoc_types::collect_assoc_type_params(param, param.ty(db), db),
+                    self.assoc_type_params_of(param, param.ty(db)),
                 )
                 .map(move |assoc_type| (param, assoc_type))
             })

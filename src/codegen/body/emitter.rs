@@ -185,7 +185,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     /// The witness of `Index` for `base[index]`, or `None` for the indexing built into the
     /// transpiler (`is_builtin_index_type`), converted to the hand-written `.Index(i)`.
-    fn index_witness(&self, base: &eir::Expr, index: &eir::Expr) -> Option<String> {
+    fn index_witness(&self, base: &eir::Expr, index: &eir::Expr, mutable: bool) -> Option<String> {
         let base_ty = self.eir_sem.type_of_expr(base);
         let mut base_ty = base_ty.adjusted.unwrap_or(base_ty.original);
         if self.cg.is_builtin_index_type(&base_ty) {
@@ -195,7 +195,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             base_ty = inner;
         }
         let index_ty = self.eir_sem.type_of_expr(index).original;
-        let index_trait = self.cg.lang_items.Index()?;
+        let index_trait = if mutable { self.cg.lang_items.IndexMut()? } else { self.cg.lang_items.Index()? };
         Some(self.cg.witness_cs(&WitnessGoal::new(index_trait, vec![base_ty, index_ty])))
     }
 
@@ -1527,14 +1527,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Expr::IndexExpr(index_expr) => {
-                let base_str = self.emit_expr_str_ast(index_expr.base());
+                // the base is autoderefed to the indexed type (`stack[1]` of a `Deref` to `Vec`)
+                let base_str = self.emit_adjusted(
+                    self.emit_expr_str_ast(index_expr.base()),
+                    self.eir_sem.type_of_expr(index_expr.base()),
+                    || "index".to_string(),
+                );
                 let idx_str = self.emit_expr_str_ast(index_expr.index());
-                match self.index_witness(index_expr.base(), index_expr.index()) {
-                    // TODO: `IndexMut`: an index that is written to (`a[i] = v`, `&mut a[i]`)
-                    //  is read with `Index` here; the C# value of a value type would not be
-                    //  written back
+                // an index that is written to (`a[i] = v`, `&mut a[i]`) is `IndexMut`
+                // TODO: the method returns the value, so writing to a value type element (`a[i] =
+                //  v` of `u32`) does not write it back
+                let mutable = self.eir_sem.is_index_mut(index_expr);
+                match self.index_witness(index_expr.base(), index_expr.index(), mutable) {
                     Some(witness) => {
-                        code!("default(", witness, ").m_Index(", base_str, ", ", idx_str, ")")
+                        let method = if mutable { "m_IndexMut" } else { "m_Index" };
+                        code!("default(", witness, ").", method, "(", base_str, ", ", idx_str, ")")
                     }
                     None => code!(base_str, ".Index(", idx_str, ")"),
                 }
