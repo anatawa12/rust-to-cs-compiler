@@ -37,7 +37,7 @@ public class StdStubsTest
         Assert.True(Bytes("abc") == Bytes("abc"));
         Assert.True(Bytes("abc") != Bytes("abd"));
         Assert.True(Bytes("abc") != Bytes("ab"));
-        Assert.True(default(OsStrMod.Impl_Core_Cmp_PartialEq_for_OsStr).m_Eq(OsStrMod.s_OsStr.m_New(Str("a/b")), OsStrMod.s_OsStr.m_New(Str("a/b"))));
+        Assert.True(default(OsStrMod.Impl_Core_Cmp_PartialEq_for_OsStr).m_Eq(OsStrMod.s_OsStr.Of(Str("a/b")), OsStrMod.s_OsStr.Of(Str("a/b"))));
         Assert.Equal("c", Utf8(Bytes("abc").m_StripPrefix(Bytes("ab")).m_Unwrap()));
         Assert.True(Bytes("abc").m_StripPrefix(Bytes("b")).m_IsNone());
         Assert.True(Bytes("ab").m_StripPrefix(Bytes("abc")).m_IsNone());
@@ -46,15 +46,15 @@ public class StdStubsTest
     [Fact]
     public void PathHelpers()
     {
-        var path = PathMod.s_Path.m_New(Str("dir/file.zip"));
+        var path = PathMod.s_Path.Of(Str("dir/file.zip"));
         Assert.Equal("dir/file.zip", Utf8(OsStrMod.s_OsString.m_From(path).f_0.m_AsSlice()));
-        Assert.Equal("dir/file.zip.sha256", path.m_WithExtension(Str("zip.sha256")).m_Deref().m_ToStringLossy().ToString());
+        Assert.Equal("dir/file.zip.sha256", path.m_WithExtension<RustStr, crt_Std.mod_Ffi.mod_OsStr.Impl_Core_Convert_AsRef_OsStr_for_str>(Str("zip.sha256")).m_Deref().m_ToStringLossy().ToString());
 
         var temp = System.IO.Path.GetTempFileName();
-        Assert.True(PathMod.s_Path.m_New(Str(temp)).m_Exists());
-        Assert.True(PathMod.s_Path.m_New(Str(System.IO.Path.GetTempPath())).m_Exists());
+        Assert.True(PathMod.s_Path.Of(Str(temp)).m_Exists());
+        Assert.True(PathMod.s_Path.Of(Str(System.IO.Path.GetTempPath())).m_Exists());
         System.IO.File.Delete(temp);
-        Assert.False(PathMod.s_Path.m_New(Str(temp)).m_Exists());
+        Assert.False(PathMod.s_Path.Of(Str(temp)).m_Exists());
     }
 
     [Fact]

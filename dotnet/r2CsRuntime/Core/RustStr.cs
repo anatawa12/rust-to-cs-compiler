@@ -120,9 +120,6 @@ public partial struct RustStr
 
     private static bool IsUtf8StartByte(byte b) => (sbyte)b >= -64;
 
-    // TODO: This should be better value
-    public RustStr m_AsRef() => this;
-
     // Box<RustStr>
     public RustStr m_Clone() => this;
     public bool m_StartsWith(RustStr prefix) => m_StripPrefix(prefix) is crt_Core.mod_Option.s_Option<RustStr>.v_Some;
@@ -195,12 +192,6 @@ public partial struct RustStr
     public static bool operator >=(RustStr a, RustStr b) => ByteSlice.Compare(a._slice, b._slice) >= 0;
 
     public crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)> m_SubstrRange(RustStr substr) => m_AsBytes().m_SubsliceRange(substr.m_AsBytes());
-}
-
-// `impl AsRef<Path> for str`, for the arguments taking `impl AsRef<Path>`
-public partial struct RustStr : crt_Core.mod_Convert.t_AsRef<crt_Std.mod_Path.s_Path>
-{
-    crt_Std.mod_Path.s_Path crt_Core.mod_Convert.t_AsRef<crt_Std.mod_Path.s_Path>.m_AsRef() => crt_Std.mod_Path.s_Path.m_New(this);
 }
 
 public partial struct RustStr

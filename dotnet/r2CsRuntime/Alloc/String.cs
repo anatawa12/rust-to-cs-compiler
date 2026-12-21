@@ -18,7 +18,6 @@ public static partial class crt_Alloc
             public Slice<byte> m_AsBytes() => f_0.m_AsSlice();
 
             // str functions
-            public RustStr m_AsRef() => m_AsStr().m_AsRef();
             public RustStr m_Deref() => m_AsStr();
             public partial void m_Push(Rune l_ch_0) => m_PushStr(l_ch_0.EncodeUtf8());
         }
@@ -90,11 +89,5 @@ public static partial class RustStrExtensions
     extension(crt_Core.mod_Option.s_Option<crt_Alloc.mod_String.s_String> self)
     {
         public crt_Core.mod_Option.s_Option<RustStr> m_AsDeref() => self.m_Map(x => x.m_AsStr());
-    }
-
-    extension(string self)
-    {
-        // TODO: remove this
-        public crt_Alloc.mod_String.s_String m_AsRef() => (crt_Alloc.mod_String.s_String)(self);
     }
 }

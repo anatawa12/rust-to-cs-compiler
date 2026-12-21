@@ -274,7 +274,7 @@ public partial class crt_VrcGetVpm
                 internal s_DirEntry(FileSystemInfo info) => _info = info;
 
                 public crt_Std.mod_Ffi.mod_OsStr.s_OsString m_FileName() =>
-                    crt_Std.mod_Ffi.mod_OsStr.s_OsStr.m_New(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()).m_ToOwned();
+                    crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()).m_ToOwned();
 
                 // Like DirEntry::file_type, a symbolic link is neither a file nor a directory
                 public RustTask<crt_Core.mod_Result.s_Result<s_FileType, s_Error>> m_FileType() =>
@@ -291,7 +291,7 @@ public partial class crt_VrcGetVpm
             private static RustTask<T> Ready<T>(T value) => crt_Core.mod_Future.mod_Ready.m_Ready(value);
 
             private static s_PathBuf PathBuf(string path) =>
-                s_Path.m_New(((crt_Alloc.mod_String.s_String)path).m_AsStr()).m_ToPathBuf();
+                s_Path.Of(((crt_Alloc.mod_String.s_String)path).m_AsStr()).m_ToPathBuf();
 
             private static string PathString(s_Path path) => path.m_ToStringLossy().ToString();
         }

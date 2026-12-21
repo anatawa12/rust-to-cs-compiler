@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use excore::convert::AsRef;
 use std::ops::Deref;
 
 pub struct OsStr([u8]);
@@ -13,8 +14,8 @@ impl OsStr {
 }
 
 impl OsStr {
-    pub fn new(str: &str) -> &Self {
-        OsStr::from_encoded_bytes_unchecked(str.as_bytes())
+    pub fn new<S: AsRef<OsStr> + ?Sized>(s: &S) -> &OsStr {
+        s.as_ref()
     }
 
     pub fn as_encoded_bytes(&self) -> &[u8] {
@@ -137,8 +138,8 @@ impl OsString {
         OsString(Vec::with_capacity(capacity))
     }
 
-    pub fn push(&mut self, other: &OsStr) {
-        self.0.extend_from_slice(&other.0);
+    pub fn push<T: AsRef<OsStr>>(&mut self, s: T) {
+        self.0.extend_from_slice(&s.as_ref().0);
     }
 
     pub(crate) fn truncate(&mut self, position: usize) {
@@ -157,18 +158,27 @@ impl OsString {
     }
 }
 
-// hand-written (`Std/Std.cs`), with the values of the types that implement `AsRef<OsStr>`
-// TODO: `T: AsRef<OsStr>` as a witness
-#[cfg_attr(r2cs, r2cs_native)]
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString {
     fn from(value: &T) -> Self {
         OsString(value.as_ref().0.to_vec())
     }
 }
 
+impl AsRef<OsStr> for OsStr {
+    fn as_ref(&self) -> &OsStr {
+        self
+    }
+}
+
 impl AsRef<OsStr> for str {
     fn as_ref(&self) -> &OsStr {
         OsStr::from_encoded_bytes_unchecked(self.as_bytes())
+    }
+}
+
+impl AsRef<OsStr> for String {
+    fn as_ref(&self) -> &OsStr {
+        AsRef::<OsStr>::as_ref(self.as_str())
     }
 }
 

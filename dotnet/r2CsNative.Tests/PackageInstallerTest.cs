@@ -30,7 +30,7 @@ public sealed class PackageInstallerTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.m_New(((crt_Alloc.mod_String.s_String)path).m_AsStr());
+    private static s_Path P(string path) => s_Path.Of(((crt_Alloc.mod_String.s_String)path).m_AsStr());
     private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
     private string Full(string path) => Path.Combine(_root, path);
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);

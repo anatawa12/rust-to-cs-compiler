@@ -120,7 +120,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
             }
 
             _ui.ShowProgress("Loading Packages/vpm-manifest.json...", Progress.LoadingVpmManifestJson);
-            var project = Ok(await UnityProject.m_Load(DefaultProjectIo.m_New(crt_Std.mod_Path.s_Path.m_New(S(_projectDir)))));
+            var project = Ok(await UnityProject.m_Load(DefaultProjectIo.m_New(crt_Std.mod_Path.s_Path.Of(S(_projectDir)))));
             _ui.ShowProgress("Loading settings.json...", Progress.LoadingGlobalSettingsJson);
             var settings = Ok(await Settings.m_Load(_envIo));
 

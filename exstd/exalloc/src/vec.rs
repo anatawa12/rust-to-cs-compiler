@@ -145,3 +145,15 @@ impl<T: excore::fmt::Debug> excore::fmt::Debug for Vec<T> {
         <[T] as excore::fmt::Debug>::fmt(self.as_slice(), f)
     }
 }
+
+impl<T> excore::convert::AsRef<[T]> for Vec<T> {
+    fn as_ref(&self) -> &[T] {
+        self.as_slice()
+    }
+}
+
+impl<T> excore::convert::AsRef<Vec<T>> for Vec<T> {
+    fn as_ref(&self) -> &Vec<T> {
+        self
+    }
+}

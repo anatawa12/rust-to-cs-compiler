@@ -107,3 +107,35 @@ pub fn test_str_ops() {
     assert!("b" > "abc");
     assert!("\u{3042}" > "z");
 }
+
+// `AsRef` arguments: `impl AsRef<Path>`, the blanket impl for `&T`, and `AsRef<str>` / `AsRef<[u8]>`
+fn path_len(path: impl AsRef<Path>) -> usize {
+    path.as_ref().as_os_str().len()
+}
+
+fn total_len<S: AsRef<str>>(items: &[S]) -> usize {
+    items.iter().map(|s| s.as_ref().len()).sum()
+}
+
+fn first_byte(bytes: impl AsRef<[u8]>) -> u8 {
+    bytes.as_ref()[0]
+}
+
+#[cfg_attr(test, test)]
+pub fn test_as_ref() {
+    let owned = PathBuf::from("a/b");
+    assert!(path_len("abc") == 3);
+    assert!(path_len(String::from("abcd")) == 4);
+    assert!(path_len(&owned) == 3);
+    assert!(path_len(owned.join("c")) == 5);
+    assert!(owned.join(Path::new("d")).starts_with("a"));
+    assert!(PathBuf::from(&String::from("x/y")) == Path::new("x").join("y"));
+    assert!(total_len(&["ab", "c"]) == 3);
+    assert!(total_len(&[String::from("abc")]) == 3);
+    assert!(first_byte("A") == b'A');
+    assert!(first_byte(vec![7u8]) == 7);
+    let mut buf = PathBuf::from("dir");
+    buf.push("file");
+    buf.set_extension("txt");
+    assert!(buf.to_str() == Some("dir/file.txt"));
+}

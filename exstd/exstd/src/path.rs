@@ -1,6 +1,7 @@
 use crate::ffi::{OsStr, OsString};
 use crate::path::platform::{MAIN_SEPARATOR_STR, is_sep_byte, is_verbatim_sep};
 use excore::fmt;
+use excore::convert::AsRef;
 use std::ops::Deref;
 
 mod platform;
@@ -122,12 +123,16 @@ pub struct Path {
 impl Path {
     #[cfg_attr(r2cs, r2cs_native)]
     #[allow(clippy::unconditional_recursion)]
-    pub fn new(s: &OsStr) -> &Path {
-        Self::new(s)
+    fn from_inner(s: &OsStr) -> &Path {
+        Self::from_inner(s)
     }
 }
 
 impl Path {
+    pub fn new<S: AsRef<OsStr> + ?Sized>(s: &S) -> &Path {
+        Path::from_inner(s.as_ref())
+    }
+
     pub fn to_str(&self) -> Option<&str> {
         self.inner.to_str()
     }
@@ -170,13 +175,13 @@ impl Path {
         }
     }
 
-    pub fn join(&self, other: &Path) -> PathBuf {
+    pub fn join<P: AsRef<Path>>(&self, path: P) -> PathBuf {
         let mut buf = self.to_path_buf();
-        buf.push(other);
+        buf.push(path);
         buf
     }
 
-    pub fn with_extension(&self, extension: &mut OsStr) -> PathBuf {
+    pub fn with_extension<S: AsRef<OsStr>>(&self, extension: S) -> PathBuf {
         let mut buf = self.to_path_buf();
         buf.set_extension(extension);
         buf
@@ -213,12 +218,15 @@ impl Path {
             .and_then(|(before, after)| before.or(after))
     }
 
-    pub fn starts_with(&self, base: &Path) -> bool {
-        iter_after(self.components(), base.components()).is_some()
+    pub fn starts_with<P: AsRef<Path>>(&self, base: P) -> bool {
+        iter_after(self.components(), base.as_ref().components()).is_some()
     }
 
-    pub fn strip_prefix(&self, base: &Path) -> Result<&Path, StripPrefixError> {
-        iter_after(self.components(), base.components())
+    pub fn strip_prefix<P>(&self, base: P) -> Result<&Path, StripPrefixError>
+    where
+        P: AsRef<Path>,
+    {
+        iter_after(self.components(), base.as_ref().components())
             .map(|c| c.as_path())
             .ok_or(StripPrefixError(()))
     }
@@ -351,7 +359,11 @@ impl PathBuf {
         self.inner
     }
 
-    pub fn push(&mut self, path: &Path) {
+    pub fn push<P: AsRef<Path>>(&mut self, path: P) {
+        self._push(path.as_ref())
+    }
+
+    fn _push(&mut self, path: &Path) {
         // in general, a separator is needed if the rightmost byte is not a separator
         let buf = self.inner.as_encoded_bytes();
         let mut need_sep = buf.last().map(|c| !is_sep_byte(*c)).unwrap_or(false);
@@ -438,12 +450,11 @@ impl PathBuf {
         }
     }
 
-    pub fn joined(mut self, component: &Path) -> PathBuf {
-        self.push(component);
-        self
+    pub fn set_extension<S: AsRef<OsStr>>(&mut self, extension: S) -> bool {
+        self._set_extension(extension.as_ref())
     }
 
-    pub fn set_extension(&mut self, extension: &mut OsStr) -> bool {
+    fn _set_extension(&mut self, extension: &OsStr) -> bool {
         validate_extension(extension);
 
         let file_stem = match self.file_stem() {
@@ -483,9 +494,6 @@ fn validate_extension(extension: &OsStr) {
     }
 }
 
-// hand-written (`Std/Std.cs`), with the values of the types that implement `AsRef<OsStr>`
-// TODO: `T: AsRef<OsStr>` as a witness
-#[cfg_attr(r2cs, r2cs_native)]
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for PathBuf {
     fn from(value: &T) -> Self {
         Self::from(OsString::from(value))
@@ -518,9 +526,51 @@ impl Deref for PathBuf {
     }
 }
 
+impl AsRef<OsStr> for Path {
+    fn as_ref(&self) -> &OsStr {
+        &self.inner
+    }
+}
+
+impl AsRef<OsStr> for PathBuf {
+    fn as_ref(&self) -> &OsStr {
+        self.inner.as_os_str()
+    }
+}
+
+impl AsRef<Path> for Path {
+    fn as_ref(&self) -> &Path {
+        self
+    }
+}
+
+impl AsRef<Path> for OsStr {
+    fn as_ref(&self) -> &Path {
+        Path::new(self)
+    }
+}
+
+impl AsRef<Path> for OsString {
+    fn as_ref(&self) -> &Path {
+        Path::new(self)
+    }
+}
+
+impl AsRef<Path> for str {
+    fn as_ref(&self) -> &Path {
+        Path::new(self)
+    }
+}
+
+impl AsRef<Path> for String {
+    fn as_ref(&self) -> &Path {
+        Path::new(self)
+    }
+}
+
 impl AsRef<Path> for PathBuf {
     fn as_ref(&self) -> &Path {
-        self.deref()
+        self
     }
 }
 

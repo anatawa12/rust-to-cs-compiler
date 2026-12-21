@@ -9,7 +9,7 @@ namespace r2CsRuntime.Tests;
 public class CustomIteratorTest
 {
     private static IEnumerator<PathMod.s_Component> Components(string path) =>
-        PathMod.s_Path.m_New(Str(path)).m_Components();
+        PathMod.s_Path.Of(Str(path)).m_Components();
 
     private static string Describe(PathMod.s_Component component) => component.Value switch
     {

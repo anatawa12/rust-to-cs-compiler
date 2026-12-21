@@ -141,7 +141,7 @@ public sealed class InstallerTest : IDisposable
 
     private bool Install(VpaiConfig config, string? editorUnity = "2022.3.22f1")
     {
-        var installer = new Installer(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.m_New(S(Env))),
+        var installer = new Installer(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.Of(S(Env))),
             new NetHttpClient(_client), Project, _ui);
         return TestTasks.Run(() => installer.Install(config, editorUnity));
     }

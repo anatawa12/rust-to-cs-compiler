@@ -55,3 +55,9 @@ pub mod traits {
         unimplemented!()
     }
 }
+
+impl crate::convert::AsRef<[u8]> for str {
+    fn as_ref(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}

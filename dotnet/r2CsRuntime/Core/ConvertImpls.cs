@@ -51,6 +51,12 @@ public static partial class crt_Alloc
             public RustStr m_Default() => Helpers.Str("");
         }
 
+        // `impl<T: ?Sized> AsRef<T> for Box<T>`: `Box<T>` is `T` in C#
+        public struct Impl_Core_Convert_AsRef_T_for_Box_T<P_T> : crt_Core.mod_Convert.t_AsRef<P_T, P_T>
+        {
+            public P_T m_AsRef(P_T self) => self;
+        }
+
         public static partial class mod_Convert
         {
             // `impl From<&str> for Box<str>`: immutable in C#

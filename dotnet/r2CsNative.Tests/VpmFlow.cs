@@ -55,7 +55,7 @@ public sealed class VpmFlow : IDisposable
         Directory.Delete(_root, true);
     }
 
-    public static s_Path P(string path) => s_Path.m_New(S(path));
+    public static s_Path P(string path) => s_Path.Of(S(path));
 
     public static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 

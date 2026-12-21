@@ -8,12 +8,12 @@ public class SmallCratesTest
     [Fact]
     public void FromHexChecksLength()
     {
-        var ok = new ArrayType<byte>(2).m_FromHex(Str("0aFf"));
+        var ok = new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aFf"));
         Assert.True(ok.Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError>.v_Ok { f_0: [0x0a, 0xff] });
-        Assert.True(new ArrayType<byte>(3).m_FromHex(Str("0aff")).m_IsErr());
-        Assert.True(new ArrayType<byte>(1).m_FromHex(Str("0aff")).m_IsErr());
-        Assert.True(new ArrayType<byte>(2).m_FromHex(Str("0afg")).m_IsErr());
-        Assert.True(new ArrayType<byte>(2).m_FromHex(Str("0af")).m_IsErr());
+        Assert.True(new ArrayType<byte>(3).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
+        Assert.True(new ArrayType<byte>(1).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
+        Assert.True(new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0afg")).m_IsErr());
+        Assert.True(new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0af")).m_IsErr());
     }
 
     [Fact]

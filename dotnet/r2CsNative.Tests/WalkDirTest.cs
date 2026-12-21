@@ -17,7 +17,7 @@ public sealed class WalkDirTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_PathBuf P(string path) => default(crt_Std.mod_Path.Impl_Core_Convert_From_Ref_T_for_PathBuf<RustStr>).m_From(((crt_Alloc.mod_String.s_String)path).m_AsStr());
+    private static s_PathBuf P(string path) => default(crt_Std.mod_Path.Impl_Core_Convert_From_Ref_T_for_PathBuf<RustStr, crt_Std.mod_Ffi.mod_OsStr.Impl_Core_Convert_AsRef_OsStr_for_str>).m_From(((crt_Alloc.mod_String.s_String)path).m_AsStr());
 
     [Fact]
     public void WalksAllEntries()
@@ -29,7 +29,7 @@ public sealed class WalkDirTest : IDisposable
         Logging.Logger = (level, message) => { if (level == Logging.Level.Warn) lock (warnings) warnings.Add(message); };
         try
         {
-            var io = DefaultProjectIo.m_New(s_Path.m_New(((crt_Alloc.mod_String.s_String)_root).m_AsStr()));
+            var io = DefaultProjectIo.m_New(s_Path.Of(((crt_Alloc.mod_String.s_String)_root).m_AsStr()));
             var stream = crt_VrcGetVpm.mod_Utils.m_WalkDirRelative<DefaultProjectIo, DirEntry, ReadDir, FileStream, IoWitness, DirEntryWitness>(io, new[] { P("Assets"), P("Missing") }.AsEnumerable().GetEnumerator());
             var found = TestTasks.Run(async () =>
             {
@@ -38,7 +38,7 @@ public sealed class WalkDirTest : IDisposable
                 {
                     // the caller may change the path it gets
                     var text = path.m_Deref().m_ToStringLossy().ToString();
-                    path.m_SetExtension(Str("changed"));
+                    path.m_SetExtension<RustStr, crt_Std.mod_Ffi.mod_OsStr.Impl_Core_Convert_AsRef_OsStr_for_str>(Str("changed"));
                     var meta = await entry.m_Metadata();
                     result.Add((text.Replace('\\', '/'), meta.Value is crt_Core.mod_Result.s_Result<crt_VrcGetVpm.mod_Io.s_Metadata, crt_Core.mod_Io.mod_Error.s_Error>.v_Ok { f_0: var m } && m.m_IsDir()));
                 }

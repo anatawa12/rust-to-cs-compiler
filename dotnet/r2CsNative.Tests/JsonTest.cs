@@ -34,7 +34,7 @@ public sealed class JsonTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.m_New(S(path));
+    private static s_Path P(string path) => s_Path.Of(S(path));
     private static RustStr S(string text) => ((s_String)text).m_AsStr();
     private string Full(string path) => Path.Combine(_root, path);
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);

@@ -81,7 +81,7 @@ public partial class crt_VrcGetVpm
                         continue;
                     }
 
-                    var newRelativePath = step.Relative.m_Deref().m_Join(default(WD).m_FileName(entry));
+                    var newRelativePath = step.Relative.m_Deref().m_Join<crt_Std.mod_Ffi.mod_OsStr.s_OsString, crt_Std.mod_Path.Impl_Core_Convert_AsRef_Path_for_OsString>(default(WD).m_FileName(entry));
                     // now_or_never: a file type not known right away is checked by reading it as a directory
                     var fileType = default(WD).m_FileType(entry);
                     var awaiter = fileType.GetAwaiter();

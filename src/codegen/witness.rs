@@ -122,7 +122,7 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["hash"], "Hash" | "Hasher")
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
                 | ("crt_Core", ["default"], "Default")
-                | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto")
+                | ("crt_Core", ["convert"], "From" | "Into" | "TryFrom" | "TryInto" | "AsRef" | "AsMut")
                 | ("crt_Core", ["str", "traits"], "FromStr")
                 | ("crt_Core", ["fmt"], "Display" | "Debug")
                 | ("crt_Core", ["error"], "Error")

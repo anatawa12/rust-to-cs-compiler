@@ -230,3 +230,15 @@ impl excore::fmt::Debug for String {
         excore::fmt::Debug::fmt(self.as_str(), f)
     }
 }
+
+impl excore::convert::AsRef<str> for String {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl excore::convert::AsRef<[u8]> for String {
+    fn as_ref(&self) -> &[u8] {
+        self.as_str().as_bytes()
+    }
+}

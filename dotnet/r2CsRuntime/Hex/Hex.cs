@@ -67,9 +67,7 @@ public static class crt_Hex
 public static class HexArrayExt
 {
     // `impl<const N: usize> FromHex for [u8; N]`
-    extension(ArrayType<byte> self)
-    {
-        public crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError> m_FromHex(RustStr hex) =>
-            crt_Hex.Decode(hex.m_AsBytes(), self.Length);
-    }
+    public static crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError> m_FromHex<T, W_T_AsRef>(this ArrayType<byte> self, T hex)
+        where W_T_AsRef : struct, crt_Core.mod_Convert.t_AsRef<T, Slice<byte>> =>
+        crt_Hex.Decode(default(W_T_AsRef).m_AsRef(hex), self.Length);
 }
