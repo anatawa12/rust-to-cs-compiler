@@ -29,6 +29,7 @@ pub enum ErrorKind {
     AlreadyExists,
     IsADirectory,
     Interrupted,
+    WriteZero,
     InvalidInput,
     InvalidData,
     UnexpectedEof,

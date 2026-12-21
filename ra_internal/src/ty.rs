@@ -9,7 +9,7 @@ use hir_def::{GenericParamId, HasModule, TypeAliasId};
 use hir_ty::db::HirDatabase;
 use hir_ty::next_solver::{
     AliasTy, Clause, ClauseKind, DbInterner, EarlyBinder, ErrorGuaranteed, GenericArg, GenericArgs,
-    TraitAssocTyId, TraitRef, Ty, TyKind, Unnormalized,
+    Region, TraitAssocTyId, TraitRef, Ty, TyKind, Unnormalized,
 };
 use rustc_type_ir::inherent::{BoundExistentialPredicates as _, GenericArg as _, IntoKind};
 use rustc_type_ir::{AliasTyKind, Interner, Upcast};
@@ -98,8 +98,28 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
         args: &[hir::Type<'db>],
         alias: hir::TypeAlias,
     ) -> Option<hir::Type<'db>> {
+        // the bound regions of an enclosing binder (`&'f [u8]` of `for<'f> FnOnce(&'f [u8])`)
+        // cannot be normalized with; the regions do not matter to the C# type
+        let interner = DbInterner::new_no_crate(db);
+        let args = (args.iter())
+            .map(|arg| {
+                let ty = arg.ns_ty().map_bound(|ty| {
+                    rustc_type_ir::fold_regions(interner, ty, |region, depth| {
+                        match region.kind() {
+                            rustc_type_ir::RegionKind::ReBound(rustc_type_ir::BoundVarIndexKind::Bound(index), _)
+                                if index >= depth =>
+                            {
+                                Region::new_erased(interner)
+                            }
+                            _ => region,
+                        }
+                    })
+                });
+                hir::Type::from_ty_owner(ty, arg.owner_id())
+            })
+            .collect::<Vec<_>>();
         #[allow(clippy::disallowed_methods)]
-        let normalized = self.normalize_trait_assoc_type(db, args, alias)?;
+        let normalized = self.normalize_trait_assoc_type(db, &args, alias)?;
         Some(normalized.with_owner_of(self))
     }
 

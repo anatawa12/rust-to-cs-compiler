@@ -84,11 +84,27 @@ fn resolve_assoc_of_impl_impl<'db>(
         self_ty => {
             let env = assoc_type.env(db);
             let infcx = interner.infer_ctxt().build(TypingMode::non_body_analysis());
-            let ty = assoc_type.ns_ty().skip_binder();
+            // the lifetimes not given to `hir::Type::instantiate` are error regions, which do not
+            // unify with the lifetimes of the impls: make them inference variables
+            let ty = rustc_type_ir::fold_regions(interner, assoc_type.ns_ty().skip_binder(), |region, _| {
+                if matches!(region.kind(), rustc_type_ir::RegionKind::ReError(_)) {
+                    infcx.next_region_var(hir_ty::Span::Dummy)
+                } else {
+                    region
+                }
+            });
             let normalized = infcx
                 .at(&ObligationCause::dummy(), env.param_env)
                 .deeply_normalize(ty)
                 .unwrap_or(ty);
+            let normalized = infcx.resolve_vars_if_possible(normalized);
+            let normalized = rustc_type_ir::fold_regions(interner, normalized, |region, _| {
+                if matches!(region.kind(), rustc_type_ir::RegionKind::ReVar(_)) {
+                    Region::error(interner)
+                } else {
+                    region
+                }
+            });
             if matches!(normalized.kind(), TyKind::Alias(_)) {
                 panic!("{self_ty:?} = {}", assoc_type.debug_display(db));
             }

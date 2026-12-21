@@ -711,8 +711,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         value_cs: Code,
         else_gen: impl FnOnce(&EirEmitter<'g, 'db>, &mut Code),
     ) {
+        let is_unit = matches!(pat, eir::Pat::TuplePat(tuple) if tuple.fields().next().is_none());
         if let eir::Pat::WildcardPat(_) = pat {
             // a discard: `var _ = ..` declares a variable named `_`, which cannot be declared twice
+            out.w("_ = ").w(value_cs).wln(";");
+        } else if is_unit {
+            // `let () = ..`: C# has no pattern for the empty tuple, which always matches
             out.w("_ = ").w(value_cs).wln(";");
         } else if self.is_cs_supported_decl(pat) {
             out.w(self.emit_pattern_ast(pat))
@@ -745,8 +749,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     fn is_cs_supported_decl(&self, pat: &eir::Pat) -> bool {
-        if let eir::Pat::IdentPat(_) = pat {
-            return true;
+        if let eir::Pat::IdentPat(ident) = pat {
+            // `c @ b'0'..=b'9'` is refutable
+            return ident.pat().is_none();
         } else if let eir::Pat::WildcardPat(_) = pat {
             return true;
         }

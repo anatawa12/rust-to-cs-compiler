@@ -298,8 +298,12 @@ impl<'db> CodeGenerator<'db> {
         for f in (trait_.items(db).iter())
             .filter_map(|x| x.as_function())
             .filter(|f| !implemented_fns.contains(f.name(db).symbol()))
-            // the private API of another crate, which its ex crate does not have
-            .filter(|&f| hir::HasCrate::krate(&trait_, db) == hir::HasCrate::krate(&impl_, db) || !is_doc_hidden(f, db))
+            // the private API or the unstable methods of another crate, which its ex crate does
+            // not have
+            .filter(|&f| {
+                hir::HasCrate::krate(&trait_, db) == hir::HasCrate::krate(&impl_, db)
+                    || !(is_doc_hidden(f, db) || f.is_unstable(db))
+            })
         {
             self.emit_wrapper_fn(out, &trait_ref, f, impl_, &defaults, CsFunctionType::Witness);
         }

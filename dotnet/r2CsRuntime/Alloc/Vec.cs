@@ -55,7 +55,7 @@ public static partial class crt_Alloc
             IEnumerator<P_T> IEnumerable<P_T>.GetEnumerator() => m_Iter();
             IEnumerator IEnumerable.GetEnumerator() => m_Iter();
             
-            public void m_Push(P_T value)
+            public partial void m_Push(P_T value)
             {
                 m_Reserve(1);
                 body[length++] = value;

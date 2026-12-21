@@ -63,7 +63,8 @@ impl<'db> CodeGenerator<'db> {
         if matches!(
             self.crate_cs_name(trait_.krate(db)).as_str(),
             "crt_Core" | "crt_Alloc" | "crt_Std"
-        ) {
+        ) && !self.is_io_write(trait_)
+        {
             return false;
         }
         // a trait in a hand-written module keeps the representation of the hand-written C#
@@ -95,6 +96,21 @@ impl<'db> CodeGenerator<'db> {
         // witness too: an interface would extend the witness interface.
         !trait_.items(db).iter().all(|x| x.as_type_alias().is_some())
             || self.has_witness_super_trait(trait_)
+    }
+
+    /// Whether the trait is `core::io::Write` of the real core or of excore. It is a witness: the
+    /// hand-written runtime does not use it, and `Vec<u8>` implements it, which a C# class
+    /// `s_Vec<P_T>` cannot implement as an interface only for `byte`.
+    fn is_io_write(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        let module = trait_.module(db);
+        let path = (module.path_to_root(db).into_iter().rev())
+            .filter_map(|m| m.name(db))
+            .map(|n| n.as_str().to_owned())
+            .collect::<Vec<_>>();
+        self.crate_cs_name(trait_.krate(db)) == "crt_Core"
+            && path == ["io", "write"]
+            && trait_.name(db).as_str() == "Write"
     }
 
     /// Whether a supertrait of the trait is a witness trait.
@@ -318,7 +334,12 @@ impl<'db> CodeGenerator<'db> {
         {
             return self.dyn_witness_impl_cs(trait_, args);
         }
-        match select_trait_impl(db, goal.trait_, &goal.args) {
+        // the associated types of concrete types (`<Value as IntoDeserializer>::Deserializer` of
+        // the bounds of the associated types) are proven by the impls of the types they are
+        let args = (goal.args.iter())
+            .map(|arg| arg.resolve_associated_type(db))
+            .collect::<Vec<_>>();
+        match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => {
                 self.unsupported_witness(goal, "no impl or where clause proves it")

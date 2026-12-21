@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 mod ignored_any;
 mod impls;
+pub mod value;
 
 pub use self::ignored_any::IgnoredAny;
 pub use std::error::Error as StdError;
@@ -124,6 +125,12 @@ impl<'a> Display for Unexpected<'a> {
             Unexpected::Other(other) => formatter.write_str(other),
         }
     }
+}
+
+pub trait IntoDeserializer<'de, E: Error = value::Error> {
+    type Deserializer: Deserializer<'de, Error = E>;
+
+    fn into_deserializer(self) -> Self::Deserializer;
 }
 
 pub trait Expected {

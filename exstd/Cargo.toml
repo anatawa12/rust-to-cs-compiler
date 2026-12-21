@@ -5,5 +5,7 @@ members = [
     "exstd",
     "exindexmap",
     "exserde_core",
+    "exserde_json",
+    "exserde_path_to_error",
 ]
 resolver = "3"

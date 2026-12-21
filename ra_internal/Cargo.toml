@@ -17,3 +17,4 @@ salsa-macros.workspace = true
 
 tracing.workspace = true
 itertools.workspace = true
+either = "1.15.0"

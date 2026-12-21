@@ -38,6 +38,10 @@ transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated
 rm -f dotnet/r2CsFixture.Tests/Generated/*.cs
+# TODO: exserde_json replaces the hand-written dotnet/r2CsRuntime/SerdeJson/SerdeJson.cs, which the
+#  current vrc-get-vpm needs, when vrc-get-vpm is switched to vpai-fork-on-master: until then only
+#  the fixtures build it
+transpile exstd/exserde_json exserde_json dotnet/r2CsFixture.Tests/Generated/exserde_json.cs
 for fixture in tests/fixtures/run/*/; do
   name=$(basename "$fixture")
   ./target/release/rust-to-cs-compiler --manifest-path="$fixture/Cargo.toml" --crate-name="$name" \

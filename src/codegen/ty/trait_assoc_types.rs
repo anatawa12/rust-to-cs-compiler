@@ -23,7 +23,8 @@ pub fn collect_own_assoc_types<'db>(
     let def = hir::GenericDef::from(trait_);
     let params = generic_types(&def.params0(db)).collect::<Vec<_>>();
     let self_param = params[0];
-    let identity = params.iter().map(|x| x.ty(db)).collect();
+    // the arguments of the trait other than `Self`, as in `trait_bounds_with_args`
+    let identity = params.iter().skip(1).map(|x| x.ty(db)).collect();
     collect_assoc_type_params_impl(self_param, vec![(trait_, identity)], self_param.ty(db), db)
 }
 

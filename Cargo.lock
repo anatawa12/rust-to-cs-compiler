@@ -1407,6 +1407,7 @@ dependencies = [
 name = "ra_internal"
 version = "0.1.0"
 dependencies = [
+ "either",
  "itertools",
  "ra-ap-rustc_next_trait_solver",
  "ra-ap-rustc_type_ir",

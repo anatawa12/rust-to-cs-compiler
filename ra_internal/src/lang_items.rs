@@ -219,6 +219,9 @@ our_lang_items! {
 
     // url
     Url = url::Url as Struct;
+
+    // core::fmt
+    FmtArguments = std::fmt::Arguments as Struct;
 }
 
 lang_item_wrapper! {

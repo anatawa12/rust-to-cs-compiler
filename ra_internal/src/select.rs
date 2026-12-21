@@ -1,7 +1,9 @@
 use crate::internal::TyFromType;
 use hir_def::GenericParamId;
 use hir_ty::Span;
+use either::Either;
 use hir_ty::db::HirDatabase;
+use hir_ty::method_resolution::TraitImpls;
 use hir_ty::next_solver::infer::DbInternerInferExt;
 use hir_ty::next_solver::infer::traits::{Obligation, ObligationCause};
 use hir_ty::next_solver::obligation_ctxt::ObligationCtxt;
@@ -39,7 +41,7 @@ pub fn select_trait_impl<'db>(
     let trait_id: hir_def::TraitId = trait_.into();
 
     let mut found = None;
-    for impl_ in hir::Impl::all_for_trait(db, trait_) {
+    for impl_ in impls_for_trait(db, trait_, &args[0]) {
         let impl_id = AnyImplId::from(impl_);
         // opaque types (`impl Trait`) stay opaque: in C# they are the types of their bounds, and
         // revealing them gives the hidden types, which may not be inferred
@@ -102,4 +104,30 @@ pub fn select_trait_impl<'db>(
     }
 
     found.unwrap_or(TraitSelection::NoImpl)
+}
+
+/// `hir::Impl::all_for_trait`, with the impls in the blocks around the self type: hir looks only in
+/// the blocks around the trait, which misses `impl Visitor for V` of a `struct V` in a function.
+fn impls_for_trait<'db>(
+    db: &'db dyn HirDatabase,
+    trait_: hir::Trait,
+    self_ty: &hir::Type<'db>,
+) -> Vec<hir::Impl> {
+    let mut all = hir::Impl::all_for_trait(db, trait_);
+    let Some(adt) = self_ty.strip_references().as_adt() else {
+        return all;
+    };
+    let module: hir_def::ModuleId = adt.module(db).into();
+    let trait_id: hir_def::TraitId = trait_.into();
+    for block in std::iter::successors(module.block(db), |block| block.module(db).block(db)) {
+        if let Some(impls) = TraitImpls::for_block(db, block) {
+            impls.for_trait(trait_id, |impls| match impls {
+                Either::Left(impls) => all.extend(impls.iter().copied().map(hir::Impl::from)),
+                Either::Right(impls) => all.extend(impls.iter().copied().map(hir::Impl::from)),
+            });
+        }
+    }
+    all.sort_by_key(|impl_| format!("{impl_:?}"));
+    all.dedup();
+    all
 }

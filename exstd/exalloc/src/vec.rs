@@ -18,6 +18,11 @@ impl<T> Vec<T> {
     }
 
     #[cfg_attr(r2cs, r2cs_native)]
+    pub fn push(&mut self, value: T) {
+        self._field.push(value)
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
     pub fn as_slice(&self) -> &[T] {
         self._field.as_slice()
     }

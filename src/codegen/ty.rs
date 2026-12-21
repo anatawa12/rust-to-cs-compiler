@@ -335,6 +335,9 @@ impl<'db> CodeGenerator<'db> {
             Some(self.rust_type_to_cs(inner))
         } else if Some(adt) == self.lang_items.Url().map(Into::into) {
             Some("System.Uri".to_string())
+        } else if Some(adt) == self.lang_items.FmtArguments().map(Into::into) {
+            // `format_args!` is emitted as a formatted string
+            Some("crt_Alloc.mod_String.s_String".to_string())
         } else {
             None
         }
