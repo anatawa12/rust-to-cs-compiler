@@ -14,6 +14,10 @@
 //!   io traits of futures, ...), and their extension traits (`Itertools: Iterator`),
 //! - the traits of r2cs_native modules, marker traits, and a few traits not supported yet.
 //!
+//! `dyn Trait` of a witness trait is `d_Trait<..>`, an interface whose methods take no `self`.
+//! A value coerced to it is wrapped with its witness in `d_Trait<..>.Of<P_Self, W>`, and
+//! `Impl_Trait_for_Dyn_Trait<..>` is the witness of `dyn Trait` itself.
+//!
 //! TODO: witnesses for the traits of std, which needs the hand-written runtime to provide witness
 //! structs.
 
@@ -296,10 +300,10 @@ impl<'db> CodeGenerator<'db> {
         if self.witness_env.borrow().iter().any(|env| env.contains(&name)) {
             return name;
         }
-        if let Some(trait_) = goal.self_ty().as_dyn_trait()
+        if let Some((trait_, args)) = goal.self_ty().as_dyn_trait_with_args()
             && trait_ == goal.trait_
         {
-            return format!("{}.DynImpl", self.cs_path_with_args(goal.trait_, goal.args.clone()));
+            return self.dyn_witness_impl_cs(trait_, args);
         }
         match select_trait_impl(db, goal.trait_, &goal.args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
@@ -308,6 +312,54 @@ impl<'db> CodeGenerator<'db> {
             }
             TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
         }
+    }
+
+    /// Why `dyn Trait` of the witness trait cannot be represented by `d_Trait`, if it cannot.
+    pub fn dyn_witness_unsupported(&self, trait_: hir::Trait) -> Option<&'static str> {
+        let db = self.db;
+        if !trait_.dyn_compatibility_violations(db).is_empty() {
+            return Some("the trait is not dyn compatible");
+        }
+        let self_param = generic_types(&hir::GenericDef::from(trait_).params0(db)).next().unwrap();
+        if (self_param.trait_bounds_with_args(db).into_iter())
+            .any(|(super_trait, _)| super_trait != trait_ && self.is_witness_trait(super_trait))
+        {
+            return Some("supertraits of a trait object are not supported yet");
+        }
+        for item in trait_.items(db) {
+            match item {
+                hir::AssocItem::Function(f) => {
+                    if !f.has_self_param(db) || item.includes_self_sized_bounds(db) {
+                        return Some("methods without `self` or with `Self: Sized` are not supported yet");
+                    }
+                }
+                _ => return Some("associated types and consts of a trait object are not supported yet"),
+            }
+        }
+        None
+    }
+
+    /// `d_Trait<args>`: the C# type of `dyn Trait<args>` of a witness trait (`args` without
+    /// `Self`).
+    pub fn dyn_witness_iface_cs(&self, trait_: hir::Trait, args: Vec<hir::Type<'db>>) -> String {
+        let mut path = self.module_class_cs(trait_.module(self.db));
+        path.push('.');
+        path.push_str(&super::names::dyn_trait_name(trait_.name(self.db).as_str()));
+        super::generic_args(path, args.iter().map(|x| self.rust_type_to_cs(x)))
+    }
+
+    /// The name of the witness struct of `dyn Trait`, as the name of an impl for it.
+    pub fn dyn_witness_impl_name(&self, trait_: hir::Trait) -> String {
+        let name = trait_.name(self.db);
+        format!("Impl_{0}_for_Dyn_{0}", name.as_str())
+    }
+
+    /// The C# type of the witness of `dyn Trait<args>: Trait<args>`.
+    pub fn dyn_witness_impl_cs(&self, trait_: hir::Trait, args: Vec<hir::Type<'db>>) -> String {
+        let mut path = self.module_class_cs(trait_.module(self.db));
+        path.push('.');
+        path.push_str(&self.dyn_witness_impl_name(trait_));
+        super::generic_args(path, args.iter().map(|x| self.rust_type_to_cs(x)))
     }
 
     /// The C# type of the witness struct of an impl with the given type arguments.

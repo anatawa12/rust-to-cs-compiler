@@ -315,14 +315,7 @@ impl<'db> CodeGenerator<'db> {
         }
         let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
         let (tp_names, _) = self.generic_def_params_cs(f.into());
-        let params = (f.params_without_self(db).iter().enumerate())
-            .map(|(i, param)| {
-                (param.name(db))
-                    .map(|n| names::local_name(n.as_str(), 0))
-                    .unwrap_or_else(|| format!("p_{i}"))
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let params = self.param_names_cs(f).join(", ");
         let target = if f.has_self_param(db) { "self" } else { class_cs };
         self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
         out.wln("");

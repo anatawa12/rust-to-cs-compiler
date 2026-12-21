@@ -16,9 +16,9 @@ pub fn trait_name(rust_name: &str) -> String {
     format!("t_{}", pascal(rust_name))
 }
 
-/// Dyn-capable trait interface (with static member support).
+/// The interface of `dyn Trait` of a witness trait (see `witness`).
 pub fn dyn_trait_name(rust_name: &str) -> String {
-    format!("T_{}", pascal(rust_name))
+    format!("d_{}", pascal(rust_name))
 }
 
 /// Enum variant name within an enum class.

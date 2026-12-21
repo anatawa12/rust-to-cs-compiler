@@ -22,7 +22,6 @@ impl<'db> CodeGenerator<'db> {
 
         let name = t.name(db);
         let cs_iface = names::trait_name(name.as_str());
-        let _cs_dyn_iface = names::dyn_trait_name(name.as_str());
 
         let (all_params, constraints) = self.generic_def_params_cs(t.into());
 
@@ -207,6 +206,107 @@ impl<'db> CodeGenerator<'db> {
 
         out.close_brace();
         out.blank_line();
+
+        if self.dyn_witness_unsupported(t).is_none() {
+            self.emit_dyn_witness_trait(out, t);
+        }
+    }
+
+    /// Emits `d_Trait`, the C# type of `dyn Trait` of a witness trait, with `d_Trait.Of`, which
+    /// wraps a value and its witness, and `Impl_Trait_for_Dyn_Trait`, the witness of `dyn Trait`
+    /// (see `witness`).
+    fn emit_dyn_witness_trait(&self, out: &mut Code, t: Trait) {
+        let db = self.db;
+        let (all_params, constraints) = self.generic_def_params_cs(t.into());
+        // the parameters of the trait without `Self`
+        let trait_params = all_params[1..].to_vec();
+        let dyn_iface = generic_args(names::dyn_trait_name(t.name(db).as_str()), &trait_params);
+        let iface = generic_args(self.trait_itf_cs(t), &all_params);
+        let methods = (t.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .filter(|&f| should_emit(f, db))
+            .collect::<Vec<_>>();
+
+        out.wln(format!("public interface {dyn_iface}"));
+        out.indent();
+        for constraint in &constraints {
+            out.w("where ").wln(constraint);
+        }
+        out.dedent();
+        out.open_brace();
+        for &f in &methods {
+            self.emit_function_signature(out, f, "", CsFunctionType::Normal, None);
+            out.wln(";");
+        }
+
+        out.wln("public sealed class Of<P_Self, W>(P_Self value) : ".to_string() + &dyn_iface);
+        out.indent();
+        out.wln(format!("where W : struct, {iface}"));
+        out.dedent();
+        out.open_brace();
+        for &f in &methods {
+            self.emit_function_signature(out, f, "", CsFunctionType::Normal, None);
+            let (tp_names, _) = self.generic_def_params_cs(f.into());
+            let args = std::iter::once("value".to_string()).chain(self.param_names_cs(f)).join(", ");
+            out.wln("");
+            out.indent();
+            out.wln(format!(
+                "=> default(W).{}{}({args});",
+                self.function_name(f),
+                self.format_generics(&tp_names)
+            ));
+            out.dedent();
+        }
+        out.close_brace();
+        out.close_brace();
+        out.blank_line();
+
+        // the witness of `dyn Trait`
+        let self_iface = generic_args(
+            self.trait_itf_cs(t),
+            std::iter::once(dyn_iface.clone()).chain(trait_params.iter().cloned()),
+        );
+        out.wln(format!(
+            "public partial struct {}{} : {self_iface}",
+            self.dyn_witness_impl_name(t),
+            self.format_generics(&trait_params)
+        ));
+        out.indent();
+        for constraint in &constraints {
+            out.w("where ").wln(constraint);
+        }
+        out.dedent();
+        out.open_brace();
+        for &f in &methods {
+            let (tp_names, _) = self.generic_def_params_cs(f.into());
+            let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+            let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+            let params = std::iter::once(format!("{dyn_iface} self"))
+                .chain(Some(self.build_param_list(f, CsFunctionType::Normal, None)).filter(|x| !x.is_empty()))
+                .join(", ");
+            let name = self.function_name(f);
+            let generics = self.format_generics(&tp_names);
+            let args = self.param_names_cs(f).join(", ");
+            out.wln(format!("public {cs_ret} {name}{generics}({params})"));
+            out.indent();
+            out.wln(format!("=> self.{name}{generics}({args});"));
+            out.dedent();
+        }
+        out.close_brace();
+        out.blank_line();
+    }
+
+    /// The C# names of the parameters of the function without `self`, as `build_param_list` names
+    /// them.
+    pub fn param_names_cs(&self, f: hir::Function) -> Vec<String> {
+        let db = self.db;
+        (f.params_without_self(db).iter().enumerate())
+            .map(|(i, param)| {
+                (param.name(db))
+                    .map(|n| names::local_name(n.as_str(), 0))
+                    .unwrap_or_else(|| format!("p_{i}"))
+            })
+            .collect()
     }
 
     pub fn emit_function(&self, out: &mut Code, f: hir::Function, impl_ctx: Option<Impl>) {

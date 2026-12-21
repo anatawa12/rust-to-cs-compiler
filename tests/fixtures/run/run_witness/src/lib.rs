@@ -269,3 +269,43 @@ pub fn test_blanket_impl() {
     assert!(describe_twice(&3u32) == 2 * (4 + 100));
     assert!(describe_twice(&Pair { a: 1u32, b: 2u32 }) == 2 * (Pair { a: 1u32, b: 2u32 }.show() + 100));
 }
+
+// a trait object of a trait of the crate, like `&dyn Expected` of serde
+trait Expect {
+    fn describe_to(&self, out: &mut String);
+}
+
+impl<T: Show> Expect for T {
+    fn describe_to(&self, out: &mut String) {
+        out.push_str(&format!("show {}", self.show()));
+    }
+}
+
+impl Expect for &str {
+    fn describe_to(&self, out: &mut String) {
+        out.push_str(self);
+    }
+}
+
+fn report(expected: &dyn Expect) -> String {
+    let mut out = String::new();
+    expected.describe_to(&mut out);
+    out
+}
+
+fn generic_report<E: Expect + ?Sized>(expected: &E) -> String {
+    let mut out = String::new();
+    out.push_str("generic ");
+    expected.describe_to(&mut out);
+    out
+}
+
+#[cfg_attr(test, test)]
+pub fn test_dyn_trait() {
+    assert!(report(&Apple { weight: 5 }) == "show 5");
+    assert!(report(&"text") == "text");
+    let expected: &dyn Expect = &3u32;
+    assert!(generic_report(expected) == "generic show 4");
+    let boxed: Box<dyn Expect> = Box::new(Apple { weight: 1 });
+    assert!(report(&*boxed) == "show 1");
+}

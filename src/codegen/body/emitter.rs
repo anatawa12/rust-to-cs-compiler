@@ -1,5 +1,6 @@
 //! Generates C# expressions and statements from Rust HIR bodies.
 
+use crate::codegen::witness::WitnessGoal;
 use super::super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::eir;
 use crate::codegen::body::eir::EirNode;
@@ -893,6 +894,45 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     #[tracing::instrument(skip_all, fields(expr_at = self.eir_sem.location(expr)))]
     fn emit_expr_str_ast_inner(&self, expr: &eir::Expr, statement: bool) -> Code {
+        let code = self.emit_expr_str_ast_uncoerced(expr, statement);
+        match self.dyn_witness_coercion(expr) {
+            Some(wrapper) => code!("new ", wrapper, "(", code, ")"),
+            None => code,
+        }
+    }
+
+    /// `d_Trait<..>.Of<T, W>` if the expression of `T` is coerced to `dyn Trait` of a witness
+    /// trait (through a reference or a `Box`), which wraps the value with its witness.
+    fn dyn_witness_coercion(&self, expr: &eir::Expr) -> Option<String> {
+        let info = self.eir_sem.type_of_expr_opt(expr)?;
+        // the pointers on both sides: `&T` to `&dyn Trait`, `Box<T>` to `Box<dyn Trait>`
+        let pointee = |ty: &hir::Type<'db>| {
+            ty.as_reference().map(|x| x.0).or_else(|| {
+                ty.as_adt_with_args().and_then(|(adt, args)| {
+                    (Some(adt) == self.cg.lang_items.OwnedBox().map(From::from))
+                        .then(|| { args }.remove(0))
+                        .flatten()
+                })
+            })
+        };
+        let (mut original, mut adjusted) = (info.original, info.adjusted?);
+        while let (Some(o), Some(a)) = (pointee(&original), pointee(&adjusted)) {
+            (original, adjusted) = (o, a);
+        }
+        let (trait_, args) = adjusted.as_dyn_trait_with_args()?;
+        if !self.cg.is_witness_trait(trait_) || original.as_dyn_trait().is_some() {
+            return None;
+        }
+        let goal = WitnessGoal::new(trait_, std::iter::once(original.clone()).chain(args.clone()).collect());
+        Some(format!(
+            "{}.Of<{}, {}>",
+            self.cg.dyn_witness_iface_cs(trait_, args),
+            self.rust_type_to_cs(&original),
+            self.cg.witness_cs(&goal)
+        ))
+    }
+
+    fn emit_expr_str_ast_uncoerced(&self, expr: &eir::Expr, statement: bool) -> Code {
         match expr {
             //Expr::Missing => "/* missing */default!".into(),
             eir::Expr::Literal(lit) => {

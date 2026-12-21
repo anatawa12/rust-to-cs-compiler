@@ -32,7 +32,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
-  - witness trait の `dyn` / `impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
+  - witness trait の `dyn Trait` は、`self` を取らないメソッドの interface `d_Trait<…>` になる。`&T` や `Box<T>` から変換するところで、値と witness を `d_Trait<…>.Of<T, W>` に包む。`dyn Trait` 自身の witness は `Impl_Trait_for_Dyn_Trait<…>`。supertrait、関連型、`Self: Sized` のメソッドを持つ trait の `dyn` と、`impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 

@@ -172,7 +172,14 @@ impl<'db> CodeGenerator<'db> {
             }
         } else if let Some(trait_) = ty.as_dyn_trait() {
             if self.is_witness_trait(trait_) {
-                return unsupported_witness_trait_value(ty, db);
+                if let Some(reason) = self.dyn_witness_unsupported(trait_) {
+                    return unsupported_type(
+                        "r2cs_unsupported_witness_trait_value",
+                        format!("`{}`: {reason}", ty.debug_display(db)),
+                    );
+                }
+                let (_, args) = ty.as_dyn_trait_with_args().unwrap();
+                return self.dyn_witness_iface_cs(trait_, args);
             }
             // dyn Trait → T_TraitName (dyn interface)
             self.trait_itf_cs(trait_)
@@ -913,9 +920,9 @@ pub fn is_omit_trait_assoc_type(db: &dyn HirDatabase, alias: hir::TypeAlias) -> 
     false
 }
 
-/// `dyn Trait` and `impl Trait` (not as a type parameter) of a witness trait: the C# types do not
-/// implement its interface.
-// TODO: a wrapper of the value and its witness
+/// `impl Trait` (not as a type parameter) of a witness trait: the C# types do not implement its
+/// interface.
+// TODO: a wrapper of the value and its witness, as `dyn Trait`
 fn unsupported_witness_trait_value<'db>(ty: &Type<'db>, db: &'db dyn HirDatabase) -> String {
     unsupported_type(
         "r2cs_unsupported_witness_trait_value",

@@ -11,7 +11,7 @@ use hir_ty::next_solver::{
     AliasTy, Clause, ClauseKind, DbInterner, EarlyBinder, ErrorGuaranteed, GenericArg, GenericArgs,
     TraitAssocTyId, TraitRef, Ty, TyKind, Unnormalized,
 };
-use rustc_type_ir::inherent::{GenericArg as _, IntoKind};
+use rustc_type_ir::inherent::{BoundExistentialPredicates as _, GenericArg as _, IntoKind};
 use rustc_type_ir::{AliasTyKind, Interner, Upcast};
 use std::hash::Hash;
 
@@ -59,6 +59,9 @@ pub trait TypeExt<'db> {
 
     /// Returns if this type is a array type. This doesn't require the length to be known unlike [`Type::as_array`]
     fn as_array_unsized(&self, db: &'db dyn HirDatabase) -> Option<hir::Type<'db>>;
+
+    /// The principal trait of `dyn Trait<A, ..>` and its arguments without `Self`.
+    fn as_dyn_trait_with_args(&self) -> Option<(hir::Trait, Vec<hir::Type<'db>>)>;
 
     // you should add members above this line. below this line is the debug utility
     /// Debug display the type with much information as possible
@@ -224,6 +227,18 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
         } else {
             None
         }
+    }
+
+    fn as_dyn_trait_with_args(&self) -> Option<(hir::Trait, Vec<hir::Type<'db>>)> {
+        let TyKind::Dynamic(bounds, _) = self.ns_ty().skip_binder().kind() else {
+            return None;
+        };
+        let principal = bounds.principal()?.skip_binder();
+        let args = (principal.args.iter())
+            .filter_map(|arg| arg.as_type())
+            .map(|ty| self.derived(ty))
+            .collect();
+        Some((hir::Trait::from(principal.def_id.0), args))
     }
 
     fn ty_string(&self, db: &'db dyn HirDatabase) -> impl std::fmt::Debug {
