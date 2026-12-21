@@ -108,7 +108,13 @@ public partial struct Slice<T> : IEnumerable<T>
         return new(_base, _offset + (int)idx, (int)(end - idx));
     }
 
-    public T Index(nuint index) => m_Get(index).m_Unwrap();
+    // a place: `a[i] = v` assigns through it
+    public ref T Index(nuint index)
+    {
+        if (index >= (nuint)_len)
+            throw new PanicException($"index out of bounds: the len is {_len} but the index is {index}");
+        return ref Array[_offset + (int)index];
+    }
     
     public IEnumerator<Slice<T>> m_Windows(nuint windowLen)
     {

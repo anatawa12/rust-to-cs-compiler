@@ -19,6 +19,7 @@ public static partial class crt_Alloc
 
             // str functions
             public RustStr m_Deref() => m_AsStr();
+            public RustStr Index(Range<nuint> range) => m_AsStr().Index(range);
             public partial void m_Push(Rune l_ch_0) => m_PushStr(l_ch_0.EncodeUtf8());
         }
     }

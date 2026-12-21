@@ -503,7 +503,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 info
             }
             eir::Expr::ReturnExpr(ret_expr) => {
-                if let Some(value_expr) = ret_expr.expr() {
+                // a unit value (`i.hash(h)` of a match arm at the tail) is a statement: the C#
+                // function returns void
+                if let Some(value_expr) = ret_expr.expr()
+                    && self.eir_sem.type_of_expr_opt(value_expr).is_some_and(|x| x.original.is_unit())
+                {
+                    let info = self.emit_expr_as_stmt_ast(out, value_expr, ExprGenOption::default());
+                    if !info.diverging {
+                        self.emit_return_void(out);
+                    }
+                    EmittedExprInfo::diverging()
+                } else if let Some(value_expr) = ret_expr.expr() {
                     out.w("return ")
                         .w(self.emit_adjusted(
                             self.emit_expr_str_ast(value_expr),
@@ -1617,7 +1627,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::ArrayRepeatExpr(repeat) => {
                 let val = self.emit_expr_str_ast(repeat.initializer());
                 let len = self.emit_expr_str_ast(repeat.repeat());
-                code!("new object[", len, "] /* fill ", val, "*/")
+                // the element is `Copy` (or a const): the copies are the C# value
+                match self.eir_sem.type_of_expr(expr).original.as_array(self.db) {
+                    Some((element, _)) => code!(
+                        "RepeatArray<",
+                        self.cg.rust_type_to_cs(&element),
+                        ">(",
+                        val,
+                        ", ",
+                        len,
+                        ")"
+                    ),
+                    None => self.unsupported(
+                        "r2cs_unsupported_array_repeat",
+                        "an array repeat expression of a type that is not an array",
+                        self.eir_sem.location(expr),
+                    ),
+                }
             }
             eir::Expr::ArrayElementListExpr(elem_list) => {
                 let Some((element, _len)) =
@@ -2372,7 +2398,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 if let Some(marker) = self.ref_mut_binding_violation(ident_pat) {
                     code!(marker, " ", cs_local_name)
                 } else if let Some(sub) = ident_pat.pat() {
-                    code!(self.emit_pattern_ast(sub), " ", cs_local_name)
+                    match sub {
+                        // a value pattern binds with `and var` (`c @ b'1'..=b'9'`): C# has no
+                        // designation after a relational or constant pattern
+                        eir::Pat::RangePat(_) | eir::Pat::LiteralPat(_) | eir::Pat::OrPat(_) => {
+                            code!("(", self.emit_pattern_ast(sub), ") and var ", cs_local_name)
+                        }
+                        _ => code!(self.emit_pattern_ast(sub), " ", cs_local_name),
+                    }
                 } else {
                     code!("var ", cs_local_name)
                 }

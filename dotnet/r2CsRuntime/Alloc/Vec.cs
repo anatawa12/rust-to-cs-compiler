@@ -224,7 +224,7 @@ public static partial class crt_Alloc
 
             // slice functions
             public Slice<P_T> Index(Range<nuint> range) => m_AsSlice().Index(range);
-            public P_T Index(nuint index) => m_AsSlice().Index(index);
+            public ref P_T Index(nuint index) => ref m_AsSlice().Index(index);
         }
     }
 }

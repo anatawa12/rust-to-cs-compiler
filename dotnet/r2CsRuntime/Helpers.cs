@@ -42,6 +42,14 @@ public static class Helpers
     public static RustStr Str(string contents) => new(System.Text.Encoding.UTF8.GetBytes(contents));
     public static crt_Alloc.mod_String.s_String Format(string contents) => (crt_Alloc.mod_String.s_String)(contents);
     public static crt_Alloc.mod_Vec.s_Vec<T> NewVec<T>(params T[] contents) => new crt_Alloc.mod_Vec.s_Vec<T>(contents);
+
+    // `[value; len]`: the value is `Copy` or a const
+    public static T[] RepeatArray<T>(T value, nuint len)
+    {
+        var array = new T[len];
+        for (var i = 0; i < array.Length; i++) array[i] = value;
+        return array;
+    }
 }
 
 public sealed class ReturnException<T> : Exception

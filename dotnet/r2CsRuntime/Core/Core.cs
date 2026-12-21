@@ -332,6 +332,10 @@ public static class ArrayExt
     extension<T>(T[] self)
     {
         public Slice<T> m_Deref() => self;
+        public Slice<T> m_AsSlice() => self;
+        // `a[i]` of an array: a place, as of a slice
+        public ref T Index(nuint index) => ref ((Slice<T>)self).Index(index);
+        public Slice<T> Index(Range<nuint> range) => ((Slice<T>)self).Index(range);
     }
 }
 
