@@ -101,6 +101,8 @@ impl<'db> CodeGenerator<'db> {
     ///   interface only for `byte`.
     /// - `Clone`.
     /// - `PartialEq`, `Eq`, `PartialOrd` and `Ord`.
+    /// - `FromIterator` and `Extend`.
+    /// - `Hash`, `Hasher`, `Borrow` and `BorrowMut`.
     fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
         let module = trait_.module(db);
