@@ -65,8 +65,6 @@ public static class BuiltinTraitsExt
 /// `Clone`, `PartialEq` and `Hash` for arrays (`[T; N]`), same as core's impls.
 public static class ArrayTraitsExt
 {
-    public static T[] m_Clone<T>(this T[] self) => Array.ConvertAll(self, TraitHelper.Clone);
-
     public static bool m_Eq<T>(this T[] self, T[] other)
     {
         if (self.Length != other.Length) return false;
@@ -104,17 +102,6 @@ internal static class OrderingHelper
 /// on the type parameter of the class, so the transpiler calls these for such values.
 public static partial class TraitHelper
 {
-    public static T Clone<T>(T value) => value switch
-    {
-        null => value,
-        _ when CloneCache<T>.Clone is { } clone => clone(value),
-        // immutable in C#, or Copy
-        string or Uri or RustStr or Rune or ValueTuple => value,
-        _ when typeof(T).IsPrimitive => value,
-        byte[] bytes => (T)(object)bytes.m_Clone(),
-        _ => throw new NotSupportedException($"Clone is not implemented for {value.GetType()}"),
-    };
-
     public static bool Eq<T>(T self, T other) => self switch
     {
         crt_Core.mod_Cmp.t_PartialEq<T> eq => eq.m_Eq(other),
@@ -169,34 +156,6 @@ public static partial class TraitHelper
             if (typeof(T) == typeof(RustStr)) return () => (T)(object)Helpers.Str("");
             return () => throw new NotSupportedException($"Default is not implemented for {typeof(T)}");
         }
-    }
-
-    // `t_Clone<T>` requires `T : t_Clone<T>`, so `value is t_Clone<T>` cannot be written.
-    // Look the impl up once per type with reflection instead.
-    private static class CloneCache<T>
-    {
-        public static readonly Func<T, T>? Clone = Create();
-
-        private static Func<T, T>? Create()
-        {
-            var implemented = Array.Exists(typeof(T).GetInterfaces(), i =>
-                i.IsGenericType
-                && i.GetGenericTypeDefinition() == typeof(crt_Core.mod_Clone.t_Clone<>)
-                && i.GetGenericArguments()[0] == typeof(T));
-            if (!implemented) return null;
-            var method = typeof(CloneOf<>).MakeGenericType(typeof(T)).GetMethod(nameof(CloneOf<Dummy>.Clone))!;
-            return (Func<T, T>)Delegate.CreateDelegate(typeof(Func<T, T>), method);
-        }
-    }
-
-    private static class CloneOf<T> where T : crt_Core.mod_Clone.t_Clone<T>
-    {
-        public static T Clone(T value) => value.m_Clone();
-    }
-
-    private sealed class Dummy : crt_Core.mod_Clone.t_Clone<Dummy>
-    {
-        public Dummy m_Clone() => this;
     }
 }
 

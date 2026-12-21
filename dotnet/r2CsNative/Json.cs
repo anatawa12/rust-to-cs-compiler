@@ -183,6 +183,21 @@ public partial class crt_VrcGetVpm
                 }
             }
 
+            // the witnesses of `#[derive(Clone)]` of the types
+            public struct Impl_Core_Clone_Clone_for_JsonValue : crt_Core.mod_Clone.t_Clone<s_JsonValue>
+            {
+                public s_JsonValue m_Clone(s_JsonValue self) => self.m_Clone();
+                public void m_CloneFrom(s_JsonValue self, s_JsonValue source) =>
+                    crt_Core.mod_Clone.t_Clone<s_JsonValue>.Defaults<Impl_Core_Clone_Clone_for_JsonValue>.m_CloneFrom(self, source);
+            }
+
+            public struct Impl_Core_Clone_Clone_for_JsonObject : crt_Core.mod_Clone.t_Clone<s_JsonObject>
+            {
+                public s_JsonObject m_Clone(s_JsonObject self) => self.m_Clone();
+                public void m_CloneFrom(s_JsonObject self, s_JsonObject source) =>
+                    crt_Core.mod_Clone.t_Clone<s_JsonObject>.Defaults<Impl_Core_Clone_Clone_for_JsonObject>.m_CloneFrom(self, source);
+            }
+
             public sealed partial class s_JsonValue : crt_Core.mod_Fmt.t_Debug
             {
                 internal readonly object? _json;

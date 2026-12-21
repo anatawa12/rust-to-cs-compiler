@@ -148,7 +148,8 @@ impl<'db> CodeGenerator<'db> {
         let cs_iface = names::trait_name(t.name(db).as_str());
         let (all_params, constraints) = self.generic_def_params_cs(t.into());
 
-        write!(out, "public interface {cs_iface}{}", self.format_generics(&all_params));
+        // partial: an r2cs_native default method is hand-written in `Defaults`
+        write!(out, "public partial interface {cs_iface}{}", self.format_generics(&all_params));
         if self.disposable_traits.contains(&t) {
             out.w(" : System.IDisposable");
         }
@@ -183,7 +184,7 @@ impl<'db> CodeGenerator<'db> {
 
         let env = self.trait_env_goals(t);
         let witness_params = self.witness_param_names(&env);
-        out.w("public static class Defaults").wln(self.format_generics(&witness_params));
+        out.w("public static partial class Defaults").wln(self.format_generics(&witness_params));
         out.indent();
         for (name, goal) in witness_params.iter().zip(&env) {
             out.w("where ").wln(self.witness_constraint_cs(name, goal));
@@ -624,6 +625,9 @@ impl<'db> CodeGenerator<'db> {
                     Some((generics, owner)) => ty.instantiate(db, generics).with_owner(owner),
                     None => ty,
                 };
+                // `P_Self` of the interface: `&mut self` of a trait-first type would be its
+                // interface
+                let ty = ty.as_reference().map_or(ty.clone(), |(inner, _)| inner);
                 format!("{} self", self.rust_type_to_cs(&ty))
             });
         explicit_self

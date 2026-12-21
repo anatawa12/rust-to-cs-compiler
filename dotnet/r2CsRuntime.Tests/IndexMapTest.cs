@@ -77,7 +77,8 @@ public class IndexMapTest
     public void CloneIsIndependent()
     {
         var map = Sample();
-        var cloned = map.m_Clone();
+        var cloned = default(crt_Indexmap.mod_Map.Impl_Core_Clone_Clone_for_IndexMap_K_V<RustStr, uint,
+            crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_Ref_T<RustStr>, crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_u32>).m_Clone(map);
         cloned.m_Insert(Str("e"), 5);
         cloned.m_ShiftRemove(Str("a"));
         Assert.Equal("a,b,c,d", Keys(map));

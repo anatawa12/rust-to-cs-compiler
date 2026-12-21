@@ -273,6 +273,16 @@ impl<'db> CodeGenerator<'db> {
                     bounds.extend(nested);
                 }
             }
+            // a builtin derive impl bounds each type parameter by its trait (`T: Clone` of
+            // `impl<T: Clone> Clone for Option<T>`), the other parameters of the trait being
+            // `Self` (`T: PartialEq<T>`)
+            if let hir::GenericDef::Impl(impl_) = def
+                && impl_.is_builtin_derive()
+                && let Some(trait_) = impl_.trait_(db)
+            {
+                let count = generic_types(&hir::GenericDef::from(trait_).params0(db)).count();
+                bounds.push((trait_, vec![param.ty(db); count]));
+            }
             for (trait_, args) in bounds {
                 goals.push(WitnessGoal::new(trait_, args));
             }

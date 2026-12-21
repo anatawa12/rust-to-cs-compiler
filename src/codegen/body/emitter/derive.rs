@@ -71,6 +71,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             hir::Adt::Union(_) => return false,
         };
         let is_enum = matches!(adt, hir::Adt::Enum(_));
+        // the method of a witness struct takes the value as its first parameter
+        let witness = self.cg.is_witness_trait(trait_);
+        let this = if witness { "self" } else { "this" };
 
         let params = base_method.params_without_self(db);
         let param_name = |i: usize| {
@@ -99,7 +102,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             (format!("d_s{vi}_{fi}"), format!("d_o{vi}_{fi}"))
                         } else {
                             let cs_field = self.field_name(&field);
-                            (format!("this.{cs_field}"), format!("{other}.{cs_field}"))
+                            (format!("{this}.{cs_field}"), format!("{other}.{cs_field}"))
                         };
                         (field, ty, s, o)
                     })
@@ -124,10 +127,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let trait_arg_count = generics.len() - base_method_own_generics(base_method, db);
         let call = |field_ty: &Type<'db>, args: Vec<Code>| -> Code {
             // A type parameter of the type cannot have the bound of the derive impl in C#
-            // (e.g. `T: Clone` of `impl<T: Clone> Clone for Foo<T>`), so dispatch at runtime.
-            if self.is_type_param_like(field_ty)
+            // (e.g. `T: Clone` of `impl<T: Clone> Clone for Foo<T>`), so dispatch at runtime. The
+            // witness of a witness trait is a type parameter of the witness struct.
+            if !witness
+                && self.is_type_param_like(field_ty)
                 && let Some(helper) = match kind {
-                    DeriveKind::Clone => Some("Clone"),
+                    // Clone is a witness trait
+                    DeriveKind::Clone => None,
                     DeriveKind::PartialEq => Some("Eq"),
                     DeriveKind::Hash => Some("Hash"),
                     DeriveKind::PartialOrd => Some("PartialCmp"),
@@ -164,7 +170,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let construct = self.construct_code(v, values);
                     match &v.self_pat {
                         Some(pat) => {
-                            out.wln(code!("if (this is ", pat, ") return ", construct, ";"))
+                            out.wln(code!("if (", this, " is ", pat, ") return ", construct, ";"))
                         }
                         None => out.wln(code!("return ", construct, ";")),
                     };
@@ -187,7 +193,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     };
                     match (&v.self_pat, &v.other_pat) {
                         (Some(s), Some(o)) => out.wln(code!(
-                            "if (this is ",
+                            "if (",
+                            this,
+                            " is ",
                             s,
                             " && ",
                             other,
@@ -220,7 +228,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     body.wln("return;");
                     match &v.self_pat {
                         Some(pat) => {
-                            out.wln(code!("if (this is ", pat, ")"));
+                            out.wln(code!("if (", this, " is ", pat, ")"));
                             out.open_brace();
                             out.w(body);
                             out.close_brace();
@@ -280,7 +288,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         code += &format!("{}", variants.len() - 1);
                         code
                     };
-                    out.wln(format!("var d_si = {};", index_of("this")));
+                    out.wln(format!("var d_si = {};", index_of(this)));
                     out.wln(format!("var d_oi = {};", index_of(&other)));
                     out.wln(code!(
                         "if (d_si != d_oi) return ",
@@ -308,7 +316,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     body.wln(code!("return ", wrap_some(ordering_value("Equal")), ";"));
                     match (&v.self_pat, &v.other_pat) {
                         (Some(s), Some(o)) => {
-                            out.wln(code!("if (this is ", s, " && ", other, " is ", o, ")"));
+                            out.wln(code!("if (", this, " is ", s, " && ", other, " is ", o, ")"));
                             out.open_brace();
                             out.w(body);
                             out.close_brace();
@@ -401,7 +409,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     }
                     match &v.self_pat {
                         Some(pat) => {
-                            out.wln(code!("if (this is ", pat, ")"));
+                            out.wln(code!("if (", this, " is ", pat, ")"));
                             out.open_brace();
                             out.w(body);
                             out.close_brace();

@@ -10,6 +10,14 @@ namespace VrcGetVpm;
 // and `\` is an error instead of `/`.
 public static class crt_Url
 {
+    // `#[derive(Clone)]` of `Url`: immutable in C#
+    public struct Impl_Core_Clone_Clone_for_Url : crt_Core.mod_Clone.t_Clone<System.Uri>
+    {
+        public System.Uri m_Clone(System.Uri self) => self;
+        public void m_CloneFrom(System.Uri self, System.Uri source) =>
+            crt_Core.mod_Clone.t_Clone<System.Uri>.Defaults<Impl_Core_Clone_Clone_for_Url>.m_CloneFrom(self, source);
+    }
+
     // `url::ParseError` is defined in `url::parser` and re-exported at the crate root
     public static class mod_Parser
     {

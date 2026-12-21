@@ -31,12 +31,16 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - witness にしない (従来どおり型が interface を実装する) trait:
     - core / alloc / std の trait (C# の crate 名で判定するので、本物の crate と exstd の両方に効く)。trait ごとに witness に移している途中 (Clone、比較、Hash、Default、Debug / Display / Error、残りの順)。std の impl の witness は、本物と同じモジュールに ex crate で書く。本物の impl のモジュールは `--dump-impls core::clone::Clone` (`--manifest-path` と `--crate-name` も要る) で一覧できる。
       - `core::io::Write` は witness (`Vec<u8>` の impl を interface で表せないため)。
+      - `Clone` / `Copy` は witness。Rust で書けない std の impl の witness (配列、`Box`、`NonZero` など) は手書き (`Core/CloneImpls.cs`)。`r2cs_native` のモジュールの型 (`Json.cs`) や手書きの型 (`Url.cs`) の witness も手書きする。コンパイラ組み込みの impl (`()`、タプル、クロージャ、関数ポインタ) は `Core/Clone.cs` の `r2CsRuntime.Builtin_Clone_*` / `Builtin_Copy_*`。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
     - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない) と `equivalent` の `Equivalent` (exindexmap が indexmap の制約を持っていない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_VrcGetVpm_Io_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
+  - `#[derive]` の impl は ra では型パラメータを持たないので、ADT の型パラメータと、それぞれへの derive した trait の制約を付けて出力する。ADT で無視する型パラメータ (hasher の `S` など) に渡す impl の型パラメータも無視する。
+  - witness trait のデフォルトメソッドに `r2cs_native` を付けると、`Defaults` の `partial` メソッドになる (trait の interface と `Defaults` は `partial`)。
+  - witness を型パラメータに取る手書きの拡張メソッドは、C# 14 の `extension` ブロックではなく従来の static の拡張メソッドで書く (ブロックのメソッドは型引数を明示した呼び出しが解決されない)。
   - witness trait の `dyn Trait` は、`self` を取らないメソッドの interface `d_Trait<…>` になる。`&T` や `Box<T>` から変換するところで、値と witness を `d_Trait<…>.Of<T, W>` に包む。`dyn Trait` 自身の witness は `Impl_Trait_for_Dyn_Trait<…>`。supertrait、関連型、`Self: Sized` のメソッドを持つ trait の `dyn` と、`impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。

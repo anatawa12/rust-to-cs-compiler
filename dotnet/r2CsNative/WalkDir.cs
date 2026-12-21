@@ -88,7 +88,7 @@ public partial class crt_VrcGetVpm
                     var knownFile = awaiter.IsCompleted && awaiter.GetResult().Value is crt_Core.mod_Result.s_Result<mod_Io.s_FileType, s_Error>.v_Ok { f_0: var type } && !type.m_IsDir();
                     if (!awaiter.IsCompleted) fileType.Cancel();
                     // the caller gets its own PathBuf, which it may change
-                    if (!knownFile) _futures.Add(ReadDirPhase(newRelativePath.m_Clone()));
+                    if (!knownFile) _futures.Add(ReadDirPhase(default(crt_Std.mod_Path.Impl_Core_Clone_Clone_for_PathBuf).m_Clone(newRelativePath)));
                     _futures.Add(NextPhase(readDir, step.Relative));
                     return crt_Core.mod_Option.s_Option<(s_PathBuf, D)>.v_Some.ctor((newRelativePath, entry));
                 }

@@ -27,3 +27,13 @@ impl<T> Vec<T> {
         self._field.as_slice()
     }
 }
+
+impl<T: Clone> Clone for Vec<T> {
+    fn clone(&self) -> Self {
+        let mut result = Self::new();
+        for item in self.as_slice() {
+            result.push(T::clone(item));
+        }
+        result
+    }
+}

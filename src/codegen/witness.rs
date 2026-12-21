@@ -59,11 +59,11 @@ impl<'db> CodeGenerator<'db> {
         // the traits of core / alloc / std are implemented as interfaces by the hand-written
         // runtime. They are named by the C# crate name, which is the same for the real crates and
         // for exstd.
-        // TODO: make them witnesses too, with the runtime rewritten
+        // TODO: make them all witnesses, with the runtime rewritten (see `is_std_witness_trait`)
         if matches!(
             self.crate_cs_name(trait_.krate(db)).as_str(),
             "crt_Core" | "crt_Alloc" | "crt_Std"
-        ) && !self.is_io_write(trait_)
+        ) && !self.is_std_witness_trait(trait_)
         {
             return false;
         }
@@ -98,19 +98,26 @@ impl<'db> CodeGenerator<'db> {
             || self.has_witness_super_trait(trait_)
     }
 
-    /// Whether the trait is `core::io::Write` of the real core or of excore. It is a witness: the
-    /// hand-written runtime does not use it, and `Vec<u8>` implements it, which a C# class
-    /// `s_Vec<P_T>` cannot implement as an interface only for `byte`.
-    fn is_io_write(&self, trait_: hir::Trait) -> bool {
+    /// Whether the trait of core / alloc / std (of the real crates or of exstd) is already a witness
+    /// trait. They are moved to witnesses one by one, with the hand-written runtime.
+    /// - `io::Write`: `Vec<u8>` implements it, which a C# class `s_Vec<P_T>` cannot implement as an
+    ///   interface only for `byte`.
+    /// - `Clone`, and `Copy` with it as its supertrait.
+    fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
         let module = trait_.module(db);
         let path = (module.path_to_root(db).into_iter().rev())
             .filter_map(|m| m.name(db))
             .map(|n| n.as_str().to_owned())
             .collect::<Vec<_>>();
-        self.crate_cs_name(trait_.krate(db)) == "crt_Core"
-            && path == ["io", "write"]
-            && trait_.name(db).as_str() == "Write"
+        let path = path.iter().map(|x| x.as_str()).collect::<Vec<_>>();
+        let name = trait_.name(db);
+        matches!(
+            (self.crate_cs_name(trait_.krate(db)).as_str(), &path[..], name.as_str()),
+            ("crt_Core", ["io", "write"], "Write")
+                | ("crt_Core", ["clone"], "Clone")
+                | ("crt_Core", ["marker"], "Copy")
+        )
     }
 
     /// Whether a supertrait of the trait is a witness trait.
@@ -390,11 +397,44 @@ impl<'db> CodeGenerator<'db> {
             .collect::<Vec<_>>();
         match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
-            TraitSelection::NoImpl => {
-                self.unsupported_witness(goal, "no impl or where clause proves it")
-            }
+            TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {
+                Some(witness) => witness,
+                None => self.unsupported_witness(goal, "no impl or where clause proves it"),
+            },
             TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
         }
+    }
+
+    /// The witness of an impl built into the compiler, hand-written in the runtime
+    /// (`BuiltinWitness.cs`): `Clone` and `Copy` of `()`, tuples, closures and fn pointers.
+    fn builtin_witness_cs(&self, goal: &WitnessGoal<'db>, args: &[hir::Type<'db>]) -> Option<String> {
+        let db = self.db;
+        let self_ty = &args[0];
+        let lang_items = self.lang_items;
+        let is_clone = Some(goal.trait_) == lang_items.Clone();
+        let is_copy = Some(goal.trait_) == lang_items.Copy();
+        if !(is_clone || is_copy) {
+            return None;
+        }
+        let trait_name = if is_clone { "Clone" } else { "Copy" };
+        let self_cs = self.rust_type_to_cs(self_ty);
+        if self_ty.is_unit() || self_ty.is_closure() || self_ty.is_fn() {
+            // shared: a closure clones its captures, which C# shares
+            return Some(format!("r2CsRuntime.Builtin_{trait_name}_Value<{self_cs}>"));
+        }
+        if self_ty.is_tuple() {
+            let fields = self_ty.tuple_fields(db);
+            let mut generics = (fields.iter()).map(|x| self.rust_type_to_cs(x)).collect::<Vec<_>>();
+            for field in &fields {
+                generics.push(self.witness_cs(&WitnessGoal::new(goal.trait_, vec![field.clone()])));
+            }
+            return Some(format!(
+                "r2CsRuntime.Builtin_{trait_name}_Tuple{}<{}>",
+                fields.len(),
+                generics.join(", ")
+            ));
+        }
+        None
     }
 
     /// Why `dyn Trait` of the witness trait cannot be represented by `d_Trait`, if it cannot.

@@ -313,6 +313,28 @@ impl TypeParamExt for hir::TypeParam {
                 .as_ref()
                 .map(|x| x.as_str())
                 == Some("RandomState")
+            || self.is_ignored_arg_of_self_ty(db)
+    }
+}
+
+impl TypeParamExtPrivate for hir::TypeParam {}
+
+trait TypeParamExtPrivate: TypeParamExt + Copy + Into<hir::TypeParam> {
+    /// A type parameter of an impl given to an ignored parameter of its self type (`S` of
+    /// `impl<K, V, S: Clone> Clone for HashMap<K, V, S>`), which C# does not have either.
+    fn is_ignored_arg_of_self_ty(self, db: &dyn HirDatabase) -> bool {
+        let param: hir::TypeParam = self.into();
+        let GenericDef::Impl(impl_) = param.parent(db) else {
+            return false;
+        };
+        let Some((adt, args)) = impl_.self_ty(db).as_adt_with_args() else {
+            return false;
+        };
+        let adt_params = generic_types(&GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+        (args.iter().zip(adt_params)).any(|(arg, adt_param)| {
+            arg.as_ref().and_then(|arg| arg.as_type_param(db)) == Some(param)
+                && adt_param.is_ignored(db)
+        })
     }
 }
 
@@ -343,6 +365,15 @@ impl GenericDefExt for GenericDef {
                 .as_type_param(db)
                 .unwrap_or_else(|| panic!("type {param_type:?} is not type_param"));
             vec![type_param.into()]
+        } else if let GenericDef::Impl(impl_) = self
+            && impl_.is_builtin_derive()
+            && let Some(adt) = impl_.self_ty(db).as_adt()
+        {
+            // rust-analyzer gives a builtin derive impl no generic parameters, but it has those of
+            // the type, which its self type uses (the bounds of the derive are added by
+            // `own_bound_goals`)
+            #[allow(clippy::disallowed_methods)]
+            GenericDef::from(adt).params(db)
         } else {
             #[allow(clippy::disallowed_methods)]
             self.params(db)

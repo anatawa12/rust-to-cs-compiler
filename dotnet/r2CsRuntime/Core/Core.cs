@@ -134,7 +134,7 @@ public static partial class crt_Core
 
 public static partial class crt_Core
 {
-    public static class mod_Num
+    public static partial class mod_Num
     {
         public static class mod_Error
         {
@@ -144,7 +144,7 @@ public static partial class crt_Core
             }
         }
 
-        public static class mod_Nonzero
+        public static partial class mod_Nonzero
         {
             public class s_NonZero<T, A_NonZero>
             {
@@ -152,7 +152,7 @@ public static partial class crt_Core
             }
         }
 
-        public static class mod_NicheTypes
+        public static partial class mod_NicheTypes
         {
             public class s_NonZeroU8Inner
             {
@@ -198,6 +198,8 @@ public static class NonZeroExt
         }
 
         public byte m_Get() => self.inner.inner;
+        // with the witness of the bound `T: ZeroablePrimitive` of the impl
+        public byte m_Get<W>() => self.inner.inner;
     }
 }
 

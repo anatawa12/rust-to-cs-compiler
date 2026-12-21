@@ -83,7 +83,6 @@ public static class IteratorExt
 
         public IEnumerator<T> m_Copied() => self;
 
-        public IEnumerator<T> m_Cloned() => self.m_Map(TraitHelper.Clone);
 
         // consumers
 
@@ -180,6 +179,16 @@ public static class IteratorExt
 /// the same C# type). The result type is not in the call (`sum::<S>()` is emitted as `m_Sum()`), so it
 /// is the element type, as for every numeric `Sum` impl. Overflow wraps (unchecked C#), as Rust in
 /// release builds.
+/// The methods of `Iterator` with witnesses: the transpiler gives the type arguments of the
+/// method, which a method of an `extension` block cannot take with those of the block.
+public static class IteratorWitnessExt
+{
+    // `T` of `Iterator<Item = &T>` is the item: C# has no references
+    public static IEnumerator<T> m_Cloned<T, W_T_Clone>(this IEnumerator<T> self)
+        where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<T> =>
+        self.m_Map(x => default(W_T_Clone).m_Clone(x));
+}
+
 public static class IteratorSumExt
 {
     extension(IEnumerator<sbyte> self)

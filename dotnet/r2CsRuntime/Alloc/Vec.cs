@@ -8,7 +8,7 @@ public static partial class crt_Alloc
 {
     public static partial class mod_Vec
     {
-        public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Clone.t_Clone<s_Vec<P_T>>, crt_Core.mod_Cmp.t_PartialEq<s_Vec<P_T>>,
+        public partial class s_Vec<P_T> : IEnumerable<P_T>, crt_Core.mod_Cmp.t_PartialEq<s_Vec<P_T>>,
             crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_Vec<P_T>, s_Vec<P_T>.Statics, P_T>,
             crt_Core.mod_Default.t_Default<s_Vec<P_T>, s_Vec<P_T>.Statics>, crt_Core.mod_Fmt.t_Debug
         {
@@ -130,7 +130,11 @@ public static partial class crt_Alloc
                     m_Push(iteratorInner.Current);
             }
 
-            public void m_ExtendFromSlice(Slice<P_T> body) => ExtendFromSlice(body);
+            public void m_ExtendFromSlice<W_T_Clone>(Slice<P_T> body) where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<P_T>
+            {
+                m_Reserve((nuint)body.Length);
+                foreach (var item in body) m_Push(default(W_T_Clone).m_Clone(item));
+            }
 
             public void ExtendFromSlice(Slice<P_T> data)
             {
@@ -215,8 +219,6 @@ public static partial class crt_Alloc
             public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
 
             public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> DebugFmt(crt_Core.mod_Fmt.s_Formatter f) => DebugHelper.List(f, this);
-
-            public s_Vec<P_T> m_Clone() => new s_Vec<P_T>(Array.ConvertAll(m_AsSlice().ToArray(), TraitHelper.Clone));
 
             public void m_Truncate(nuint len)
             {

@@ -41,7 +41,10 @@ public class DeriveTest
     {
         var inner = new Vec.s_Vec<Vec.s_Vec<uint>>(new[] { new Vec.s_Vec<uint>(new[] { 1u }) });
         var original = Some(inner);
-        var cloned = original.m_Clone();
+        var cloned = default(Option.Impl_Core_Clone_Clone_for_Option_T<Vec.s_Vec<Vec.s_Vec<uint>>,
+            Vec.Impl_Core_Clone_Clone_for_Vec_T<Vec.s_Vec<uint>,
+                Vec.Impl_Core_Clone_Clone_for_Vec_T<uint, crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_u32>>>)
+            .m_Clone(original);
         Assert.True(cloned.m_Eq(original));
         var clonedInner = Assert.IsType<Option.s_Option<Vec.s_Vec<Vec.s_Vec<uint>>>.v_Some>(cloned.Value).f_0;
         Assert.NotSame(inner, clonedInner);
@@ -51,17 +54,15 @@ public class DeriveTest
     [Fact]
     public void HelperPrimitivesAndStr()
     {
-        Assert.Equal(5u, TraitHelper.Clone(5u));
         Assert.True(TraitHelper.Eq(Str("x"), Str("x")));
         Assert.True(TraitHelper.Cmp(1, 2).m_IsLt());
-        Assert.Throws<NotSupportedException>(() => TraitHelper.Clone(new object()));
     }
 
     [Fact]
     public void ArrayTraits()
     {
         var bytes = new byte[] { 1, 2, 3 };
-        var cloned = bytes.m_Clone();
+        var cloned = default(crt_Core.mod_Array.Impl_Core_Clone_Clone_for_Array_T<byte, crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_u8>).m_Clone(bytes);
         Assert.NotSame(bytes, cloned);
         Assert.True(bytes.m_Eq(cloned));
         Assert.False(bytes.m_Eq(new byte[] { 1, 2 }));
