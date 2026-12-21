@@ -7,7 +7,7 @@ use hir_ty::db::HirDatabase;
 use hir_ty::next_solver::{
     AliasTy, ClauseKind, DbInterner, TermId, TraitAssocTermId, TraitAssocTyId, Ty, TyKind,
 };
-use rustc_type_ir::inherent::IntoKind;
+use rustc_type_ir::inherent::{GenericArg as _, IntoKind};
 use rustc_type_ir::{AliasTyKind, PredicatePolarity};
 
 pub trait GenericDefExt: Copy {
@@ -24,6 +24,15 @@ pub trait GenericDefExt: Copy {
     fn own_trait_bounds_of_type_with_args<'db>(
         self,
         ty: &hir::Type<'db>,
+        db: &'db dyn HirDatabase,
+    ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)>;
+
+    /// The trait bounds that the item itself declares in its where clauses on types other than
+    /// type parameters and their associated types, e.g. `String: Borrow<Q>` of
+    /// `fn get<Q>(&self, key: &Q) where String: Borrow<Q>`, with the arguments of the trait
+    /// (`Self` first).
+    fn own_trait_bounds_of_other_types<'db>(
+        self,
         db: &'db dyn HirDatabase,
     ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)>;
 }
@@ -44,6 +53,38 @@ impl GenericDefExt for hir::GenericDef {
             crate::internal::ParsedProjection::Traits(traits) => traits,
             _ => vec![],
         }
+    }
+
+    fn own_trait_bounds_of_other_types<'db>(
+        self,
+        db: &'db dyn HirDatabase,
+    ) -> Vec<(hir::Trait, Vec<hir::Type<'db>>)> {
+        let Ok(generic_def_id) = GenericDefId::try_from(self) else {
+            return vec![];
+        };
+        GenericPredicates::query_own_explicit(db, generic_def_id)
+            .iter_identity()
+            .filter_map(|clause| {
+                let ClauseKind::Trait(trait_) = clause.kind().skip_binder() else {
+                    return None;
+                };
+                if trait_.polarity != PredicatePolarity::Positive
+                    || matches!(trait_.self_ty().kind(), TyKind::Param(_) | TyKind::Alias(..))
+                {
+                    return None;
+                }
+                let args = (trait_.trait_ref.args.as_slice().iter())
+                    .flat_map(|arg| arg.as_type())
+                    .map(|ty| {
+                        <hir::Type<'db> as TyFromType<'db>>::from_ty_owner(
+                            rustc_type_ir::EarlyBinder::bind(ty),
+                            self,
+                        )
+                    })
+                    .collect();
+                Some((hir::Trait::from(trait_.trait_ref.def_id.0), args))
+            })
+            .collect()
     }
 
     fn back_resolve_projection<'db>(

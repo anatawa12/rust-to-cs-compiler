@@ -155,6 +155,7 @@ our_lang_items! {
     IntoFuture = core::future::IntoFuture as Trait;
     DoubleEndedIterator = core::iter::DoubleEndedIterator as Trait;
     ExactSizeIterator = core::iter::ExactSizeIterator as Trait;
+    FusedIterator = core::iter::FusedIterator as Trait;
     FromIterator = core::iter::FromIterator as Trait;
     FromStr = core::str::FromStr as Trait;
     Allocator = core::alloc::Allocator as Trait;

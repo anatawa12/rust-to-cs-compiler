@@ -315,6 +315,25 @@ impl<'db> CodeGenerator<'db> {
 
     /// The bounds that are interface constraints in C#: the legacy traits of the bounds, and those
     /// of the supertraits of the witness traits.
+    /// A trait of a transpiled crate without items or supertraits (`private::Sealed` of
+    /// serde_json, implemented by `usize` and `str`): it has nothing to call, and the C#
+    /// interface of a value cannot be implemented by those types, so its bounds are dropped.
+    fn is_empty_marker_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        !matches!(
+            self.crate_cs_name(trait_.krate(db)).as_str(),
+            "crt_Core" | "crt_Alloc" | "crt_Std"
+        ) && !self.is_witness_trait(trait_)
+            && !self.is_value_interface_trait(trait_)
+            && trait_.items(db).is_empty()
+            && generic_types(&hir::GenericDef::from(trait_).params0(db))
+                .next()
+                .is_none_or(|self_param| {
+                    (self_param.trait_bounds_with_args(db).into_iter())
+                        .all(|(t, _)| t == trait_ || ignored_trait(t, db))
+                })
+    }
+
     pub fn legacy_bounds(
         &self,
         bounds: impl IntoIterator<Item = (hir::Trait, Vec<hir::Type<'db>>)>,
@@ -324,6 +343,9 @@ impl<'db> CodeGenerator<'db> {
         stack.reverse();
         let mut visited = HashSet::new();
         while let Some((trait_, args)) = stack.pop() {
+            if self.is_empty_marker_trait(trait_) {
+                continue;
+            }
             if !self.is_witness_trait(trait_) {
                 result.push((trait_, args));
                 continue;
@@ -602,6 +624,18 @@ impl<'db> CodeGenerator<'db> {
         let args = (goal.args.iter())
             .map(|arg| arg.resolve_associated_type(db))
             .collect::<Vec<_>>();
+        // an associated type that is normalized to a type parameter (`Error` of `<Impossible<Ok,
+        // Error> as SerializeSeq>::Error` in `impl<Ok, Error: ser::Error> SerializeSeq for
+        // Impossible<Ok, Error>`) is proven by its witness in the environment
+        let normalized = WitnessGoal::new(goal.trait_, args.clone());
+        if self.witness_key(&normalized) != key {
+            let key = self.witness_key(&normalized);
+            if let Some(name) = (self.witness_env.borrow().iter().rev())
+                .find_map(|env| env.iter().find(|(k, _)| *k == key).map(|(_, name)| name.clone()))
+            {
+                return name;
+            }
+        }
         match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {

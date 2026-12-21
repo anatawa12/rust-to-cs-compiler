@@ -3,6 +3,9 @@
 use std::fmt::Display;
 
 mod impls;
+mod impossible;
+
+pub use self::impossible::Impossible;
 
 pub use std::error::Error as StdError;
 

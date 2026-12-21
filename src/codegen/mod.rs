@@ -233,6 +233,10 @@ impl<'db> CodeGenerator<'db> {
                 || self.is_core_deref_trait(trait_)
         }) && generic_types(&hir::GenericDef::from(impl_).params0(db))
                 .all(|param| param.is_ignored(db))
+            // nor does the class (`impl PartialEq for Map<String, Value>` of `Map<K, V>`)
+            && impl_.self_ty(db).as_adt().is_some_and(|adt| {
+                generic_types(&hir::GenericDef::from(adt).params0(db)).all(|param| param.is_ignored(db))
+            })
     }
 
     /// The C# operators, `Equals` and `CompareTo` of a class, which call the witnesses of the
@@ -448,6 +452,17 @@ impl<'db> CodeGenerator<'db> {
                     // `IDisposable` below
                     continue;
                 }
+                // the iterator traits other than `Iterator` (`IEnumerator<T>`) have no C# type:
+                // their methods are those of the class
+                if [
+                    self.lang_items.DoubleEndedIterator(),
+                    self.lang_items.ExactSizeIterator(),
+                    self.lang_items.FusedIterator(),
+                ]
+                .contains(&Some(trait_))
+                {
+                    continue;
+                }
                 let cs_iface = self.cs_path_with_args(trait_, trait_ref.generic_types(db));
 
                 trait_interfaces.push(cs_iface);
@@ -511,7 +526,11 @@ impl<'db> CodeGenerator<'db> {
                 out.blank_line();
             }
             Adt::Enum(e) => {
-                out.wln("[global::System.Runtime.CompilerServices.UnionAttribute]");
+                // an enum without variants (`enum Void {}`) has no values: a C# union needs a
+                // case
+                if !e.variants(db).is_empty() {
+                    out.wln("[global::System.Runtime.CompilerServices.UnionAttribute]");
+                }
                 out.wln(format!(
                     "public sealed partial class {}{}{}",
                     cs_name, generics, interfaces_part

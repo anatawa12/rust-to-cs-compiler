@@ -1,9 +1,14 @@
 use excore::hash::{Hash, Hasher};
 use exequivalent::Equivalent;
 
+mod entry;
+
+pub use self::entry::Entry;
+pub use crate::inner::{OccupiedEntry, VacantEntry};
+
 /// A hash map that keeps the insertion order of the entries.
 pub struct IndexMap<K, V> {
-    entries: Vec<Bucket<K, V>>,
+    pub(crate) entries: Vec<Bucket<K, V>>,
     indices: RawIndex,
 }
 
@@ -11,8 +16,8 @@ pub struct IndexMap<K, V> {
 #[derive(Clone)]
 pub struct Bucket<K, V> {
     hash: u64,
-    key: K,
-    value: V,
+    pub(crate) key: K,
+    pub(crate) value: V,
 }
 
 impl<K, V> Bucket<K, V> {
@@ -133,6 +138,22 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
+    /// Removes the entry at the index by shifting the following entries. This keeps the order.
+    pub fn shift_remove_index(&mut self, index: usize) -> Option<(K, V)> {
+        if index < self.entries.len() {
+            self.indices.erase(self.entries[index].hash, index);
+            let removed = self.entries.remove(index);
+            let mut i = index;
+            while i < self.entries.len() {
+                self.indices.replace(self.entries[i].hash, i + 1, i);
+                i += 1;
+            }
+            Some((removed.key, removed.value))
+        } else {
+            None
+        }
+    }
+
     /// Deprecated in indexmap 2 in favor of `swap_remove`, which it is the same as.
     pub fn remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
         self.swap_remove(key)
@@ -159,18 +180,8 @@ impl<K, V> IndexMap<K, V> {
 
     /// Removes the entry by shifting the following entries. This keeps the order.
     pub fn shift_remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
-        let hash = hash_key(key);
-        match self.find(hash, key) {
-            Some(index) => {
-                self.indices.erase(hash, index);
-                let removed = self.entries.remove(index);
-                let mut i = index;
-                while i < self.entries.len() {
-                    self.indices.replace(self.entries[i].hash, i + 1, i);
-                    i += 1;
-                }
-                Some(removed.value)
-            }
+        match self.find(hash_key(key), key) {
+            Some(index) => self.shift_remove_index(index).map(|(_, value)| value),
             None => None,
         }
     }
@@ -224,6 +235,14 @@ impl<K, V> IndexMap<K, V> {
 }
 
 impl<K: Hash + Eq, V> IndexMap<K, V> {
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        let hash = hash_key(&key);
+        match self.find(hash, &key) {
+            Some(index) => Entry::Occupied(OccupiedEntry::new(self, index)),
+            None => Entry::Vacant(VacantEntry::new(self, hash, key)),
+        }
+    }
+
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         let hash = hash_key(&key);
         match self.find(hash, &key) {

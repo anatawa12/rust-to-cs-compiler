@@ -399,3 +399,65 @@ pub fn test_dyn_supertraits() {
     // upcast to `dyn Label`
     assert!(label_of(&*boxed) == "apple");
 }
+
+mod sealed {
+    // a marker trait without items: its bounds have no witness, and `usize` implements it
+    pub trait Sealed {}
+    impl Sealed for usize {}
+    impl Sealed for str {}
+}
+
+trait Key: sealed::Sealed {
+    fn position(&self, names: &[String]) -> Option<usize>;
+}
+
+impl Key for usize {
+    fn position(&self, names: &[String]) -> Option<usize> {
+        if *self < names.len() { Some(*self) } else { None }
+    }
+}
+
+impl Key for str {
+    fn position(&self, names: &[String]) -> Option<usize> {
+        names.iter().position(|name| name == self)
+    }
+}
+
+fn find<K: Key + ?Sized>(names: &[String], key: &K) -> Option<usize> {
+    key.position(names)
+}
+
+struct Names {
+    names: Vec<String>,
+}
+
+impl Names {
+    // a bound on a concrete type, which names a type parameter
+    fn contains<Q>(&self, key: &Q) -> bool
+    where
+        String: std::borrow::Borrow<Q>,
+        Q: ?Sized + PartialEq,
+    {
+        self.names.iter().any(|name| std::borrow::Borrow::<Q>::borrow(name) == key)
+    }
+}
+
+// an enum without variants: a type without values
+#[allow(dead_code)]
+enum Never {}
+
+#[allow(dead_code)]
+fn never_name(never: &Never) -> u32 {
+    match *never {}
+}
+
+#[cfg_attr(test, test)]
+pub fn test_sealed_and_concrete_bounds() {
+    let names = vec![String::from("a"), String::from("b")];
+    assert!(find(&names, &1usize) == Some(1));
+    assert!(find(&names, "b") == Some(1));
+    assert!(find(&names, "c").is_none());
+    let names = Names { names };
+    assert!(names.contains("a"));
+    assert!(!names.contains("z"));
+}

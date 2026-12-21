@@ -338,6 +338,16 @@ impl<'db> CodeGenerator<'db> {
                 }
             }
         }
+        // the bounds on other types that name type parameters (`String: Borrow<Q>` of
+        // `fn get<Q>(&self, key: &Q) where String: Borrow<Q>`)
+        if matches!(def, hir::GenericDef::Function(_) | hir::GenericDef::Impl(_)) {
+            let bounds = ra_internal::generic_def::GenericDefExt::own_trait_bounds_of_other_types(def, db);
+            for (trait_, args) in bounds {
+                if !crate::codegen::ty::ignored_trait(trait_, db) {
+                    goals.push(WitnessGoal::new(trait_, args));
+                }
+            }
+        }
         for param in params {
             if param.is_ignored(db) {
                 continue;

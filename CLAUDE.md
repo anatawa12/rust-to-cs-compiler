@@ -50,10 +50,10 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
         - `Result::unwrap` などは本物と同じく `E: Debug` を要求し、panic のメッセージを witness で作る。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
-    - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。
+    - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。変換する crate の、item も supertrait もない marker trait (serde_json の `private::Sealed`) は、`usize` などが interface を実装できないので制約ごと捨てる。
     - 一時的に: hex の `FromHex` (const generic の `N` を witness で表せない)。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
-  - inherent impl のメソッドが where 句で impl の型パラメータに付けた制約 (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`) も、メソッドの witness になる。ただしスライスなど組み込み型の impl (手書きのメソッド) は除く。
+  - inherent impl のメソッドが where 句で impl の型パラメータに付けた制約 (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`) と、型パラメータ以外の型に付けた制約 (`where String: Borrow<Q>`) も、メソッドの witness になる。ただしスライスなど組み込み型の impl (手書きのメソッド) は除く。
     - その制約や impl の制約の関連型も、ADT のクラスが持たないもの (`Option::as_deref` の `where T: Deref` の `Target`) はメソッドの型パラメータになる (`m_AsDeref<P_T_Target, W_T_Deref>`)。呼び出し側は impl の型引数から求めた型を渡す。
   - `Deref` は witness。autoderef (メソッド呼び出しの受け手、フィールド、deref 強制) で C# の型が変わる段ごとに `default(W).m_Deref(x)` になる (参照と `Box` は C# で同じ型なので段にならない)。型パラメータを持たない impl は、ADT のクラスに witness へ転送する `m_Deref()` も出力する。ex crate は autoderef に lang item が要るので本物の `std::ops::Deref` を実装し、excore の `ops::deref::Deref` は C# の interface を出すためだけにある。Rust で書けない impl (`Vec`、`String`、`Box`、`LazyLock`) の witness は手書き (`Core/DerefImpls.cs`、`Std/LazyLock.cs`)。`DerefMut` も witness だが、可変の autoderef も `Deref` の witness を使う (C# では同じ参照を返すため)。
   - `a[i]` は、スライス、配列、`str`、`Vec`、`String` では手書きの `.Index(i)` になる (`SliceIndex` の impl で、`SliceIndex` は sealed なので組み込みとして扱う。これらを `Index` の制約に渡すことはできない)。それ以外は `Index` の witness の `default(W).m_Index(a, i)` で、書き込み先 (`a[i] = v`、`a[i].push(x)`、`&mut a[i]`。ra が `index_mut` に解決したもの) は `IndexMut` の witness の `m_IndexMut`。base は autoderef する。`m_IndexMut` は値を返すので、要素が値型だと書き込みが元に戻らない (TODO)。

@@ -5,6 +5,7 @@
 //! compared with the witnesses of the bounds.
 #![cfg_attr(r2cs, r2cs_name_override = "crt_Indexmap")]
 
+mod inner;
 pub mod map;
 
 pub use map::IndexMap;
