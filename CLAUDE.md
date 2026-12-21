@@ -32,6 +32,12 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
     - core / alloc / std の trait (C# の crate 名で判定するので、本物の crate と exstd の両方に効く)。trait ごとに witness に移している途中 (Clone、比較、Hash、Default、Debug / Display / Error、残りの順)。std の impl の witness は、本物と同じモジュールに ex crate で書く。本物の impl のモジュールは `--dump-impls core::clone::Clone` (`--manifest-path` と `--crate-name` も要る) で一覧できる。
       - `core::io::Write` は witness (`Vec<u8>` の impl を interface で表せないため)。
       - `Clone` は witness (`Copy` は呼ぶものがないので、`Sized` などと同じく無視する)。Rust で書けない std の impl の witness (配列、`Box`、`NonZero` など) は手書き (`Core/CloneImpls.cs`)。`r2cs_native` のモジュールの型 (`Json.cs`) や手書きの型 (`Url.cs`) の witness も手書きする。コンパイラ組み込みの impl (`()`、タプル、クロージャ、関数ポインタ) は `Core/Clone.cs` の `r2CsRuntime.Builtin_Clone_*`。
+      - 比較 (`PartialEq` / `Eq` / `PartialOrd` / `Ord`) は witness。excore の trait は本物の core と同じ形で、プリミティブ、`str`、スライス、配列、参照、タプル (`tuple.rs`、型パラメータ名は本物の `tuple_impls!` に合わせる) の impl を書いている。Rust で書けない impl (`Box`、`NonZero`) と `str` / `bool` / `char` の比較の本体は手書き (`Core/CmpImpls.cs`)。
+        - `==` や `<` は、両辺の参照を外して C# のプリミティブ (整数 (i128 / u128 以外)、浮動小数点数、`bool`、`char`。順序では `bool` と `char` を除く) なら C# の演算子、それ以外は `default(W).m_Eq(a, b)` などの witness の呼び出しになる。i128 / u128 の impl はまだない。
+        - 型パラメータを持たない impl に限り、ADT のクラスに witness へ転送する演算子、`Equals`、`CompareTo` (`IComparable<T>`) を出力する (手書きの C# 向け)。
+        - witness の名前では、`Self` をデフォルトに持つ trait の型引数 (`PartialEq<Rhs = Self>` の `Rhs`) が `Self` と同じなら省く (`Impl_Core_Cmp_PartialEq_for_String`、`Impl_Core_Cmp_PartialEq_str_for_String`)。
+        - excore の中では、derive と演算子は本物の core の trait を使い、excore の impl は excore の trait を実装する。excore の総称的なコードでは演算子でなくパスで呼ぶ (`PartialEq::ne(&a, &b)`)。
+        - TODO: map / set のキーの比較は、まだ C# の `Equals` で実行時に行う (`TraitHelper.Eq`、IndexMap の `key_eq`)。メソッドは `K: Eq` の制約を持つが、使っていない。Hash の段階で `Hash` / `Equivalent` / `Borrow` と合わせて witness に移す。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
     - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。
@@ -40,7 +46,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_VrcGetVpm_Io_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
   - `#[derive]` の impl は ra では型パラメータを持たないので、ADT の型パラメータと、それぞれへの derive した trait の制約を付けて出力する。ADT で無視する型パラメータ (hasher の `S` など) に渡す impl の型パラメータも無視する。
   - witness trait のデフォルトメソッドに `r2cs_native` を付けると、`Defaults` の `partial` メソッドになる (trait の interface と `Defaults` は `partial`)。
-  - witness を型パラメータに取る手書きの拡張メソッドは、C# 14 の `extension` ブロックではなく従来の static の拡張メソッドで書く (ブロックのメソッドは型引数を明示した呼び出しが解決されない)。
+  - witness を型パラメータに取る手書きの拡張メソッドは、C# 14 の `extension` ブロックではなく従来の static の拡張メソッドで書く (ブロックのメソッドは型引数を明示した呼び出しが解決されない)。 値が C# の型に消去される trait (`Iterator` など、またはそれを supertrait に持つ `Itertools` など) のメソッドでは、受け手の型引数が推論されなくなるので、型引数の先頭に受け手の要素の型 (`Iterator` / `Stream` の `Item`、`Future` の `Output`) を取る (`m_MaxByKey<T, B, W_B_Ord, …>(this IEnumerator<T> self, …)`、`m_Cloned<Item, T, W_T_Clone>`)。トランスパイラが呼び出しに足す (`erased_receiver_type_arg`)。
   - witness trait の `dyn Trait` は、`self` を取らないメソッドの interface `d_Trait<…>` になる。`&T` や `Box<T>` から変換するところで、値と witness を `d_Trait<…>.Of<T, W>` に包む。`dyn Trait` 自身の witness は `Impl_Trait_for_Dyn_Trait<…>`。supertrait、関連型、`Self: Sized` のメソッドを持つ trait の `dyn` と、`impl Trait` の値はまだ変換できない (`r2cs_unsupported_witness_trait_value`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。

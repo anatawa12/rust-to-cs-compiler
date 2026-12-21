@@ -37,7 +37,7 @@ public class StdStubsTest
         Assert.True(Bytes("abc") == Bytes("abc"));
         Assert.True(Bytes("abc") != Bytes("abd"));
         Assert.True(Bytes("abc") != Bytes("ab"));
-        Assert.True(OsStrMod.s_OsStr.m_New(Str("a/b")).m_Eq(OsStrMod.s_OsStr.m_New(Str("a/b"))));
+        Assert.True(default(OsStrMod.Impl_Core_Cmp_PartialEq_for_OsStr).m_Eq(OsStrMod.s_OsStr.m_New(Str("a/b")), OsStrMod.s_OsStr.m_New(Str("a/b"))));
         Assert.Equal("c", Utf8(Bytes("abc").m_StripPrefix(Bytes("ab")).m_Unwrap()));
         Assert.True(Bytes("abc").m_StripPrefix(Bytes("b")).m_IsNone());
         Assert.True(Bytes("ab").m_StripPrefix(Bytes("abc")).m_IsNone());

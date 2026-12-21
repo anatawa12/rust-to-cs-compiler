@@ -30,7 +30,7 @@ public sealed class NetHttpClientTest : IDisposable
     internal static Headers H(params (string name, string value)[] pairs)
     {
         var headers = Headers.m_New();
-        foreach (var (name, value) in pairs) headers.m_Insert(S(name), S(value));
+        foreach (var (name, value) in pairs) headers.m_Insert<StrEq, StrPartialEq>(S(name), S(value));
         return headers;
     }
 

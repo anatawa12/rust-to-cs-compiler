@@ -9,10 +9,10 @@ public class IndexMapTest
     private static Map.s_IndexMap<RustStr, uint> Sample()
     {
         var map = Map.s_IndexMap<RustStr, uint>.m_New();
-        map.m_Insert(Str("a"), 1);
-        map.m_Insert(Str("b"), 2);
-        map.m_Insert(Str("c"), 3);
-        map.m_Insert(Str("d"), 4);
+        map.m_Insert<StrEq, StrPartialEq>(Str("a"), 1);
+        map.m_Insert<StrEq, StrPartialEq>(Str("b"), 2);
+        map.m_Insert<StrEq, StrPartialEq>(Str("c"), 3);
+        map.m_Insert<StrEq, StrPartialEq>(Str("d"), 4);
         return map;
     }
 
@@ -37,7 +37,7 @@ public class IndexMapTest
     public void InsertExistingReplacesValueInPlace()
     {
         var map = Sample();
-        Assert.Equal(2u, Unwrap(map.m_Insert(Str("b"), 20)));
+        Assert.Equal(2u, Unwrap(map.m_Insert<StrEq, StrPartialEq>(Str("b"), 20)));
         Assert.Equal(20u, Unwrap(map.m_Get(Str("b"))));
         Assert.Equal("a,b,c,d", Keys(map));
     }
@@ -68,7 +68,7 @@ public class IndexMapTest
     {
         // `IndexMap<String, _>` looked up by `&str` (`String: Borrow<str>`)
         var map = Map.s_IndexMap<crt_Alloc.mod_String.s_String, uint>.m_New();
-        map.m_Insert(Str("key").m_ToOwned(), 7);
+        map.m_Insert<StringEq, StringPartialEq>(Str("key").m_ToOwned(), 7);
         Assert.Equal(7u, Unwrap(map.m_Get(Str("key"))));
         Assert.Equal(7u, Unwrap(map.m_Get(Str("key").m_ToOwned())));
     }
@@ -79,7 +79,7 @@ public class IndexMapTest
         var map = Sample();
         var cloned = default(crt_Indexmap.mod_Map.Impl_Core_Clone_Clone_for_IndexMap_K_V<RustStr, uint,
             crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_Ref_T<RustStr>, crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_u32>).m_Clone(map);
-        cloned.m_Insert(Str("e"), 5);
+        cloned.m_Insert<StrEq, StrPartialEq>(Str("e"), 5);
         cloned.m_ShiftRemove(Str("a"));
         Assert.Equal("a,b,c,d", Keys(map));
         Assert.Equal("b,c,d,e", Keys(cloned));

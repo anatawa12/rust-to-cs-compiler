@@ -15,3 +15,4 @@ pub mod option;
 pub mod result;
 pub mod slice;
 pub mod str;
+pub mod tuple;

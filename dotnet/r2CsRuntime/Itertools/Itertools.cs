@@ -44,7 +44,7 @@ public static class ItertoolsExt
 public static class ItertoolsWitnessExt
 {
     // `fn into_group_map_by<K, V, F>(self, f: F) -> HashMap<K, Vec<V>> where K: Hash + Eq`
-    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMapBy<K, V, W_K_Eq, W_K_PartialEq>(
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMapBy<Item, K, V, W_K_Eq, W_K_PartialEq>(
         this IEnumerator<V> self, Func<V, K> keySelector)
         where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>
         where W_K_PartialEq : struct, crt_Core.mod_Cmp.t_PartialEq<K, K>
@@ -57,7 +57,7 @@ public static class ItertoolsWitnessExt
     }
 
     // `fn into_group_map<K, V>(self) -> HashMap<K, Vec<V>> where K: Hash + Eq`
-    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap<K, V, W_K_Eq, W_K_PartialEq>(
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap<Item, K, V, W_K_Eq, W_K_PartialEq>(
         this IEnumerator<(K, V)> self)
         where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>
         where W_K_PartialEq : struct, crt_Core.mod_Cmp.t_PartialEq<K, K>

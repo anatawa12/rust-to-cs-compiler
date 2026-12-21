@@ -121,6 +121,24 @@ impl<'db> CodeGenerator<'db> {
         )
     }
 
+    /// The name of a comparison trait of core (`PartialEq`, `Eq`, `PartialOrd` or `Ord`), of the
+    /// real core or of excore (whose impls are of its own traits).
+    pub fn core_cmp_trait_name(&self, trait_: hir::Trait) -> Option<&'static str> {
+        let db = self.db;
+        if self.crate_cs_name(trait_.krate(db)) != "crt_Core" {
+            return None;
+        }
+        let module = trait_.module(db);
+        if module.name(db).is_none_or(|name| name.as_str() != "cmp")
+            || module.parent(db).is_none_or(|parent| parent.parent(db).is_some())
+        {
+            return None;
+        }
+        ["PartialEq", "Eq", "PartialOrd", "Ord"]
+            .into_iter()
+            .find(|&name| trait_.name(db).as_str() == name)
+    }
+
     /// Whether a supertrait of the trait is a witness trait.
     fn has_witness_super_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
@@ -133,6 +151,14 @@ impl<'db> CodeGenerator<'db> {
     /// traits, disposable traits (disposed through the interface) and the traits erased to C# types
     /// or whose interfaces are hand-written in the runtime (Stream and the io traits of futures).
     fn is_value_interface_trait(&self, trait_: hir::Trait) -> bool {
+        self.trait_first_traits.contains(&trait_)
+            || self.disposable_traits.contains(&trait_)
+            || self.is_erased_trait(trait_)
+    }
+
+    /// Whether the values of the trait are erased to a C# type (`Fn*` to delegates, iterators to
+    /// `IEnumerator`, …).
+    fn is_erased_trait(&self, trait_: hir::Trait) -> bool {
         let lang_items = self.lang_items;
         let erased = [
             lang_items.Fn(),
@@ -149,9 +175,60 @@ impl<'db> CodeGenerator<'db> {
             lang_items.AsyncSeek(),
             lang_items.AsyncBufRead(),
         ];
-        self.trait_first_traits.contains(&trait_)
-            || self.disposable_traits.contains(&trait_)
-            || erased.contains(&Some(trait_))
+        erased.contains(&Some(trait_))
+    }
+
+    /// The type that hand-written methods of an erased trait (one whose values are C# types, such
+    /// as `Iterator` or `Stream`) take as their first type parameter when they also take witnesses:
+    /// `Item` of an iterator or a stream, `Output` of a future. The methods are classic static
+    /// extension methods, whose type arguments are all given once one is (the receiver's type
+    /// argument of `IEnumerator<T>` cannot be inferred then).
+    pub fn erased_receiver_type_arg(
+        &self,
+        trait_: hir::Trait,
+        self_ty: &hir::Type<'db>,
+    ) -> Option<hir::Type<'db>> {
+        let db = self.db;
+        let lang_items = self.lang_items;
+        if self.is_witness_trait(trait_)
+            || (!self.is_erased_trait(trait_)
+                && (self.trait_first_traits.contains(&trait_)
+                    || self.disposable_traits.contains(&trait_)))
+        {
+            return None;
+        }
+        let stream_item = lang_items.Stream().and_then(|stream| {
+            stream.items(db).into_iter().find_map(|item| match item {
+                hir::AssocItem::TypeAlias(alias) if alias.name(db).as_str() == "Item" => {
+                    Some(alias)
+                }
+                _ => None,
+            })
+        });
+        let roots = [
+            (lang_items.Iterator(), lang_items.IteratorItem()),
+            (lang_items.Stream(), stream_item),
+            (lang_items.Future(), lang_items.FutureOutput()),
+        ];
+        // the trait and its supertraits
+        let mut visited = HashSet::from([trait_]);
+        let mut stack = vec![trait_];
+        while let Some(current) = stack.pop() {
+            if let Some(&(_, Some(alias))) = roots.iter().find(|(root, _)| *root == Some(current)) {
+                return self_ty.normalize_assoc(db, &[], alias);
+            }
+            let Some(self_param) =
+                generic_types(&hir::GenericDef::from(current).params0(db)).next()
+            else {
+                continue;
+            };
+            for (super_trait, _) in self_param.trait_bounds_with_args(db) {
+                if visited.insert(super_trait) {
+                    stack.push(super_trait);
+                }
+            }
+        }
+        None
     }
 
     fn has_value_interface_super_trait(

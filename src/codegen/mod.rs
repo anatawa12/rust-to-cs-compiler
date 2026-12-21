@@ -226,10 +226,8 @@ impl<'db> CodeGenerator<'db> {
     /// with type parameters have none: the operators cannot choose the witnesses of them.
     fn is_cmp_operator_impl(&self, impl_: Impl) -> bool {
         let db = self.db;
-        let lang_items = self.lang_items;
-        let trait_ = impl_.trait_(db);
-        trait_.is_some()
-            && [lang_items.PartialEq(), lang_items.PartialOrd(), lang_items.Ord()].contains(&trait_)
+        (impl_.trait_(db).and_then(|trait_| self.core_cmp_trait_name(trait_)))
+            .is_some_and(|name| name != "Eq")
             && generic_types(&hir::GenericDef::from(impl_).params0(db))
                 .all(|param| param.is_ignored(db))
     }
@@ -238,7 +236,6 @@ impl<'db> CodeGenerator<'db> {
     /// impls (`is_cmp_operator_impl`), for the hand-written C# code.
     fn emit_cmp_operators(&self, out: &mut Code, impls: &[Impl]) {
         let db = self.db;
-        let lang_items = self.lang_items;
         let mut eq_rhs = HashSet::new();
         for &impl_ in impls {
             let trait_ref = impl_.trait_ref(db).unwrap();
@@ -246,7 +243,8 @@ impl<'db> CodeGenerator<'db> {
             let args = trait_ref.generic_types(db).map(Option::unwrap).collect::<Vec<_>>();
             let witness = self.witness_cs(&witness::WitnessGoal::new(trait_, args.clone()));
             let self_cs = self.rust_type_to_cs(&args[0]);
-            if Some(trait_) == lang_items.PartialEq() {
+            let trait_name = self.core_cmp_trait_name(trait_);
+            if trait_name == Some("PartialEq") {
                 let rhs_cs = self.rust_type_to_cs(&args[1]);
                 // `PartialEq<str>` and `PartialEq<&str>` are the same C# type
                 if !eq_rhs.insert(rhs_cs.clone()) {
@@ -257,7 +255,7 @@ impl<'db> CodeGenerator<'db> {
                 if rhs_cs == self_cs {
                     out.wln(fcode!("public override bool Equals(object? obj) => obj is {self_cs} cast && default({witness}).m_Eq(this, cast);"));
                 }
-            } else if Some(trait_) == lang_items.PartialOrd() {
+            } else if trait_name == Some("PartialOrd") {
                 if args[1] != args[0] {
                     continue;
                 }
@@ -439,7 +437,7 @@ impl<'db> CodeGenerator<'db> {
             }
         }
         for &impl_ in cmp_impls {
-            if impl_.trait_(db) == self.lang_items.Ord() {
+            if (impl_.trait_(db)).and_then(|trait_| self.core_cmp_trait_name(trait_)) == Some("Ord") {
                 trait_interfaces.push(format!("System.IComparable<{cs_name}>"));
             }
         }

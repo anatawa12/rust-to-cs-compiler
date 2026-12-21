@@ -51,12 +51,12 @@ public class DebugTest
         Assert.Equal("[1, 2]", Debug(new[] { 1, 2 }));
 
         var map = crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>.m_New();
-        map.m_Insert(Str("x"), 1);
-        map.m_Insert(Str("y"), 2);
+        map.m_Insert<StrEq, StrPartialEq>(Str("x"), 1);
+        map.m_Insert<StrEq, StrPartialEq>(Str("y"), 2);
         Assert.Equal("{\"x\": 1, \"y\": 2}", Debug(map));
 
         var set = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>.m_New();
-        set.m_Insert(3);
+        set.m_Insert<U32Eq, U32PartialEq>(3);
         Assert.Equal("{3}", Debug(set));
 
         Assert.Equal("Some([1])", Debug(crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>.v_Some.ctor(NewVec(1))));

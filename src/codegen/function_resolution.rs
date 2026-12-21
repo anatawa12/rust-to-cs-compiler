@@ -263,10 +263,19 @@ impl<'db> CodeGenerator<'db> {
             }
             hir::ItemContainer::Trait(trait_) => {
                 if f.self_param(db).is_some() {
+                    let mut generic_sources = self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args);
+                    // the hand-written methods with witnesses are classic extension methods that
+                    // take the receiver's erased type argument first
+                    if generic_sources.iter().any(|x| matches!(x, CsTypeParamSource::Witness(_)))
+                        && let Some(self_ty) = parent_args.as_ref().and_then(|x| x.first())
+                        && let Some(ty) = self.erased_receiver_type_arg(trait_, self_ty)
+                    {
+                        generic_sources.insert(0, CsTypeParamSource::Type(ty));
+                    }
                     ResolvedFunction::Method {
                         trait_: Some((trait_, parent_args.clone().unwrap())),
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
+                        generic_sources,
                         generic_args: f_args,
                         explicit_generics: self.is_transpiled_here(f) || self.has_witness(f),
                         args_map: None,

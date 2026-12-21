@@ -59,8 +59,8 @@ public class IterTest
     public void MaxByKeyReturnsLastMax()
     {
         var items = new List<(int key, string name)> { (1, "a"), (3, "b"), (2, "c"), (3, "d") }.m_Iter();
-        Assert.Equal("d", Assert.IsType<Opt.s_Option<(int, string)>.v_Some>(items.m_MaxByKey(x => x.key).Value).f_0.Item2);
-        Assert.IsType<Opt.s_Option<int>.v_None>(Range(0).m_MaxByKey(x => x).Value);
+        Assert.Equal("d", Assert.IsType<Opt.s_Option<(int, string)>.v_Some>(items.m_MaxByKey<(int key, string name), int, I32Ord, I32Eq, I32PartialEq, I32PartialOrd>(x => x.key).Value).f_0.Item2);
+        Assert.IsType<Opt.s_Option<int>.v_None>(Range(0).m_MaxByKey<int, int, I32Ord, I32Eq, I32PartialEq, I32PartialOrd>(x => x).Value);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class IterTest
     [Fact]
     public void Itertools()
     {
-        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy(x => x.m_Len());
+        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy<RustStr, nuint, RustStr, UsizeEq, UsizePartialEq>(x => x.m_Len());
         Assert.Equal(2u, (uint)groups.Index((nuint)2).m_Len());
         Assert.Equal(1u, (uint)groups.Index((nuint)1).m_Len());
 

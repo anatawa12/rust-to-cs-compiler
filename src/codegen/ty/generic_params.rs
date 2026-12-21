@@ -18,6 +18,8 @@ pub enum CsTypeParamSource<'db> {
     TraitStaticAliasOfParam(usize, Vec<TraitTypeAlias<'db>>),
     /// The witness of a trait bound (see `witness`), with the type arguments of the item applied.
     Witness(WitnessGoal<'db>),
+    /// A type given at the use site (see `erased_receiver_type_arg`).
+    Type(Type<'db>),
 }
 
 #[derive(Clone)]
@@ -40,7 +42,7 @@ impl CsTypeParamSource<'_> {
             CsTypeParamSource::TraitStaticTypeParam(idx) => Some(idx),
             CsTypeParamSource::AliasOfParam(idx, _) => Some(idx),
             CsTypeParamSource::TraitStaticAliasOfParam(idx, _) => Some(idx),
-            CsTypeParamSource::Witness(_) => None,
+            CsTypeParamSource::Witness(_) | CsTypeParamSource::Type(_) => None,
         }
     }
 
@@ -49,6 +51,7 @@ impl CsTypeParamSource<'_> {
             CsTypeParamSource::TypeParam(_) => false,
             CsTypeParamSource::AliasOfParam(_, _) => false,
             CsTypeParamSource::Witness(_) => false,
+            CsTypeParamSource::Type(_) => false,
 
             CsTypeParamSource::TraitStaticTypeParam(_) => true,
             CsTypeParamSource::TraitStaticAliasOfParam(_, _) => true,
@@ -342,6 +345,7 @@ pub fn resolve_cs_type_param_source<'db>(
             }
             ty
         }
+        CsTypeParamSource::Type(ref ty) => ty.clone(),
         CsTypeParamSource::Witness(_) => panic!("a witness has no type"),
     }
 }

@@ -138,26 +138,6 @@ public static class IteratorExt
                 cursor = reducer(cursor, self.Current);
             return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(cursor);
         }
-
-        /// Returns the last element with the maximum key, like Rust. `fn max_by_key<B: Ord, F>`:
-        /// the type arguments are those of the method, `T` is of the receiver.
-        public crt_Core.mod_Option.s_Option<T> m_MaxByKey<B, W_B_Ord, W_B_Eq, W_B_PartialEq, W_B_PartialOrd>(Func<T, B> keySelector)
-            where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>
-        {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
-            var best = self.Current;
-            var bestKey = keySelector(best);
-            while (self.MoveNext())
-            {
-                var key = keySelector(self.Current);
-                if (!default(W_B_Ord).m_Cmp(key, bestKey).m_IsLt())
-                {
-                    best = self.Current;
-                    bestKey = key;
-                }
-            }
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(best);
-        }
     }
 
     extension<T>(IEnumerator<IEnumerator<T>> self)
@@ -185,10 +165,32 @@ public static class IteratorExt
 /// method, which a method of an `extension` block cannot take with those of the block.
 public static class IteratorWitnessExt
 {
+    // The methods with witnesses take the item type first (see `erased_receiver_type_arg`).
+
     // `T` of `Iterator<Item = &T>` is the item: C# has no references
-    public static IEnumerator<T> m_Cloned<T, W_T_Clone>(this IEnumerator<T> self)
+    public static IEnumerator<T> m_Cloned<Item, T, W_T_Clone>(this IEnumerator<T> self)
         where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<T> =>
         self.m_Map(x => default(W_T_Clone).m_Clone(x));
+
+    /// Returns the last element with the maximum key, like Rust. `fn max_by_key<B: Ord, F>`.
+    public static crt_Core.mod_Option.s_Option<T> m_MaxByKey<T, B, W_B_Ord, W_B_Eq, W_B_PartialEq, W_B_PartialOrd>(
+        this IEnumerator<T> self, Func<T, B> keySelector)
+        where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>
+    {
+        if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+        var best = self.Current;
+        var bestKey = keySelector(best);
+        while (self.MoveNext())
+        {
+            var key = keySelector(self.Current);
+            if (!default(W_B_Ord).m_Cmp(key, bestKey).m_IsLt())
+            {
+                best = self.Current;
+                bestKey = key;
+            }
+        }
+        return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(best);
+    }
 }
 
 public static class IteratorSumExt
