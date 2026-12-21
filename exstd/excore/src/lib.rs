@@ -1,5 +1,6 @@
 #![cfg_attr(r2cs, r2cs_name_override = "crt_Core")]
 
+pub mod array;
 pub mod clone;
 pub mod cmp;
 pub mod convert;
@@ -12,3 +13,5 @@ pub mod iter;
 pub mod marker;
 pub mod option;
 pub mod result;
+pub mod slice;
+pub mod str;

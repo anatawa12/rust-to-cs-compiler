@@ -129,7 +129,7 @@ impl<'db> CodeGenerator<'db> {
                 continue;
             }
             for impl_ in module.impl_defs(db) {
-                if !should_emit(impl_, db) || self.is_witness_impl(impl_) {
+                if !should_emit(impl_, db) {
                     continue;
                 }
                 let self_ty = impl_.self_ty(db);
@@ -219,6 +219,55 @@ impl<'db> CodeGenerator<'db> {
     /// Whether the impl is of a witness trait, emitted as a witness struct.
     fn is_witness_impl(&self, impl_: Impl) -> bool {
         impl_.trait_(self.db).is_some_and(|t| self.is_witness_trait(t))
+    }
+
+    /// Whether the impl is of `PartialEq` / `PartialOrd` / `Ord` and has no type parameters, so
+    /// that the C# operators of the class can call its witness (`emit_cmp_operators`). The impls
+    /// with type parameters have none: the operators cannot choose the witnesses of them.
+    fn is_cmp_operator_impl(&self, impl_: Impl) -> bool {
+        let db = self.db;
+        let lang_items = self.lang_items;
+        let trait_ = impl_.trait_(db);
+        trait_.is_some()
+            && [lang_items.PartialEq(), lang_items.PartialOrd(), lang_items.Ord()].contains(&trait_)
+            && generic_types(&hir::GenericDef::from(impl_).params0(db))
+                .all(|param| param.is_ignored(db))
+    }
+
+    /// The C# operators, `Equals` and `CompareTo` of a class, which call the witnesses of the
+    /// impls (`is_cmp_operator_impl`), for the hand-written C# code.
+    fn emit_cmp_operators(&self, out: &mut Code, impls: &[Impl]) {
+        let db = self.db;
+        let lang_items = self.lang_items;
+        let mut eq_rhs = HashSet::new();
+        for &impl_ in impls {
+            let trait_ref = impl_.trait_ref(db).unwrap();
+            let trait_ = trait_ref.trait_();
+            let args = trait_ref.generic_types(db).map(Option::unwrap).collect::<Vec<_>>();
+            let witness = self.witness_cs(&witness::WitnessGoal::new(trait_, args.clone()));
+            let self_cs = self.rust_type_to_cs(&args[0]);
+            if Some(trait_) == lang_items.PartialEq() {
+                let rhs_cs = self.rust_type_to_cs(&args[1]);
+                // `PartialEq<str>` and `PartialEq<&str>` are the same C# type
+                if !eq_rhs.insert(rhs_cs.clone()) {
+                    continue;
+                }
+                out.wln(fcode!("public static bool operator==({self_cs} self, {rhs_cs} right) => default({witness}).m_Eq(self, right);"));
+                out.wln(fcode!("public static bool operator!=({self_cs} self, {rhs_cs} right) => default({witness}).m_Ne(self, right);"));
+                if rhs_cs == self_cs {
+                    out.wln(fcode!("public override bool Equals(object? obj) => obj is {self_cs} cast && default({witness}).m_Eq(this, cast);"));
+                }
+            } else if Some(trait_) == lang_items.PartialOrd() {
+                if args[1] != args[0] {
+                    continue;
+                }
+                for (op, method) in [("<", "m_Lt"), (">", "m_Gt"), ("<=", "m_Le"), (">=", "m_Ge")] {
+                    out.wln(fcode!("public static bool operator{op}({self_cs} self, {self_cs} right) => default({witness}).{method}(self, right);"));
+                }
+            } else {
+                out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other).CsOrder();"));
+            }
+        }
     }
 
     /// Emits the witness struct of an impl of a witness trait (see `witness`).
@@ -338,6 +387,11 @@ impl<'db> CodeGenerator<'db> {
     #[tracing::instrument(skip(self, out), fields(adt = ?adt.debug_display(self.db)))]
     fn emit_adt_with_impls(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
         let db = self.db;
+        // the impls of the comparison traits without type parameters: the C# operators and
+        // `Equals` / `CompareTo` call their witnesses (see `emit_cmp_operators`)
+        let cmp_impls = &(impls.iter().copied())
+            .filter(|&impl_| self.is_witness_impl(impl_) && self.is_cmp_operator_impl(impl_))
+            .collect::<Vec<_>>();
         let impls = &(impls.iter().copied())
             .filter(|&impl_| !self.is_witness_impl(impl_))
             .collect::<Vec<_>>();
@@ -382,9 +436,11 @@ impl<'db> CodeGenerator<'db> {
                 let cs_iface = self.cs_path_with_args(trait_, trait_ref.generic_types(db));
 
                 trait_interfaces.push(cs_iface);
-                if self.lang_items.Ord() == Some(trait_) {
-                    trait_interfaces.push(format!("System.IComparable<{cs_name}>"));
-                }
+            }
+        }
+        for &impl_ in cmp_impls {
+            if impl_.trait_(db) == self.lang_items.Ord() {
+                trait_interfaces.push(format!("System.IComparable<{cs_name}>"));
             }
         }
 
@@ -431,6 +487,7 @@ impl<'db> CodeGenerator<'db> {
                 for &impl_ in impls {
                     self.emit_impl_items(out, &cs_name, &generics, impl_);
                 }
+                self.emit_cmp_operators(out, cmp_impls);
                 if needs_dispose {
                     self.emit_dispose(out, adt, impls);
                 }
@@ -481,6 +538,7 @@ impl<'db> CodeGenerator<'db> {
                 for &impl_ in impls {
                     self.emit_impl_items(out, &cs_name, &generics, impl_);
                 }
+                self.emit_cmp_operators(out, cmp_impls);
                 if needs_dispose {
                     self.emit_dispose(out, adt, impls);
                 }
@@ -631,38 +689,7 @@ impl<'db> CodeGenerator<'db> {
             }
         }
 
-        if impl_
-            .trait_(db)
-            .is_some_and(|x| self.lang_items.PartialOrd() == Some(x))
-        {
-            let self_ty = impl_.self_ty(db);
-            let self_ty_cs = self.rust_type_to_cs(&self_ty);
-            out.wln(fcode!("public static bool operator<({self_ty_cs} self, {self_ty_cs} right) => self.m_PartialCmp(right).m_IsSomeAnd(x => x.m_IsLt());"));
-            out.wln(fcode!("public static bool operator>({self_ty_cs} self, {self_ty_cs} right) => self.m_PartialCmp(right).m_IsSomeAnd(x => x.m_IsGt());"));
-            out.wln(fcode!("public static bool operator<=({self_ty_cs} self, {self_ty_cs} right) => self.m_PartialCmp(right).m_IsSomeAnd(x => x.m_IsLe());"));
-            out.wln(fcode!("public static bool operator>=({self_ty_cs} self, {self_ty_cs} right) => self.m_PartialCmp(right).m_IsSomeAnd(x => x.m_IsGe());"));
-        } else if impl_
-            .trait_(db)
-            .is_some_and(|x| self.lang_items.Ord() == Some(x))
-        {
-            let self_ty = impl_.self_ty(db);
-            let self_ty_cs = self.rust_type_to_cs(&self_ty);
-            out.wln(fcode!(
-                "public int CompareTo({self_ty_cs} other) => this.m_Cmp(other).CsOrder();"
-            ));
-        } else if let Some(trait_ref) = impl_.trait_ref(db)
-            && self.lang_items.PartialEq() == Some(trait_ref.trait_())
-        {
-            let self_ty = impl_.self_ty(db);
-            let arg_ty = trait_ref.get_type_argument(1).unwrap();
-            let self_ty_cs = self.rust_type_to_cs(&self_ty);
-            let arg_ty_cs = self.rust_type_to_cs(&arg_ty);
-            out.wln(fcode!("public static bool operator==({self_ty_cs} self, {arg_ty_cs} right) => self.m_Eq(right);"));
-            out.wln(fcode!("public static bool operator!=({self_ty_cs} self, {arg_ty_cs} right) => !self.m_Eq(right);"));
-            if self_ty == arg_ty {
-                out.wln(fcode!("public override bool Equals(object? obj) => obj is {self_ty_cs} cast && this == cast;"));
-            }
-        } else if let Some(trait_ref) = impl_.trait_ref(db)
+        if let Some(trait_ref) = impl_.trait_ref(db)
             && self.lang_items.Hash() == Some(trait_ref.trait_())
         {
             out.wln(fcode!(

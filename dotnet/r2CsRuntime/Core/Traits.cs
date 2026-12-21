@@ -102,19 +102,9 @@ internal static class OrderingHelper
 /// on the type parameter of the class, so the transpiler calls these for such values.
 public static partial class TraitHelper
 {
-    public static bool Eq<T>(T self, T other) => self switch
-    {
-        crt_Core.mod_Cmp.t_PartialEq<T> eq => eq.m_Eq(other),
-        _ => EqualityComparer<T>.Default.Equals(self, other),
-    };
+    // TODO: the keys of the maps: compare with the witnesses of their bounds, with those of Hash
+    public static bool Eq<T>(T self, T other) => EqualityComparer<T>.Default.Equals(self, other);
 
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> PartialCmp<T>(T self, T other) => self switch
-    {
-        crt_Core.mod_Cmp.t_PartialOrd<T> ord => ord.m_PartialCmp(other),
-        _ => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.v_Some.ctor(Cmp(self, other)),
-    };
-
-    public static crt_Core.mod_Cmp.s_Ordering Cmp<T>(T self, T other) => OrderingHelper.FromInt(Comparer<T>.Default.Compare(self, other));
 
     public static void Hash<T>(T value, crt_Core.mod_Hash.t_Hasher state)
     {

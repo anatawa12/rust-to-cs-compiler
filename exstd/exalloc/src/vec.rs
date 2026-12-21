@@ -37,3 +37,74 @@ impl<T: Clone> Clone for Vec<T> {
         result
     }
 }
+
+impl<T: Eq> Eq for Vec<T> {}
+
+impl<T: PartialOrd> PartialOrd for Vec<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        let (lhs, rhs): (&[T], &[T]) = (self.as_slice(), other.as_slice());
+        PartialOrd::partial_cmp(lhs, rhs)
+    }
+}
+
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        let (lhs, rhs): (&[T], &[T]) = (self.as_slice(), other.as_slice());
+        Ord::cmp(lhs, rhs)
+    }
+}
+
+// the module of the impls in alloc (`__impl_slice_eq1!`)
+mod partial_eq {
+    use super::Vec;
+
+    impl<T, U> PartialEq<Vec<U>> for Vec<T>
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &Vec<U>) -> bool {
+            let (lhs, rhs): (&[T], &[U]) = (self.as_slice(), other.as_slice());
+            lhs == rhs
+        }
+    }
+
+    impl<T, U> PartialEq<&[U]> for Vec<T>
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &&[U]) -> bool {
+            let lhs: &[T] = self.as_slice();
+            lhs == *other
+        }
+    }
+
+    impl<T, U> PartialEq<[U]> for Vec<T>
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &[U]) -> bool {
+            let lhs: &[T] = self.as_slice();
+            lhs == other
+        }
+    }
+
+    impl<T, U> PartialEq<Vec<U>> for &[T]
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &Vec<U>) -> bool {
+            let rhs: &[U] = other.as_slice();
+            *self == rhs
+        }
+    }
+
+    impl<T, U> PartialEq<Vec<U>> for [T]
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &Vec<U>) -> bool {
+            let rhs: &[U] = other.as_slice();
+            self == rhs
+        }
+    }
+}

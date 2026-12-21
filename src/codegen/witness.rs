@@ -103,6 +103,7 @@ impl<'db> CodeGenerator<'db> {
     /// - `io::Write`: `Vec<u8>` implements it, which a C# class `s_Vec<P_T>` cannot implement as an
     ///   interface only for `byte`.
     /// - `Clone`.
+    /// - `PartialEq`, `Eq`, `PartialOrd` and `Ord`.
     fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
         let module = trait_.module(db);
@@ -116,6 +117,7 @@ impl<'db> CodeGenerator<'db> {
             (self.crate_cs_name(trait_.krate(db)).as_str(), &path[..], name.as_str()),
             ("crt_Core", ["io", "write"], "Write")
                 | ("crt_Core", ["clone"], "Clone")
+                | ("crt_Core", ["cmp"], "PartialEq" | "Eq" | "PartialOrd" | "Ord")
         )
     }
 
@@ -255,11 +257,38 @@ impl<'db> CodeGenerator<'db> {
 
     fn witness_param_name_with(&self, goal: &WitnessGoal<'db>, trait_name: &str) -> String {
         let mut name = format!("W_{}_{}", self.mangle_type(goal.self_ty()), trait_name);
-        for arg in &goal.args[1..] {
+        // the goal has the types of the type parameters only
+        let mut types = goal.args.iter().cloned();
+        let args = (hir::GenericDef::from(goal.trait_).params0(self.db).iter())
+            .map(|param| matches!(param, hir::GenericParam::TypeParam(_)).then(|| types.next()).flatten())
+            .collect::<Vec<_>>();
+        for arg in self.named_trait_args(goal.trait_, &args) {
             name.push('_');
-            name.push_str(&self.mangle_type(arg));
+            name.push_str(&self.mangle_type(&arg));
         }
         name
+    }
+
+    /// The type arguments of a trait (`args[0]` is `Self`) that the names of witnesses have: an
+    /// argument of the default `Self` (`Rhs` of `PartialEq`) is omitted.
+    /// `args` are those of the generic parameters of the trait, `None` for those without a type
+    /// (lifetimes and consts).
+    fn named_trait_args(&self, trait_: hir::Trait, args: &[Option<hir::Type<'db>>]) -> Vec<hir::Type<'db>> {
+        let db = self.db;
+        let params = hir::GenericDef::from(trait_).params0(db);
+        let defaults_to_self = |param: &hir::GenericParam| {
+            let hir::GenericParam::TypeParam(param) = param else { return false };
+            (param.default(db)).is_some_and(|d| d.as_type_param(db).is_some_and(|p| p.is_self(db)))
+        };
+        let self_name = args[0].as_ref().map(|x| self.mangle_type(x));
+        (params.iter().zip(args).skip(1))
+            .filter_map(|(param, arg)| Some((param, arg.as_ref()?)))
+            .filter(|(param, arg)| {
+                // compared by the names: `PartialOrd<Vec<T, A2>> for Vec<T, A1>` has `Self` in C#
+                !(defaults_to_self(param) && Some(self.mangle_type(arg)) == self_name)
+            })
+            .map(|(_, arg)| arg.clone())
+            .collect()
     }
 
     /// The names of the witness type parameters of a declaration with the goals: `W_T_Clone`, with
@@ -309,8 +338,10 @@ impl<'db> CodeGenerator<'db> {
     pub fn impl_witness_name(&self, impl_: hir::Impl) -> String {
         let db = self.db;
         let trait_ref = impl_.trait_ref(db).expect("trait impl");
-        let mut name = format!("Impl_{}", self.trait_qualified_name(trait_ref.trait_()));
-        for arg in trait_ref.generic_types(db).flatten().skip(1) {
+        let trait_ = trait_ref.trait_();
+        let mut name = format!("Impl_{}", self.trait_qualified_name(trait_));
+        let args = trait_ref.generic_types(db).collect::<Vec<_>>();
+        for arg in self.named_trait_args(trait_, &args) {
             name.push('_');
             name.push_str(&self.mangle_type(&arg));
         }

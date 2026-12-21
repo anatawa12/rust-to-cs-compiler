@@ -7,30 +7,6 @@ namespace VrcGetVpm;
 // Methods of itertools' `Itertools` trait, as extension methods on iterators.
 public static class ItertoolsExt
 {
-    extension<T>(IEnumerator<T> self)
-    {
-        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<T>> m_IntoGroupMapBy<K>(Func<T, K> keySelector)
-        {
-            var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<T>>.m_New();
-            using var inner = self;
-            while (inner.MoveNext())
-                map.m_Entry(keySelector(inner.Current)).m_OrDefault().m_Push(inner.Current);
-            return map;
-        }
-    }
-
-    extension<K, V>(IEnumerator<(K, V)> self)
-    {
-        public crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap()
-        {
-            var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
-            using var inner = self;
-            while (inner.MoveNext())
-                map.m_Entry(inner.Current.Item1).m_OrDefault().m_Push(inner.Current.Item2);
-            return map;
-        }
-    }
-
     extension<T, E>(IEnumerator<crt_Core.mod_Result.s_Result<T, E>> self)
     {
         public IEnumerator<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> map) => self.m_Map(result => result switch
@@ -60,5 +36,36 @@ public static class ItertoolsExt
                 }
             }
         }
+    }
+}
+
+// the methods with the witnesses of their bounds: classic extension methods, whose type arguments can
+// be given explicitly
+public static class ItertoolsWitnessExt
+{
+    // `fn into_group_map_by<K, V, F>(self, f: F) -> HashMap<K, Vec<V>> where K: Hash + Eq`
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMapBy<K, V, W_K_Eq, W_K_PartialEq>(
+        this IEnumerator<V> self, Func<V, K> keySelector)
+        where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>
+        where W_K_PartialEq : struct, crt_Core.mod_Cmp.t_PartialEq<K, K>
+    {
+        var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
+        using var inner = self;
+        while (inner.MoveNext())
+            map.m_Entry<W_K_Eq, W_K_PartialEq>(keySelector(inner.Current)).m_OrDefault().m_Push(inner.Current);
+        return map;
+    }
+
+    // `fn into_group_map<K, V>(self) -> HashMap<K, Vec<V>> where K: Hash + Eq`
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap<K, V, W_K_Eq, W_K_PartialEq>(
+        this IEnumerator<(K, V)> self)
+        where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>
+        where W_K_PartialEq : struct, crt_Core.mod_Cmp.t_PartialEq<K, K>
+    {
+        var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
+        using var inner = self;
+        while (inner.MoveNext())
+            map.m_Entry<W_K_Eq, W_K_PartialEq>(inner.Current.Item1).m_OrDefault().m_Push(inner.Current.Item2);
+        return map;
     }
 }

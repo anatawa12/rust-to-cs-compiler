@@ -518,9 +518,7 @@ impl<'db> CodeGenerator<'db> {
         for impl_ in all_impls {
             let self_ty = impl_.self_ty(self.db);
             //eprintln!("impl: {:?}", self_ty);
-            if let Some(adt) = self_ty.as_adt()
-                && !self.is_witness_impl(impl_)
-            {
+            if let Some(adt) = self_ty.as_adt() {
                 //eprintln!("impl for {:?}", adt);
                 let impls = adt_impls.entry(adt).or_default();
                 if !impls.contains(&impl_) {

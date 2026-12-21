@@ -18,6 +18,13 @@ public static class crt_Url
             crt_Core.mod_Clone.t_Clone<System.Uri>.Defaults<Impl_Core_Clone_Clone_for_Url>.m_CloneFrom(self, source);
     }
 
+    // `impl PartialEq for Url`: compares the serializations
+    public struct Impl_Core_Cmp_PartialEq_for_Url : crt_Core.mod_Cmp.t_PartialEq<System.Uri, System.Uri>
+    {
+        public bool m_Eq(System.Uri self, System.Uri other) => string.Equals(self.AbsoluteUri, other.AbsoluteUri, System.StringComparison.Ordinal);
+        public bool m_Ne(System.Uri self, System.Uri other) => !m_Eq(self, other);
+    }
+
     // `url::ParseError` is defined in `url::parser` and re-exported at the crate root
     public static class mod_Parser
     {

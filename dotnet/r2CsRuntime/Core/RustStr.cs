@@ -3,7 +3,7 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug, crt_Core.mod_Cmp.t_Ord<RustStr>
+public partial struct RustStr : crt_Core.mod_Fmt.t_Display, crt_Core.mod_Fmt.t_Debug
 {
     private Slice<byte> _slice;
 

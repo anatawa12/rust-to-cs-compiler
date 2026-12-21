@@ -71,9 +71,28 @@ impl Ord for String {
     }
 }
 
+// `impl_eq!` of alloc
 impl PartialEq<str> for String {
     fn eq(&self, other: &str) -> bool {
         self.as_str() == other
+    }
+}
+
+impl PartialEq<String> for str {
+    fn eq(&self, other: &String) -> bool {
+        self == other.as_str()
+    }
+}
+
+impl<'a> PartialEq<&'a str> for String {
+    fn eq(&self, other: &&'a str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl<'a> PartialEq<String> for &'a str {
+    fn eq(&self, other: &String) -> bool {
+        *self == other.as_str()
     }
 }
 

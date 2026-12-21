@@ -139,8 +139,10 @@ public static class IteratorExt
             return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(cursor);
         }
 
-        /// Returns the last element with the maximum key, like Rust.
-        public crt_Core.mod_Option.s_Option<T> m_MaxByKey<K>(Func<T, K> keySelector)
+        /// Returns the last element with the maximum key, like Rust. `fn max_by_key<B: Ord, F>`:
+        /// the type arguments are those of the method, `T` is of the receiver.
+        public crt_Core.mod_Option.s_Option<T> m_MaxByKey<B, W_B_Ord, W_B_Eq, W_B_PartialEq, W_B_PartialOrd>(Func<T, B> keySelector)
+            where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>
         {
             if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
             var best = self.Current;
@@ -148,7 +150,7 @@ public static class IteratorExt
             while (self.MoveNext())
             {
                 var key = keySelector(self.Current);
-                if (!TraitHelper.Cmp(key, bestKey).m_IsLt())
+                if (!default(W_B_Ord).m_Cmp(key, bestKey).m_IsLt())
                 {
                     best = self.Current;
                     bestKey = key;

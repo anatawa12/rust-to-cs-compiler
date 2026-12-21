@@ -6,6 +6,17 @@ pub struct HashSet<T> {
 }
 
 impl<T> HashSet<T> {
+    // `insert` without the bounds, for `extend`
+    // TODO: the bounds of `Extend` / `FromIterator` (`T: Eq + Hash`)
+    fn insert_unbounded(&mut self, value: T) -> bool {
+        if self.map.contains_key(&value) {
+            false
+        } else {
+            self.map.insert_unbounded(value, ());
+            true
+        }
+    }
+
     pub fn new() -> HashSet<T> {
         HashSet {
             map: IndexMap::new(),
@@ -24,24 +35,6 @@ impl<T> HashSet<T> {
 
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
-    }
-
-    /// Returns whether the value was newly inserted. An existing value is not replaced.
-    pub fn insert(&mut self, value: T) -> bool {
-        if self.map.contains_key(&value) {
-            false
-        } else {
-            self.map.insert(value, ());
-            true
-        }
-    }
-
-    pub fn contains<Q: ?Sized>(&self, value: &Q) -> bool {
-        self.map.contains_key(value)
-    }
-
-    pub fn remove<Q: ?Sized>(&mut self, value: &Q) -> bool {
-        self.map.swap_remove(value).is_some()
     }
 
     pub fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
@@ -63,8 +56,26 @@ impl<T> HashSet<T> {
 
     pub fn extend(&mut self, iterable: impl IntoIterator<Item = T>) {
         for value in iterable {
-            self.insert(value);
+            self.insert_unbounded(value);
         }
+    }
+}
+
+// the bounds of std (`T: Eq + Hash`, `Q: Hash + Eq`). The values are compared at runtime by the
+// IndexMap for now.
+// TODO: compare with the witnesses of the bounds, with those of `Hash` and `Borrow`
+impl<T: Eq> HashSet<T> {
+    /// Returns whether the value was newly inserted. An existing value is not replaced.
+    pub fn insert(&mut self, value: T) -> bool {
+        self.insert_unbounded(value)
+    }
+
+    pub fn contains<Q: ?Sized + Eq>(&self, value: &Q) -> bool {
+        self.map.contains_key(value)
+    }
+
+    pub fn remove<Q: ?Sized + Eq>(&mut self, value: &Q) -> bool {
+        self.map.swap_remove(value).is_some()
     }
 }
 

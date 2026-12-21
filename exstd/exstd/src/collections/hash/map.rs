@@ -26,30 +26,6 @@ impl<K, V> HashMap<K, V> {
         self.map.is_empty()
     }
 
-    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
-        self.map.insert(key, value)
-    }
-
-    pub fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V> {
-        self.map.get(key)
-    }
-
-    pub fn get_mut<Q: ?Sized>(&mut self, key: &Q) -> Option<&mut V> {
-        self.map.get_mut(key)
-    }
-
-    pub fn get_key_value<Q: ?Sized>(&self, key: &Q) -> Option<(&K, &V)> {
-        self.map.get_key_value(key)
-    }
-
-    pub fn contains_key<Q: ?Sized>(&self, key: &Q) -> bool {
-        self.map.contains_key(key)
-    }
-
-    pub fn remove<Q: ?Sized>(&mut self, key: &Q) -> Option<V> {
-        self.map.swap_remove(key)
-    }
-
     /// `Index::index` (`map[key]`). An inherent method because the impl's type parameter `Q`
     /// cannot be expressed on the C# class; `map[key]` is converted to `.Index(key)`.
     #[cfg_attr(r2cs, r2cs_name_override = "Index")]
@@ -66,19 +42,6 @@ impl<K, V> HashMap<K, V> {
 
     pub fn clear(&mut self) {
         self.map.clear()
-    }
-
-    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
-        match self.map.get_index_of(&key) {
-            Some(index) => Entry::Occupied(OccupiedEntry {
-                map: &mut self.map,
-                index,
-            }),
-            None => Entry::Vacant(VacantEntry {
-                map: &mut self.map,
-                key,
-            }),
-        }
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &K> {
@@ -111,6 +74,48 @@ impl<K, V> HashMap<K, V> {
 
     pub fn extend(&mut self, iterable: impl IntoIterator<Item = (K, V)>) {
         self.map.extend(iterable)
+    }
+}
+
+// the bounds of std (`K: Eq + Hash`, `Q: Hash + Eq`). The keys are compared at runtime by the
+// IndexMap for now.
+// TODO: compare with the witnesses of the bounds, with those of `Hash` and `Borrow`
+impl<K: Eq, V> HashMap<K, V> {
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        self.map.insert(key, value)
+    }
+
+    pub fn get<Q: ?Sized + Eq>(&self, key: &Q) -> Option<&V> {
+        self.map.get(key)
+    }
+
+    pub fn get_mut<Q: ?Sized + Eq>(&mut self, key: &Q) -> Option<&mut V> {
+        self.map.get_mut(key)
+    }
+
+    pub fn get_key_value<Q: ?Sized + Eq>(&self, key: &Q) -> Option<(&K, &V)> {
+        self.map.get_key_value(key)
+    }
+
+    pub fn contains_key<Q: ?Sized + Eq>(&self, key: &Q) -> bool {
+        self.map.contains_key(key)
+    }
+
+    pub fn remove<Q: ?Sized + Eq>(&mut self, key: &Q) -> Option<V> {
+        self.map.swap_remove(key)
+    }
+
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        match self.map.get_index_of(&key) {
+            Some(index) => Entry::Occupied(OccupiedEntry {
+                map: &mut self.map,
+                index,
+            }),
+            None => Entry::Vacant(VacantEntry {
+                map: &mut self.map,
+                key,
+            }),
+        }
     }
 }
 
@@ -223,7 +228,8 @@ impl<'a, K, V> VacantEntry<'a, K, V> {
 
     pub fn insert(self, value: V) -> &'a mut V {
         let index = self.map.len();
-        self.map.insert(self.key, value);
+        // not `insert`, which has the bounds that the entry does not
+        self.map.insert_unbounded(self.key, value);
         self.map.get_index_mut(index).unwrap().1
     }
 }

@@ -265,6 +265,41 @@ impl PartialEq for Path {
     }
 }
 
+impl Eq for Path {}
+
+impl PartialEq for PathBuf {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_path() == other.as_path()
+    }
+}
+
+impl Eq for PathBuf {}
+
+// `impl_cmp!` of std
+impl PartialEq<Path> for PathBuf {
+    fn eq(&self, other: &Path) -> bool {
+        self.as_path() == other
+    }
+}
+
+impl PartialEq<PathBuf> for Path {
+    fn eq(&self, other: &PathBuf) -> bool {
+        self == other.as_path()
+    }
+}
+
+impl<'a> PartialEq<&'a Path> for PathBuf {
+    fn eq(&self, other: &&'a Path) -> bool {
+        self.as_path() == *other
+    }
+}
+
+impl<'a> PartialEq<PathBuf> for &'a Path {
+    fn eq(&self, other: &PathBuf) -> bool {
+        *self == other.as_path()
+    }
+}
+
 // consistent with PartialEq: paths with the same components (`a/b` and `a//b/`) hash the same
 impl excore::hash::Hash for Path {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {

@@ -286,7 +286,7 @@ public static partial class crt_Core
         }
     }
 
-    public static class mod_Str
+    public static partial class mod_Str
     {
         public static class mod_Converts
         {
@@ -321,7 +321,7 @@ public static partial class crt_Core
             }
         }
 
-        public static class mod_Traits
+        public static partial class mod_Traits
         {
             public interface t_FromStr<T_Self, T_SelfStatics, A_Error>
                 where T_Self: t_FromStr<T_Self, T_SelfStatics, A_Error>

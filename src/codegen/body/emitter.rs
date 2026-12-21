@@ -152,23 +152,35 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 impl<'g, 'db> EirEmitter<'g, 'db> {
     /// Whether the expression (references removed) is of a type parameter or its associated
     /// type, whose comparison cannot be written with C# operators.
-    fn is_generic_operand(&self, expr: &eir::Expr) -> bool {
-        let info = self.eir_sem.type_of_expr(expr);
-        let mut ty = info.adjusted.unwrap_or(info.original);
-        while let Some((inner, _)) = ty.as_reference() {
-            ty = inner;
+    /// The witness of `PartialEq` / `PartialOrd` for a comparison, or `None` for a comparison of
+    /// C# primitives (numbers, `bool` and `char`) by the C# operator. The references on both sides
+    /// are removed: the impls for references compare their referents, and C# has the values.
+    fn cmp_witness(&self, lhs: &eir::Expr, rhs: &eir::Expr, cmp: eir::CmpOp) -> Option<String> {
+        let mut lhs = self.eir_sem.type_of_expr(lhs).original;
+        let mut rhs = self.eir_sem.type_of_expr(rhs).original;
+        while let (Some((l, _)), Some((r, _))) = (lhs.as_reference(), rhs.as_reference()) {
+            (lhs, rhs) = (l, r);
         }
-        ty.as_type_param(self.db).is_some() || ty.as_assoc_of_type_param(self.db).is_some()
-    }
-
-    /// `==` on an array type `[T; N]` (a C# array) would compare the references.
-    fn is_array_operand(&self, expr: &eir::Expr) -> bool {
-        let info = self.eir_sem.type_of_expr(expr);
-        let mut ty = info.adjusted.unwrap_or(info.original);
-        while let Some((inner, _)) = ty.as_reference() {
-            ty = inner;
+        let ordering = matches!(cmp, eir::CmpOp::Ord { .. });
+        // the C# types of i128 and u128 do not have the operators, and C# bool and Rune do not
+        // have `<`
+        let is_primitive = |ty: &hir::Type<'db>| {
+            ty.as_builtin().is_some_and(|b| {
+                !(b.is_str()
+                    || matches!(b.name().as_str(), "i128" | "u128")
+                    || ordering && (b.is_bool() || b.is_char()))
+            })
+        };
+        if is_primitive(&lhs) && is_primitive(&rhs) {
+            return None;
         }
-        ty.as_array(self.db).is_some()
+        let lang_items = self.cg.lang_items;
+        let trait_ = match cmp {
+            eir::CmpOp::Eq { .. } => lang_items.PartialEq(),
+            eir::CmpOp::Ord { .. } => lang_items.PartialOrd(),
+        }
+        .expect("lang item of the comparison");
+        Some(self.cg.witness_cs(&WitnessGoal::new(trait_, vec![lhs, rhs])))
     }
 
     fn alloc_binding(&self, binding: Binding<'db>) -> String {
@@ -1259,41 +1271,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 {
                     rhs_code = self.shift_amount(bin_expr.rhs(), rhs_code);
                 }
-                // C# operators cannot be used on type parameters, and compare the references of
-                // arrays, so call the trait methods.
+                // the comparisons of the types other than the C# primitives call the witness of
+                // `PartialEq` / `PartialOrd`
                 if let BinaryOp::CmpOp(cmp) = bin_expr.op_kind()
-                    && (self.is_generic_operand(&bin_expr.lhs())
-                        || matches!(cmp, eir::CmpOp::Eq { .. })
-                            && self.is_array_operand(&bin_expr.lhs()))
+                    && let Some(witness) = self.cmp_witness(&bin_expr.lhs(), &bin_expr.rhs(), cmp)
                 {
                     use eir::{CmpOp, Ordering};
-                    let call = match cmp {
-                        CmpOp::Eq { negated } => {
-                            let call = code!(lhs_code, ".m_Eq(", rhs_code, ")");
-                            if negated { code!("!", call) } else { call }
-                        }
-                        CmpOp::Ord { ordering, strict } => {
-                            let check = match (ordering, strict) {
-                                (Ordering::Less, true) => "m_IsLt",
-                                (Ordering::Less, false) => "m_IsLe",
-                                (Ordering::Greater, true) => "m_IsGt",
-                                (Ordering::Greater, false) => "m_IsGe",
-                            };
-                            code!(
-                                lhs_code,
-                                ".m_PartialCmp(",
-                                rhs_code,
-                                ").m_IsSomeAnd(x => x.",
-                                check,
-                                "())"
-                            )
-                        }
+                    let method = match cmp {
+                        CmpOp::Eq { negated: false } => "m_Eq",
+                        CmpOp::Eq { negated: true } => "m_Ne",
+                        CmpOp::Ord { ordering: Ordering::Less, strict: true } => "m_Lt",
+                        CmpOp::Ord { ordering: Ordering::Less, strict: false } => "m_Le",
+                        CmpOp::Ord { ordering: Ordering::Greater, strict: true } => "m_Gt",
+                        CmpOp::Ord { ordering: Ordering::Greater, strict: false } => "m_Ge",
                     };
-                    return if statement {
-                        call
-                    } else {
-                        code!("(", call, ")")
-                    };
+                    return code!("default(", witness, ").", method, "(", lhs_code, ", ", rhs_code, ")");
                 }
                 let op_str = match bin_expr.op_kind() {
                     BinaryOp::ArithOp(ArithOp::Add) => "+",

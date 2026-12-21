@@ -93,6 +93,16 @@ impl PartialEq for OsStr {
     }
 }
 
+impl Eq for OsStr {}
+
+impl PartialEq for OsString {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for OsString {}
+
 impl excore::hash::Hash for OsStr {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
         state.write_length_prefix(self.0.len());

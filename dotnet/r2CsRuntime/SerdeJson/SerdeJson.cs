@@ -31,6 +31,10 @@ public static class crt_SerdeJson
                 Json.SwapRemove(key.ToString(), out var value)
                     ? crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_Some.ctor(new mod_Value.s_Value(value))
                     : crt_Core.mod_Option.s_Option<mod_Value.s_Value>.v_None.instance;
+
+            // `fn remove<Q>(&mut self, key: &Q) where String: Borrow<Q>, Q: ?Sized + Ord + Eq + Hash`
+            public crt_Core.mod_Option.s_Option<mod_Value.s_Value> m_Remove<P_Q, W_Q_Ord, W_Q_Eq, W_Q_PartialEq, W_Q_PartialOrd>(P_Q key) =>
+                key is RustStr str ? m_Remove(str) : throw new NotSupportedException($"Borrow<{typeof(P_Q)}> of String");
         }
     }
 
