@@ -1,0 +1,11 @@
+[package]
+name = "run_serde_shape"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+# not part of the transpiler workspace
+[workspace]
