@@ -3,9 +3,9 @@ use super::{Bucket, IndexMap};
 use core::fmt;
 use core::iter::FusedIterator;
 
-// The iterators are classes that implement `IEnumerator` (`r2cs_no_trait_first`), so that
-// `len` and `next_back` stay callable. They hold the remaining entries instead of the
-// iterators of `slice` and `vec`, which are erased to `IEnumerator` in C#.
+// The iterators are classes that implement `IEnumerator` (`NO_TRAIT_FIRST_TYPES` of the
+// transpiler), so that `len` and `next_back` stay callable. They hold the remaining entries
+// instead of the iterators of `slice` and `vec`, which are erased to `IEnumerator` in C#.
 
 impl<'a, K, V> IntoIterator for &'a IndexMap<K, V> {
     type Item = (&'a K, &'a V);
@@ -193,7 +193,6 @@ macro_rules! iterator_impls {
 }
 
 /// An iterator over the entries of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct Iter<'a, K, V> {
     iter: Refs<'a, K, V>,
 }
@@ -231,7 +230,6 @@ impl<K, V> Default for Iter<'_, K, V> {
 }
 
 /// A mutable iterator over the entries of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct IterMut<'a, K, V> {
     iter: RefMuts<'a, K, V>,
 }
@@ -265,7 +263,6 @@ impl<K, V> Default for IterMut<'_, K, V> {
 
 /// An owning iterator over the entries of an [`IndexMap`].
 #[derive(Clone)]
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct IntoIter<K, V> {
     iter: Owned<K, V>,
 }
@@ -296,7 +293,6 @@ impl<K, V> Default for IntoIter<K, V> {
 }
 
 /// An iterator over the keys of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct Keys<'a, K, V> {
     iter: Refs<'a, K, V>,
 }
@@ -334,7 +330,6 @@ impl<K, V> Default for Keys<'_, K, V> {
 }
 
 /// An owning iterator over the keys of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct IntoKeys<K, V> {
     iter: Owned<K, V>,
 }
@@ -365,7 +360,6 @@ impl<K, V> Default for IntoKeys<K, V> {
 }
 
 /// An iterator over the values of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct Values<'a, K, V> {
     iter: Refs<'a, K, V>,
 }
@@ -403,7 +397,6 @@ impl<K, V> Default for Values<'_, K, V> {
 }
 
 /// A mutable iterator over the values of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct ValuesMut<'a, K, V> {
     iter: RefMuts<'a, K, V>,
 }
@@ -436,7 +429,6 @@ impl<K, V> Default for ValuesMut<'_, K, V> {
 }
 
 /// An owning iterator over the values of an [`IndexMap`].
-#[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct IntoValues<K, V> {
     iter: Owned<K, V>,
 }

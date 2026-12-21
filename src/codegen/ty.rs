@@ -95,9 +95,7 @@ impl<'db> CodeGenerator<'db> {
 
         if !option.is_static_access
             && !option.is_constructing
-            && !ty
-                .as_adt()
-                .is_some_and(|adt| item_exclusion::has_attr(adt, "r2cs_no_trait_first", db))
+            && !ty.as_adt().is_some_and(|adt| self.is_no_trait_first_adt(adt))
         {
             for &trait_ in &self.trait_first_traits {
                 if ty.impls_trait(db, trait_, &[]) {
@@ -762,6 +760,13 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
+    /// Whether the type is a class even if it implements a trait-first trait: it has
+    /// `r2cs_no_trait_first`, or it is in `NO_TRAIT_FIRST_TYPES`.
+    pub fn is_no_trait_first_adt(&self, adt: hir::Adt) -> bool {
+        item_exclusion::has_attr(adt, "r2cs_no_trait_first", self.db)
+            || NO_TRAIT_FIRST_TYPES.contains(&self.adt_name_cs(adt).as_str())
+    }
+
     pub fn adt_name_cs(&self, adt: hir::Adt) -> String {
         let mut path = self.module_class_cs(adt.module(self.db));
         path.push('.');
@@ -794,6 +799,29 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 }
+
+/// Types of the crates whose C# is an ex crate that are classes even if they implement a
+/// trait-first trait, by the C# name. The code that uses the real crate does not see the
+/// attributes of the ex crate, so `r2cs_no_trait_first` cannot be used for them.
+const NO_TRAIT_FIRST_TYPES: &[&str] = &[
+    // indexmap: `len` and `next_back` are called by serde_json
+    "crt_Indexmap.mod_Map.mod_Iter.s_Iter",
+    "crt_Indexmap.mod_Map.mod_Iter.s_IterMut",
+    "crt_Indexmap.mod_Map.mod_Iter.s_IntoIter",
+    "crt_Indexmap.mod_Map.mod_Iter.s_Keys",
+    "crt_Indexmap.mod_Map.mod_Iter.s_IntoKeys",
+    "crt_Indexmap.mod_Map.mod_Iter.s_Values",
+    "crt_Indexmap.mod_Map.mod_Iter.s_ValuesMut",
+    "crt_Indexmap.mod_Map.mod_Iter.s_IntoValues",
+    // serde_json: wrappers of the iterators of indexmap
+    "crt_SerdeJson.mod_Map.s_Iter",
+    "crt_SerdeJson.mod_Map.s_IterMut",
+    "crt_SerdeJson.mod_Map.s_IntoIter",
+    "crt_SerdeJson.mod_Map.s_Keys",
+    "crt_SerdeJson.mod_Map.s_Values",
+    "crt_SerdeJson.mod_Map.s_ValuesMut",
+    "crt_SerdeJson.mod_Map.s_IntoValues",
+];
 
 pub trait CsPathWithArgsMember {
     fn cs_path(self, code_gen: &CodeGenerator<'_>) -> String;
