@@ -90,6 +90,19 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public crt_Core.mod_Option.s_Option<T> m_GetMut(nuint index) => m_Get(index);
 
+    public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitFirst() => _len == 0
+        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_None.instance
+        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_Some.ctor((Array[_offset], new Slice<T>(_base, _offset + 1, _len - 1)));
+
+    public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitLast() => _len == 0
+        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_None.instance
+        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_Some.ctor((Array[_offset + _len - 1], new Slice<T>(_base, _offset, _len - 1)));
+
+    public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitFirstMut() => m_SplitFirst();
+    public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitLastMut() => m_SplitLast();
+
+    public void m_Reverse() => System.Array.Reverse(Array, _offset, _len);
+
     public (Slice<T>, Slice<T>) m_SplitAt(nuint index)
     {
         if (index > (nuint)_len) throw  new IndexOutOfRangeException();

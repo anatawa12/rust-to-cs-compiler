@@ -68,6 +68,14 @@ impl<'a> Formatter<'a> {
             has_fields: false,
         }
     }
+
+    pub fn debug_list<'b>(&'b mut self) -> DebugList<'a, 'b> {
+        DebugList {
+            result: self.write_str("["),
+            fmt: self,
+            has_fields: false,
+        }
+    }
 }
 
 pub struct DebugStruct<'a, 'b> {
@@ -94,6 +102,42 @@ impl<'a, 'b> DebugStruct<'a, 'b> {
         if self.has_fields {
             self.result = self.result.and_then(|_| self.fmt.write_str(" }"));
         }
+        self.result
+    }
+}
+
+pub struct DebugList<'a, 'b> {
+    fmt: &'b mut Formatter<'a>,
+    result: Result,
+    has_fields: bool,
+}
+
+impl<'a, 'b> DebugList<'a, 'b> {
+    pub fn entry(&mut self, entry: &dyn Debug) -> &mut Self {
+        self.result = self.result.and_then(|_| {
+            if self.has_fields {
+                self.fmt.write_str(", ")?;
+            }
+            entry.fmt(self.fmt)
+        });
+
+        self.has_fields = true;
+        self
+    }
+
+    pub fn entries<D, I>(&mut self, entries: I) -> &mut Self
+    where
+        D: Debug,
+        I: IntoIterator<Item = D>,
+    {
+        for entry in entries {
+            self.entry(&entry);
+        }
+        self
+    }
+
+    pub fn finish(&mut self) -> Result {
+        self.result = self.result.and_then(|_| self.fmt.write_str("]"));
         self.result
     }
 }

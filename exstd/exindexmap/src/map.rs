@@ -2,8 +2,10 @@ use excore::hash::{Hash, Hasher};
 use exequivalent::Equivalent;
 
 mod entry;
+mod iter;
 
 pub use self::entry::Entry;
+pub use self::iter::{IntoIter, IntoKeys, IntoValues, Iter, IterMut, Keys, Values, ValuesMut};
 pub use crate::inner::{OccupiedEntry, VacantEntry};
 
 /// A hash map that keeps the insertion order of the entries.
@@ -12,19 +14,14 @@ pub struct IndexMap<K, V> {
     indices: RawIndex,
 }
 
-/// An entry. Public only because it appears in `IntoIter`; the fields are private.
 #[derive(Clone)]
-pub struct Bucket<K, V> {
+pub(crate) struct Bucket<K, V> {
     hash: u64,
     pub(crate) key: K,
     pub(crate) value: V,
 }
 
 impl<K, V> Bucket<K, V> {
-    fn into_pair(self) -> (K, V) {
-        (self.key, self.value)
-    }
-
     fn replace_value(&mut self, value: V) -> V {
         core::mem::replace(&mut self.value, value)
     }
@@ -205,32 +202,32 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
-    pub fn keys(&self) -> impl Iterator<Item = &K> {
-        self.entries.iter().map(|b| &b.key)
+    pub fn keys(&self) -> Keys<'_, K, V> {
+        Keys::new(&self.entries)
     }
 
-    pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.entries.iter().map(|b| &b.value)
+    pub fn values(&self) -> Values<'_, K, V> {
+        Values::new(&self.entries)
     }
 
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
-        self.entries.iter_mut().map(|b| &mut b.value)
+    pub fn values_mut(&mut self) -> ValuesMut<'_, K, V> {
+        ValuesMut::new(&mut self.entries)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.entries.iter().map(|b| (&b.key, &b.value))
+    pub fn iter(&self) -> Iter<'_, K, V> {
+        Iter::new(&self.entries)
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&K, &mut V)> {
-        self.entries.iter_mut().map(|b| (&b.key, &mut b.value))
+    pub fn iter_mut(&mut self) -> IterMut<'_, K, V> {
+        IterMut::new(&mut self.entries)
     }
 
-    pub fn into_keys(self) -> impl Iterator<Item = K> {
-        self.entries.into_iter().map(|b| b.key)
+    pub fn into_keys(self) -> IntoKeys<K, V> {
+        IntoKeys::new(self.entries)
     }
 
-    pub fn into_values(self) -> impl Iterator<Item = V> {
-        self.entries.into_iter().map(|b| b.value)
+    pub fn into_values(self) -> IntoValues<K, V> {
+        IntoValues::new(self.entries)
     }
 }
 
@@ -270,19 +267,6 @@ impl<K: Hash + Eq, V> Extend<(K, V)> for IndexMap<K, V> {
         }
     }
 }
-
-impl<K, V> IntoIterator for IndexMap<K, V> {
-    type Item = (K, V);
-    type IntoIter = IntoIter<K, V>;
-
-    fn into_iter(self) -> IntoIter<K, V> {
-        (self.entries.into_iter()).map(Bucket::into_pair as fn(Bucket<K, V>) -> (K, V))
-    }
-}
-
-// A custom `Iterator` impl would not be converted to `IEnumerator`, so use an adapter.
-pub type IntoIter<K, V> =
-    std::iter::Map<std::vec::IntoIter<Bucket<K, V>>, fn(Bucket<K, V>) -> (K, V)>;
 
 impl<K, V> Default for IndexMap<K, V> {
     fn default() -> IndexMap<K, V> {
