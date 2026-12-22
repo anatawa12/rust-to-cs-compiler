@@ -86,7 +86,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 - `#[cfg(not(r2cs))]`: 変換対象から外す。
 - `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。witness trait の impl に付けると、その witness の struct を出力しない。
-- `r2cs_inline`: マクロに付けると、呼び出し箇所で展開して変換する。
+- `r2cs_inline`: マクロに付けると、専用の変換より先に、呼び出し箇所で展開して変換する。宣言マクロは付けなくても、専用の変換 (`vec!`、`format!`、log など、`src/codegen/body/eir/macro_expansion.rs`) がなければ展開する。
 - `r2cs_name_override = "Name"`: 関数や crate の C# 名を指定する。
 - `r2cs_trait_first`: trait に付けると、それを実装する型を C# 上でその trait (interface) 型として表す。`Future` と `Iterator` は常に trait first。
 - `r2cs_no_trait_first`: 型に付けると、trait first の対象から外す。本物の crate を読み込んだ側からは ex crate の属性が見えないので、ex crate の型は代わりに `src/codegen/ty.rs` の `NO_TRAIT_FIRST_TYPES` に C# 名で書く (indexmap と serde_json の map のイテレータ)。

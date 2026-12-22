@@ -93,19 +93,7 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
         let tt = macro_call.token_tree().unwrap();
 
         if self.should_inline_macro(macro_call) {
-            // Macro that expands
-            let expanded = self.eir_sem.expand_macro_call(macro_call).unwrap().value;
-            if let Some(stmts) = ast::MacroStmts::cast(expanded.clone()) {
-                From::from(new_eir_node!(eir::MacroStmts {
-                    statements: self.lower(stmts.statements()),
-                    tail_expr: self.lower(stmts.expr()),
-                    node_info: eir::NodeInfo::Ast(macro_expr),
-                }))
-            } else if let Some(expr) = ast::Expr::cast(expanded.clone()) {
-                self.lower(expr)
-            } else {
-                panic!("{:?} at {}", expanded, self.eir_sem.location(macro_call))
-            }
+            self.inline_expr_macro(macro_expr, macro_call)
         } else if Some(macro_) == self.eir_sem.lang_items.unreachable() {
             // the messages are the ones of Rust std
             let parser = &mut MacroParser::new(self.eir_sem, &tt);
@@ -317,6 +305,10 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 })),
                 node_info: eir::NodeInfo::Ast(macro_expr.into()),
             }))
+        } else if macro_.kind(self.eir_sem.db) == hir::MacroKind::Declarative {
+            // the other declarative macros are expanded, after the macros lowered above (`vec!`,
+            // `format!`, ...), whose expansions use the internals of std
+            self.inline_expr_macro(macro_expr, macro_call)
         } else {
             panic!(
                 "unsupported macro {macro_path} at {loc}",
@@ -326,10 +318,28 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
         }
     }
 
+    fn inline_expr_macro(&self, macro_expr: ast::MacroExpr, macro_call: &ast::MacroCall) -> eir::Expr {
+        let expanded = self.eir_sem.expand_macro_call(macro_call).unwrap().value;
+        if let Some(stmts) = ast::MacroStmts::cast(expanded.clone()) {
+            From::from(new_eir_node!(eir::MacroStmts {
+                statements: self.lower(stmts.statements()),
+                tail_expr: self.lower(stmts.expr()),
+                node_info: eir::NodeInfo::Ast(macro_expr),
+            }))
+        } else if let Some(expr) = ast::Expr::cast(expanded.clone()) {
+            self.lower(expr)
+        } else {
+            panic!("{:?} at {}", expanded, self.eir_sem.location(macro_call))
+        }
+    }
+
     pub(super) fn expand_pat_macro(&self, macro_expr: ast::MacroPat) -> eir::Pat {
         let macro_call = &macro_expr.macro_call().unwrap();
+        let is_declarative = (self.eir_sem.resolve_macro_call(macro_call))
+            .is_some_and(|m| m.kind(self.eir_sem.db) == hir::MacroKind::Declarative);
 
-        if self.should_inline_macro(macro_call) {
+        // no pattern macro has a lowering of its own
+        if is_declarative || self.should_inline_macro(macro_call) {
             // Macro that expands
             let expanded = self.eir_sem.expand_macro_call(macro_call).unwrap().value;
             if let Some(expr) = ast::Pat::cast(expanded.clone()) {

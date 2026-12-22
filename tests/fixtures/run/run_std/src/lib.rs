@@ -404,6 +404,29 @@ fn shape_len(shape: &Shape) -> u32 {
     len
 }
 
+// expanded without `r2cs_inline`, as all declarative macros without a lowering of their own
+macro_rules! double {
+    ($e:expr) => {
+        $e * 2
+    };
+}
+
+macro_rules! dot_pat {
+    () => {
+        Shape::Dot
+    };
+}
+
+#[cfg_attr(test, test)]
+pub fn test_declarative_macros() {
+    assert!(double!(3 + 1) == 8, "an expression macro");
+    let is_dot = match Shape::Dot {
+        dot_pat!() => true,
+        _ => false,
+    };
+    assert!(is_dot, "a pattern macro");
+}
+
 #[cfg_attr(test, test)]
 pub fn test_cfg_arm_and_stringify() {
     assert!(shape_len(&Shape::Line) == 1, "match statement with a cfg-removed arm");
