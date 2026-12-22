@@ -240,3 +240,28 @@ pub fn test_erased_iterator_with_bounds() {
     assert!(batches.next_batch() == vec![1, 2]);
     assert!(batches.next_batch() == vec![3]);
 }
+
+// An iterator that returns `Some` again after `None`: `fuse` stops at the first `None`
+pub struct Blinking {
+    n: u32,
+}
+
+impl Iterator for Blinking {
+    type Item = u32;
+    fn next(&mut self) -> Option<u32> {
+        self.n += 1;
+        if self.n % 2 == 0 { None } else { Some(self.n) }
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_fuse() {
+    let mut blinking = Blinking { n: 0 };
+    assert!(blinking.next() == Some(1));
+    assert!(blinking.next() == None);
+    assert!(blinking.next() == Some(3));
+    let mut fused = Blinking { n: 0 }.fuse();
+    assert!(fused.next() == Some(1));
+    assert!(fused.next() == None);
+    assert!(fused.next() == None);
+}

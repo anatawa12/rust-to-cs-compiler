@@ -108,7 +108,13 @@ public static class IteratorExt
         }
 
         // the C# enumerators keep returning `false` from `MoveNext` at the end
-        public IEnumerator<T> m_Fuse() => self;
+        // a C# iterator returns `false` after its end, though the bridge of a transpiled Rust
+        // iterator calls `next` again
+        public IEnumerator<T> m_Fuse()
+        {
+            using var inner = self;
+            while (inner.MoveNext()) yield return inner.Current;
+        }
 
         public IEnumerator<(nuint, T)> m_Enumerate()
         {
