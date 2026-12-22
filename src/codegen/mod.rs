@@ -61,6 +61,9 @@ pub struct CodeGenerator<'db> {
     // This map holds specially handled types like type arguments mirroring impl Fn()
     #[allow(clippy::type_complexity)]
     special_types: RefCell<HashMap<TypeParam, Box<dyn (Fn(&CodeGenerator<'db>) -> String) + 'db>>>,
+    /// The C# names of the type parameters of inherent impls, which are those of the class (see
+    /// `register_inherent_impl_param_names`)
+    param_cs_names: RefCell<HashMap<TypeParam, String>>,
     // This map holds 'replaced' types to map `Self` type in trait default impls.
     type_map: TyMap<'db>,
     /// String literals by their C# field name (see `literals`).
@@ -119,6 +122,7 @@ impl<'db> CodeGenerator<'db> {
 
             impl_ty_param_id: IdMap::new("impl_"),
             special_types: RefCell::new(HashMap::new()),
+            param_cs_names: RefCell::new(HashMap::new()),
             type_map: TyMap::new(),
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),

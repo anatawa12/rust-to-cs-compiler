@@ -512,6 +512,7 @@ to_def_hir!(ast::Struct => hir::Struct);
 to_def_hir!(ast::Impl => hir::Impl);
 to_def_hir!(ast::Const => hir::Const);
 to_def_hir!(ast::Static => hir::Static);
+to_def_hir!(ast::Trait => hir::Trait);
 
 impl ToDef for eir::IdentPat {
     type Result<'db> = hir::Local<'db>;

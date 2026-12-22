@@ -360,6 +360,9 @@ impl<'db> CodeGenerator<'db> {
     /// The C# name of a type parameter, e.g. `P_T`.
     fn type_param_cs_name(&self, param: hir::TypeParam) -> String {
         let db = self.db;
+        if let Some(name) = self.param_cs_names.borrow().get(&param) {
+            return name.clone();
+        }
         let name = param.name(db).as_str().to_string();
         if name == "Self" {
             "P_Self".to_string()
@@ -368,6 +371,56 @@ impl<'db> CodeGenerator<'db> {
         } else {
             format!("/* implicit */ {}", self.impl_ty_param_id.id_name(&param))
         }
+    }
+
+    /// Names the type parameters of an inherent impl as the C# class names those of the type,
+    /// for its methods in the class: `U` of `impl<U> Foo<U>` is `P_T` of `class s_Foo<P_T>`, and
+    /// `T` of `impl<I, T> Values<I> where I: Iterator<Item = T>` is `P_I_Item` of the class
+    /// (`struct Values<I: Iterator>`).
+    // TODO: a method's own type parameter of the same name as one of the class (`fn f<T>` in
+    //  `impl<U> Foo<U>`) is not renamed, and collides
+    pub fn register_inherent_impl_param_names(&self, impl_: hir::Impl) {
+        let db = self.db;
+        if impl_.trait_(db).is_some() {
+            return;
+        }
+        let Some((adt, adt_args)) = impl_.self_ty(db).as_adt_with_args() else {
+            return;
+        };
+        let adt_params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+        let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
+        let mut names = crate::codegen::HashMap::<hir::TypeParam, String>::default();
+        for (arg, &adt_param) in adt_args.iter().flatten().zip(&adt_params) {
+            if let Some(param) = arg.as_type_param(db)
+                && impl_params.contains(&param)
+            {
+                names.entry(param).or_insert_with(|| self.type_param_cs_name(adt_param));
+            }
+        }
+        // the parameters that are associated types of the others (`I::Item == T`)
+        for &param in &impl_params {
+            if names.contains_key(&param) {
+                continue;
+            }
+            let projections = ra_internal::generic_def::GenericDefExt::back_resolve_projection(
+                hir::GenericDef::from(impl_),
+                param.ty(db),
+                db,
+            );
+            let name = projections.iter().find_map(|projection| {
+                let (base, aliases) = projection.as_assoc_of_type_param(db)?;
+                let mut name = names.get(&base)?.clone();
+                for (alias, _) in aliases {
+                    name.push('_');
+                    name.push_str(alias.name(db).as_str());
+                }
+                Some(name)
+            });
+            if let Some(name) = name {
+                names.insert(param, name);
+            }
+        }
+        self.param_cs_names.borrow_mut().extend(names);
     }
 
     pub fn register_special_impls(&self, params: &[hir::GenericParam]) {

@@ -1,0 +1,14 @@
+[package]
+name = "run_async"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+futures = "0.3"
+
+# not part of the transpiler workspace
+[workspace]

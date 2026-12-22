@@ -372,6 +372,9 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        if let Some(impl_) = impl_ctx {
+            self.register_inherent_impl_param_names(impl_);
+        }
         let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
 
         // Determine the class this method belongs to
@@ -622,6 +625,9 @@ impl<'db> CodeGenerator<'db> {
                     }
                     &ItemInBody::Static(s) => {
                         this.emit_static(out, s);
+                    }
+                    &ItemInBody::Trait(t) => {
+                        this.emit_trait(out, t);
                     }
                     &ItemInBody::Impl(impl_) => {
                         if this.is_witness_impl(impl_) {

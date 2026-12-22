@@ -5,16 +5,13 @@ pub fn c_string() -> usize {
     s.count_bytes()
 }
 
-pub fn inner_trait() -> i32 {
-    trait Inner { //~ ERROR r2cs_unsupported_inner_item
-        fn value(&self) -> i32;
-    }
-    impl Inner for i32 {
-        fn value(&self) -> i32 {
-            *self
+pub fn inner_module() -> i32 {
+    mod inner { //~ ERROR r2cs_unsupported_inner_item
+        pub fn value() -> i32 {
+            1
         }
     }
-    1.value()
+    inner::value()
 }
 
 pub fn tuple_parameter((a, b): (i32, i32)) -> i32 { //~ ERROR r2cs_unsupported_parameter_pattern

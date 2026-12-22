@@ -157,3 +157,29 @@ pub fn test_in_macro() {
     assert!(serde_json::to_string(&MacroC { value: 1 }).unwrap() == r#"{"value":1}"#);
     assert!(serde_json::to_string(&MacroB { name: "b".to_string() }).unwrap() == r#"{"name":"b"}"#);
 }
+
+// Derives of types in a fn body (the unnamed consts of their expansions are in the body), as
+// vrc-get-vpm's `load_located_editors`
+#[cfg_attr(test, test)]
+pub fn test_in_fn_body() {
+    #[derive(Deserialize)]
+    struct Editor {
+        version: String,
+        #[serde(default)]
+        architecture: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Editors {
+        #[serde(default)]
+        data: Vec<Editor>,
+    }
+    let parsed: Editors =
+        serde_json::from_str(r#"{"data":[{"version":"2022.3.22f1"},{"version":"6000.0.1f1","architecture":"arm64"}]}"#)
+            .unwrap();
+    assert!(parsed.data.len() == 2);
+    assert!(parsed.data[0].version == "2022.3.22f1");
+    assert!(parsed.data[0].architecture.is_none());
+    assert!(parsed.data[1].architecture.as_deref() == Some("arm64"));
+    let empty: Editors = serde_json::from_str("{}").unwrap();
+    assert!(empty.data.is_empty());
+}

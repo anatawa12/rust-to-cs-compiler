@@ -75,6 +75,7 @@ pub enum ItemInBody {
     Const(hir::Const),
     Impl(hir::Impl),
     Static(hir::Static),
+    Trait(hir::Trait),
     EirStatic(EirStatic),
 }
 
@@ -84,7 +85,7 @@ pub struct EirStatic {
     pub module: hir::Module,
 }
 
-impl_from!(hir::Function, hir::Adt(hir::Enum, hir::Struct), hir::Impl, hir::Const, hir::Static, EirStatic for ItemInBody);
+impl_from!(hir::Function, hir::Adt(hir::Enum, hir::Struct), hir::Impl, hir::Const, hir::Static, hir::Trait, EirStatic for ItemInBody);
 
 impl hir::HasContainer for ItemInBody {
     fn container(&self, db: &dyn HirDatabase) -> hir::ItemContainer {
@@ -95,6 +96,7 @@ impl hir::HasContainer for ItemInBody {
             ItemInBody::Adt(hir::Adt::Enum(i)) => hir::HasContainer::container(i, db),
             ItemInBody::Adt(hir::Adt::Union(i)) => hir::HasContainer::container(i, db),
             ItemInBody::Static(i) => hir::HasContainer::container(i, db),
+            ItemInBody::Trait(i) => hir::HasContainer::container(i, db),
             ItemInBody::Impl(i) => hir::ItemContainer::Module(i.module(db)),
             ItemInBody::EirStatic(s) => hir::ItemContainer::Module(s.module),
         }
@@ -923,6 +925,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let c = self.eir_sem.to_def(c).unwrap();
                     out.wln("// const");
                     self.add_deferred(c);
+                }
+                eir::Stmt::Item(ast::Item::Trait(t)) => {
+                    let t = self.eir_sem.to_def(t).unwrap();
+                    out.wln(format!("// inner trait: {}", t.name(self.db).as_str()));
+                    self.add_deferred(t);
                 }
                 eir::Stmt::Item(ast::Item::Static(s)) => {
                     let s = self.eir_sem.to_def(s).unwrap();
