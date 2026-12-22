@@ -75,6 +75,9 @@ pub struct CodeGenerator<'db> {
     /// ADT class), emitted after the type in its module (see `hoist_locals`), with the modules they
     /// are under. `None` outside a type.
     hoisted_locals: RefCell<Option<Vec<(Vec<ItemInBody>, hir::Module)>>>,
+    /// The hoisted items of the methods in another module than the type (`impl UnityProject` in
+    /// a submodule), emitted at the end in the class of their module, reopened.
+    foreign_locals: RefCell<Vec<(Vec<ItemInBody>, hir::Module)>>,
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -121,6 +124,7 @@ impl<'db> CodeGenerator<'db> {
             witness_env: RefCell::new(Vec::new()),
             extension_methods: RefCell::new(BTreeMap::new()),
             hoisted_locals: RefCell::new(None),
+            foreign_locals: RefCell::new(vec![]),
         }
     }
 }
@@ -132,6 +136,7 @@ impl<'db> CodeGenerator<'db> {
 
         // Collect all impls keyed by ADT (by display name as a quick proxy)
         let mut adt_impls: HashMap<String, Vec<Impl>> = HashMap::new();
+        let mut ref_into_iterators = vec![];
 
         for module in krate.modules(db) {
             if !should_emit(module, db) {
@@ -145,11 +150,31 @@ impl<'db> CodeGenerator<'db> {
                 if let Some(adt) = self_ty.as_adt() {
                     let key = self.adt_key(adt);
                     adt_impls.entry(key).or_default().push(impl_);
+                } else if let Some((inner, _)) = self_ty.as_reference()
+                    && let Some(adt) = inner.as_adt()
+                    && impl_.trait_(db).is_some_and(|t| Some(t) == self.lang_items.IntoIterator())
+                {
+                    ref_into_iterators.push((adt, impl_));
                 }
             }
         }
 
+        // `impl IntoIterator for &Path` of an ADT without `impl IntoIterator for Path`: the
+        // references are erased, so the class of the ADT gets the `GetEnumerator` of it, for
+        // `for x in &path`. The impl for `&T` goes before that for `&mut T`.
+        ref_into_iterators.sort_by_key(|(_, impl_)| {
+            impl_.self_ty(db).as_reference().map(|(_, m)| m == hir::Mutability::Mut)
+        });
+        for (adt, impl_) in ref_into_iterators {
+            let impls = adt_impls.entry(self.adt_key(adt)).or_default();
+            let into_iterator = self.lang_items.IntoIterator();
+            if !impls.iter().any(|i| i.trait_(db) == into_iterator) {
+                impls.push(impl_);
+            }
+        }
+
         self.emit_module(out, krate.root_module(db), &adt_impls);
+        self.emit_foreign_locals(out);
         self.emit_extension_classes(out);
         self.emit_literals(out);
     }
@@ -306,20 +331,45 @@ impl<'db> CodeGenerator<'db> {
         impl_self = %impl_.self_ty(self.db).debug_display(self.db),
     ))]
     fn emit_witness_impl(&self, out: &mut Code, impl_: Impl) {
-        self.hoist_locals(out, |out| self.emit_witness_impl_inner(out, impl_))
+        self.hoist_locals(out, impl_.module(self.db), |out| self.emit_witness_impl_inner(out, impl_))
     }
 
     /// Emits the items in the bodies of the methods that `emit` emits after it, not in the type it
     /// emits: their C# names are those of their modules (`block_..` classes in the class of the
     /// module), which do not have the type.
-    fn hoist_locals<R>(&self, out: &mut Code, emit: impl FnOnce(&mut Code) -> R) -> R {
+    /// `module` is the module whose class `emit` writes in.
+    pub(crate) fn hoist_locals<R>(&self, out: &mut Code, module: Module, emit: impl FnOnce(&mut Code) -> R) -> R {
         let outer = self.hoisted_locals.replace(Some(vec![]));
         let result = emit(out);
         let hoisted = self.hoisted_locals.replace(outer).unwrap();
-        for (items, module) in hoisted {
-            self.deferred(out, &items, module);
+        for (items, items_module) in hoisted {
+            if items_module == module {
+                self.deferred(out, &items, items_module);
+            } else {
+                self.foreign_locals.borrow_mut().push((items, items_module));
+            }
         }
         result
+    }
+
+    /// The items of `foreign_locals`, each in the classes of its module and its ancestors
+    /// (`static partial`, as `emit_module` declares them).
+    fn emit_foreign_locals(&self, out: &mut Code) {
+        let foreign = std::mem::take(&mut *self.foreign_locals.borrow_mut());
+        for (items, module) in foreign {
+            let mut chain = vec![module];
+            while let Some(parent) = chain.last().unwrap().parent(self.db) {
+                chain.push(parent);
+            }
+            for &module in chain.iter().rev() {
+                out.w(format!("public static partial class {} ", self.mod_simple_name(module)));
+                out.open_brace();
+            }
+            self.deferred(out, &items, module);
+            for _ in &chain {
+                out.close_brace();
+            }
+        }
     }
 
     fn emit_witness_impl_inner(&self, out: &mut Code, impl_: Impl) {
@@ -433,7 +483,7 @@ impl<'db> CodeGenerator<'db> {
 
     #[tracing::instrument(skip(self, out), fields(adt = ?adt.debug_display(self.db)))]
     fn emit_adt_with_impls(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
-        self.hoist_locals(out, |out| self.emit_adt_with_impls_inner(out, adt, impls))
+        self.hoist_locals(out, adt.module(self.db), |out| self.emit_adt_with_impls_inner(out, adt, impls))
     }
 
     fn emit_adt_with_impls_inner(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {

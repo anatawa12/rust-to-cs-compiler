@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 excore = { path = "../excore" }
 exequivalent = { path = "../exequivalent" }
+serde_core = "1"

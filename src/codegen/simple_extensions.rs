@@ -201,7 +201,13 @@ impl TypeParamExt for hir::TypeParam {
 
                 // In cae of ADTs, there are some cases all impls (except for few 'wrapper' impls)
                 // use same bounds for the type. We add them
-                if let GenericDef::Adt(adt) = self.parent(db) {
+                // TODO: decide whether to remove this inference. It gives the classes type
+                // parameters of associated types that their fields do not use
+                // (`s_MapKeyVisitor<P_T, P_T_Value>`), which the callers cannot name. To try
+                // without it, set `R2CS_NO_ADT_INFER` (temporary).
+                if let GenericDef::Adt(adt) = self.parent(db)
+                    && std::env::var_os("R2CS_NO_ADT_INFER").is_none()
+                {
                     let _scop = tracing::info_span!("adt", adt = %adt.debug_display(db)).entered();
 
                     let mut impl_bounds = vec![];

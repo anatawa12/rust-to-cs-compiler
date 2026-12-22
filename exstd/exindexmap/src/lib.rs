@@ -7,5 +7,6 @@
 
 mod inner;
 pub mod map;
+mod serde;
 
 pub use map::IndexMap;

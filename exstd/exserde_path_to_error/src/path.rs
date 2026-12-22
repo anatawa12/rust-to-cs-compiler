@@ -3,7 +3,6 @@ use std::borrow::ToOwned as _;
 use std::string::String;
 use std::vec::Vec;
 use core::fmt::{self, Display};
-use core::slice;
 
 #[derive(Clone, Debug)]
 pub struct Path {
@@ -21,7 +20,7 @@ pub enum Segment {
 impl Path {
     pub fn iter(&self) -> Segments {
         Segments {
-            iter: self.segments.iter(),
+            rest: &self.segments,
         }
     }
 }
@@ -35,31 +34,36 @@ impl<'a> IntoIterator for &'a Path {
     }
 }
 
+// the real crate holds a `slice::Iter`, which is an `IEnumerator` in C# and has no `next_back`
 pub struct Segments<'a> {
-    iter: slice::Iter<'a, Segment>,
+    rest: &'a [Segment],
 }
 
 impl<'a> Iterator for Segments<'a> {
     type Item = &'a Segment;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.iter.next()
+        let (first, rest) = self.rest.split_first()?;
+        self.rest = rest;
+        Some(first)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        self.iter.size_hint()
+        (self.rest.len(), Some(self.rest.len()))
     }
 }
 
 impl<'a> DoubleEndedIterator for Segments<'a> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        self.iter.next_back()
+        let (last, rest) = self.rest.split_last()?;
+        self.rest = rest;
+        Some(last)
     }
 }
 
 impl<'a> ExactSizeIterator for Segments<'a> {
     fn len(&self) -> usize {
-        self.iter.len()
+        self.rest.len()
     }
 }
 

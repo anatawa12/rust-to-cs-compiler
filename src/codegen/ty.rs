@@ -656,16 +656,8 @@ impl<'db> CodeGenerator<'db> {
 
     pub fn module_class_cs(&self, module: Module) -> String {
         if let Some(parent) = module.parent(self.db) {
-            if matches!(
-                module.definition_source(self.db).value,
-                hir::ModuleSource::BlockExpr(_)
-            ) && !matches!(
-                parent.definition_source(self.db).value,
-                hir::ModuleSource::BlockExpr(_)
-            ) {
-                // end of block module. return block_N
-                return self.mod_simple_name(module);
-            }
+            // a block module (`block_N`) is in the class of its module: the impls of the derives
+            // in it (`const _: () = { impl Serialize for T { .. } };`) are named from others
             let mut path = self.module_class_cs(parent);
             path.push('.');
             path.push_str(&self.mod_simple_name(module));
@@ -821,6 +813,8 @@ const NO_TRAIT_FIRST_TYPES: &[&str] = &[
     "crt_SerdeJson.mod_Map.s_Values",
     "crt_SerdeJson.mod_Map.s_ValuesMut",
     "crt_SerdeJson.mod_Map.s_IntoValues",
+    // serde_path_to_error: `next_back` and `len` are called by its `Display` of `Path`
+    "crt_SerdePathToError.mod_Path.s_Segments",
 ];
 
 pub trait CsPathWithArgsMember {

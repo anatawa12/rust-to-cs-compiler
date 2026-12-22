@@ -5,6 +5,15 @@ pub enum Result<T, E> {
 }
 
 impl<T, E> Result<T, E> {
+    // fake: the references are erased in C#, as `Option::as_ref`
+    pub fn as_ref(self) -> Result<T, E> {
+        self
+    }
+
+    pub fn as_mut(self) -> Result<T, E> {
+        self
+    }
+
     pub fn is_ok(&self) -> bool {
         matches!(self, Self::Ok(_))
     }

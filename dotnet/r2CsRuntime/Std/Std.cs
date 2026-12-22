@@ -30,6 +30,24 @@ public partial class crt_Std
         }
     }
 
+    public static partial class mod_Ffi
+    {
+        public static partial class mod_OsStr
+        {
+            public struct Impl_Core_Fmt_Debug_for_OsStr : crt_Core.mod_Fmt.t_Debug<s_OsStr>
+            {
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_OsStr self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    DebugHelper.Write(f, DebugHelper.Quote(self.m_ToStringLossy().ToString(), '"'));
+            }
+
+            public struct Impl_Core_Fmt_Debug_for_OsString : crt_Core.mod_Fmt.t_Debug<s_OsString>
+            {
+                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_OsString self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    default(Impl_Core_Fmt_Debug_for_OsStr).m_Fmt(default(Impl_Core_Ops_Deref_Deref_for_OsString).m_Deref(self), f);
+            }
+        }
+    }
+
     public static partial class mod_Path
     {
         public struct Impl_Core_Fmt_Debug_for_Path : crt_Core.mod_Fmt.t_Debug<s_Path>

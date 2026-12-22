@@ -33,7 +33,20 @@ namespace Anatawa12.VpmPackageAutoInstaller
                               ?? new List<VpaiDependency>();
             var unityVersion = json.Get("minimumUnity", JsonType.String, true);
             MinimumUnity = unityVersion != null
-                ? Parse(default(crt_VrcGetVpm.mod_PackageManifest.mod_PartialUnityVersion.Impl_Core_Str_Traits_FromStr_for_PartialUnityVersion).m_FromStr(S(unityVersion)), "minimumUnity")
+                ? ParsePartialUnityVersion((string)unityVersion) ?? throw new Exception("invalid minimumUnity")
+                : null;
+        }
+
+        // `major` or `major.minor`, as the `Deserialize` of `PartialUnityVersion` (vrc-get-vpm has no
+        // `FromStr` of it)
+        private static PartialUnityVersion? ParsePartialUnityVersion(string text)
+        {
+            var dot = text.IndexOf('.');
+            var major = dot < 0 ? text : text.Substring(0, dot);
+            var minor = dot < 0 ? "0" : text.Substring(dot + 1);
+            return ushort.TryParse(major.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var maj)
+                   && byte.TryParse(minor.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var min)
+                ? PartialUnityVersion.ctor(maj, min)
                 : null;
         }
 

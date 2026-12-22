@@ -68,6 +68,29 @@ public partial struct RustStr
 
     public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(Rune separator) => SplitOnceImpl(separator.ToBytes());
     public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(RustStr separator) => SplitOnceImpl(separator._slice);
+    // `split_once([a, b])`: at the first of any of the chars
+    public crt_Core.mod_Option.s_Option<(RustStr, RustStr)> m_SplitOnce(Rune[] separators)
+    {
+        if (m_Find(separators) is not crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: var index })
+            return crt_Core.mod_Option.s_Option<(RustStr, RustStr)>.v_None.instance;
+        var length = SeparatorLength(index);
+        return crt_Core.mod_Option.s_Option<(RustStr, RustStr)>.v_Some.ctor((
+            new RustStr(_slice.Index(Range<nuint>.NewRangeTo(index))),
+            new RustStr(_slice.Index(Range<nuint>.NewRangeFrom(index + (nuint)length)))));
+    }
+
+    // the length in UTF-8 of the char at the index
+    private int SeparatorLength(nuint index) => _slice[(int)index] switch
+    {
+        < 0x80 => 1,
+        < 0xE0 => 2,
+        < 0xF0 => 3,
+        _ => 4,
+    };
+
+    // `str::from_utf8` (the inherent function; `core::str::from_utf8` is in Core.cs)
+    public static crt_Core.mod_Result.s_Result<RustStr, crt_Core.mod_Str.mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v) =>
+        crt_Core.mod_Str.mod_Converts.m_FromUtf8(v);
     private crt_Core.mod_Option.s_Option<(RustStr, RustStr)> SplitOnceImpl(Slice<byte> separator)
     {
         var index = ByteSlice.IndexOf(_slice, separator);
@@ -144,6 +167,8 @@ public partial struct RustStr
     public crt_Alloc.mod_String.s_String m_IntoOwned<W_B_ToOwned, W_B_Owned_Borrow>() => default(crt_Alloc.mod_String.Impl_Core_Convert_From_Ref_str_for_String).m_From(this);
 
     public bool m_Contains(Rune c) => ByteSlice.IndexOf(_slice, c.ToBytes()) >= 0;
+    // `contains([a, b])`: any of the chars
+    public bool m_Contains(Rune[] c) => m_Find(c) is crt_Core.mod_Option.s_Option<nuint>.v_Some;
     public crt_Core.mod_Option.s_Option<nuint> m_Find(Func<Rune, bool> cond) =>
         CharsWithIndex()
             .m_FilterMap(c => cond(c.rune) ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)c.index) : crt_Core.mod_Option.s_Option<nuint>.v_None.instance)

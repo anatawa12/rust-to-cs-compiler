@@ -14,6 +14,11 @@ impl<'db> CodeGenerator<'db> {
     /// Emit a trait → C# interface (non-dyn form, with Self F-bound).
     #[tracing::instrument(skip(self, out), fields(trait = %t.debug_display(self.db)))]
     pub fn emit_trait(&self, out: &mut Code, t: Trait) {
+        // the items in the default methods go to the module (see `hoist_locals`)
+        self.hoist_locals(out, t.module(self.db), |out| self.emit_trait_inner(out, t))
+    }
+
+    fn emit_trait_inner(&self, out: &mut Code, t: Trait) {
         if self.is_witness_trait(t) {
             return self.emit_witness_trait(out, t);
         }

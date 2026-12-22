@@ -356,6 +356,10 @@ impl PathBuf {
         self.inner
     }
 
+    pub fn into_string(self) -> Result<String, PathBuf> {
+        self.inner.into_string().map_err(|inner| PathBuf { inner })
+    }
+
     pub fn push<P: AsRef<Path>>(&mut self, path: P) {
         self._push(path.as_ref())
     }
@@ -445,6 +449,37 @@ impl PathBuf {
             }
             None => false,
         }
+    }
+
+    pub fn add_extension<S: AsRef<OsStr>>(&mut self, extension: S) -> bool {
+        self._add_extension(extension.as_ref())
+    }
+
+    fn _add_extension(&mut self, extension: &OsStr) -> bool {
+        validate_extension(extension);
+
+        if self.file_name().is_none() {
+            return false;
+        }
+
+        // add the new extension, if any
+        let new = extension.as_encoded_bytes();
+        if !new.is_empty() {
+            // truncate until right after the file name
+            // this is necessary for trimming the trailing slash
+            let file_name = self.file_name().unwrap().as_encoded_bytes();
+            let len = (self.inner.as_encoded_bytes())
+                .subslice_range(&file_name[file_name.len()..])
+                .unwrap()
+                .start;
+            self.inner.truncate(len);
+
+            self.inner.reserve(new.len() + 1);
+            self.inner.push(OsStr::new("."));
+            self.inner.push(OsStr::from_encoded_bytes_unchecked(new));
+        }
+
+        true
     }
 
     pub fn set_extension<S: AsRef<OsStr>>(&mut self, extension: S) -> bool {

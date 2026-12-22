@@ -15,6 +15,7 @@ public static partial class crt_Tokio
         public sealed class s_Command
         {
             private readonly ProcessStartInfo _info;
+            private readonly List<string> _args = new();
 
             private s_Command(string program)
             {
@@ -43,7 +44,7 @@ public static partial class crt_Tokio
             {
                 using (l_args as IDisposable)
                     while (l_args.MoveNext())
-                        _info.ArgumentList.Add(Str<P_S, W_S_AsRef_OsStr>(l_args.Current));
+                        _args.Add(Str<P_S, W_S_AsRef_OsStr>(l_args.Current));
                 return this;
             }
 
@@ -58,25 +59,53 @@ public static partial class crt_Tokio
 
             // `async fn output(&mut self) -> io::Result<Output>`: stdin is null, stdout and stderr are captured
             public RustTask<crt_Core.mod_Result.s_Result<crt_Std.mod_Process.s_Output, crt_Core.mod_Io.mod_Error.s_Error>> m_Output() =>
-                IoTasks.Catch(async () =>
+                IoTasks.Catch(() => IoTasks.Await(async token =>
                 {
+                    _info.Arguments = string.Join(" ", _args.ConvertAll(QuoteArgument));
                     using var process = StartProcess();
                     process.StandardInput.Close();
                     var stdout = new System.IO.MemoryStream();
                     var stderr = new System.IO.MemoryStream();
-                    await IoTasks.Await(async token =>
+                    var copyOut = process.StandardOutput.BaseStream.CopyToAsync(stdout, 81920, token);
+                    var copyErr = process.StandardError.BaseStream.CopyToAsync(stderr, 81920, token);
+                    await System.Threading.Tasks.Task.WhenAll(copyOut, copyErr);
+                    // the outputs are closed: the process has ended or is ending
+                    await System.Threading.Tasks.Task.Run(() => process.WaitForExit(), token);
+                    return new crt_Std.mod_Process.s_Output
                     {
-                        var copyOut = process.StandardOutput.BaseStream.CopyToAsync(stdout, token);
-                        var copyErr = process.StandardError.BaseStream.CopyToAsync(stderr, token);
-                        await System.Threading.Tasks.Task.WhenAll(copyOut, copyErr);
-                        await process.WaitForExitAsync(token);
-                        return ValueTuple.Create();
-                    });
-                    return crt_Std.mod_Process.s_Output.ctor(
-                        crt_Std.mod_Process.s_ExitStatus.ctor(crt_Core.mod_Option.s_Option<int>.v_Some.ctor(process.ExitCode)),
-                        new crt_Alloc.mod_Vec.s_Vec<byte>(stdout.ToArray()),
-                        new crt_Alloc.mod_Vec.s_Vec<byte>(stderr.ToArray()));
-                });
+                        f_status = new crt_Std.mod_Process.s_ExitStatus
+                        {
+                            f_code = crt_Core.mod_Option.s_Option<int>.v_Some.ctor(process.ExitCode),
+                        },
+                        f_stdout = new crt_Alloc.mod_Vec.s_Vec<byte>(stdout.ToArray()),
+                        f_stderr = new crt_Alloc.mod_Vec.s_Vec<byte>(stderr.ToArray()),
+                    };
+                }));
+
+            // the quoting of CommandLineToArgvW (what .NET's ArgumentList does), which
+            // System.Diagnostics.Process parses Arguments with on every platform
+            private static string QuoteArgument(string arg)
+            {
+                if (arg.Length != 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0)
+                    return arg;
+                var builder = new System.Text.StringBuilder("\"");
+                var backslashes = 0;
+                foreach (var c in arg)
+                {
+                    if (c == '\\')
+                    {
+                        backslashes++;
+                        continue;
+                    }
+                    // backslashes before a quote are escaped, with the quote
+                    builder.Append('\\', c == '"' ? backslashes * 2 + 1 : backslashes);
+                    backslashes = 0;
+                    builder.Append(c);
+                }
+                // and those before the closing quote
+                builder.Append('\\', backslashes * 2);
+                return builder.Append('"').ToString();
+            }
 
             private Process StartProcess()
             {

@@ -45,6 +45,69 @@ public static class crt_Url
         public crt_Core.mod_Result.s_Result<Uri, mod_Parser.s_ParseError> m_FromStr(RustStr l_s_0) => Parse(l_s_0.ToString());
     }
 
+    // `impl Serialize for Url` (url's serde feature): the string of the url
+    public struct Impl_SerdeCore_Ser_Serialize_for_Url : crt_SerdeCore.mod_Ser.t_Serialize<Uri>
+    {
+        public crt_Core.mod_Result.s_Result<P_S_Ok, P_S_Error> m_Serialize<P_S, P_S_Ok, P_S_Error, P_S_SerializeSeq, P_S_SerializeTuple, P_S_SerializeTupleStruct, P_S_SerializeTupleVariant, P_S_SerializeMap, P_S_SerializeStruct, P_S_SerializeStructVariant, W_S_Serializer, W_S_Error_Error_1, W_S_Error_Error_2, W_S_Error_Debug, W_S_Error_Display, W_S_SerializeSeq_SerializeSeq, W_S_SerializeTuple_SerializeTuple, W_S_SerializeTupleStruct_SerializeTupleStruct, W_S_SerializeTupleVariant_SerializeTupleVariant, W_S_SerializeMap_SerializeMap, W_S_SerializeStruct_SerializeStruct, W_S_SerializeStructVariant_SerializeStructVariant>(Uri self, P_S l_serializer_0)
+            where W_S_Serializer : struct, crt_SerdeCore.mod_Ser.t_Serializer<P_S, P_S_Ok, P_S_Error, P_S_SerializeSeq, P_S_SerializeTuple, P_S_SerializeTupleStruct, P_S_SerializeTupleVariant, P_S_SerializeMap, P_S_SerializeStruct, P_S_SerializeStructVariant>
+            where W_S_Error_Error_1 : struct, crt_SerdeCore.mod_Ser.t_Error<P_S_Error>
+            where W_S_Error_Error_2 : struct, crt_Core.mod_Error.t_Error<P_S_Error>
+            where W_S_Error_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_S_Error>
+            where W_S_Error_Display : struct, crt_Core.mod_Fmt.t_Display<P_S_Error>
+            where W_S_SerializeSeq_SerializeSeq : struct, crt_SerdeCore.mod_Ser.t_SerializeSeq<P_S_SerializeSeq, P_S_Ok, P_S_Error>
+            where W_S_SerializeTuple_SerializeTuple : struct, crt_SerdeCore.mod_Ser.t_SerializeTuple<P_S_SerializeTuple, P_S_Ok, P_S_Error>
+            where W_S_SerializeTupleStruct_SerializeTupleStruct : struct, crt_SerdeCore.mod_Ser.t_SerializeTupleStruct<P_S_SerializeTupleStruct, P_S_Ok, P_S_Error>
+            where W_S_SerializeTupleVariant_SerializeTupleVariant : struct, crt_SerdeCore.mod_Ser.t_SerializeTupleVariant<P_S_SerializeTupleVariant, P_S_Ok, P_S_Error>
+            where W_S_SerializeMap_SerializeMap : struct, crt_SerdeCore.mod_Ser.t_SerializeMap<P_S_SerializeMap, P_S_Ok, P_S_Error>
+            where W_S_SerializeStruct_SerializeStruct : struct, crt_SerdeCore.mod_Ser.t_SerializeStruct<P_S_SerializeStruct, P_S_Ok, P_S_Error>
+            where W_S_SerializeStructVariant_SerializeStructVariant : struct, crt_SerdeCore.mod_Ser.t_SerializeStructVariant<P_S_SerializeStructVariant, P_S_Ok, P_S_Error> =>
+            default(W_S_Serializer).m_SerializeStr(l_serializer_0, self.m_AsStr());
+    }
+
+    // `impl Deserialize for Url` (url's serde feature): a string, parsed. url deserializes a str with
+    // a visitor; this takes a String, which the deserializers vrc-get-vpm uses give for a str too
+    public struct Impl_SerdeCore_De_Deserialize_for_Url : crt_SerdeCore.mod_De.t_Deserialize<Uri>
+    {
+        public crt_Core.mod_Result.s_Result<Uri, P_D_Error> m_Deserialize<P_D, P_D_Error, W_D_Deserializer_D, W_D_Error_Error_1, W_D_Error_Error_2, W_D_Error_Debug, W_D_Error_Display>(P_D l_deserializer_0)
+            where W_D_Deserializer_D : struct, crt_SerdeCore.mod_De.t_Deserializer<P_D, P_D_Error>
+            where W_D_Error_Error_1 : struct, crt_SerdeCore.mod_De.t_Error<P_D_Error>
+            where W_D_Error_Error_2 : struct, crt_Core.mod_Error.t_Error<P_D_Error>
+            where W_D_Error_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_D_Error>
+            where W_D_Error_Display : struct, crt_Core.mod_Fmt.t_Display<P_D_Error>
+        {
+            var str = default(crt_SerdeCore.mod_De.mod_Impls.Impl_SerdeCore_De_Deserialize_for_String)
+                .m_Deserialize<P_D, P_D_Error, W_D_Deserializer_D, W_D_Error_Error_1, W_D_Error_Error_2, W_D_Error_Debug, W_D_Error_Display>(l_deserializer_0);
+            switch (str)
+            {
+                case crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, P_D_Error>.v_Err { f_0: var error }:
+                    return crt_Core.mod_Result.s_Result<Uri, P_D_Error>.v_Err.ctor(error);
+                case crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, P_D_Error>.v_Ok { f_0: var s }:
+                    switch (Parse(s.ToString()))
+                    {
+                        case crt_Core.mod_Result.s_Result<Uri, mod_Parser.s_ParseError>.v_Ok { f_0: var url }:
+                            return crt_Core.mod_Result.s_Result<Uri, P_D_Error>.v_Ok.ctor(url);
+                        case crt_Core.mod_Result.s_Result<Uri, mod_Parser.s_ParseError>.v_Err { f_0: var parseError }:
+                            // url's message: `Error::invalid_value(Unexpected::Str(s), &"{err}: {s:?}")`
+                            var message = (crt_Alloc.mod_String.s_String)
+                                $"invalid value: string {DebugHelper.Quote(s.ToString(), '"')}, expected {parseError}: {DebugHelper.Quote(s.ToString(), '"')}";
+                            return crt_Core.mod_Result.s_Result<Uri, P_D_Error>.v_Err.ctor(
+                                default(W_D_Error_Error_1).m_Custom<crt_Alloc.mod_String.s_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>(message));
+                    }
+                    break;
+            }
+            throw new InvalidOperationException("unreachable");
+        }
+
+        public crt_Core.mod_Result.s_Result<ValueTuple, P_D_Error> m_DeserializeInPlace<P_D, P_D_Error, W_D_Deserializer_D, W_D_Error_Error_1, W_D_Error_Error_2, W_D_Error_Debug, W_D_Error_Display>(P_D l_deserializer_0, Uri l_place_0)
+            where W_D_Deserializer_D : struct, crt_SerdeCore.mod_De.t_Deserializer<P_D, P_D_Error>
+            where W_D_Error_Error_1 : struct, crt_SerdeCore.mod_De.t_Error<P_D_Error>
+            where W_D_Error_Error_2 : struct, crt_Core.mod_Error.t_Error<P_D_Error>
+            where W_D_Error_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_D_Error>
+            where W_D_Error_Display : struct, crt_Core.mod_Fmt.t_Display<P_D_Error> =>
+            crt_SerdeCore.mod_De.t_Deserialize<Uri>.Defaults<Impl_SerdeCore_De_Deserialize_for_Url>
+                .m_DeserializeInPlace<P_D, P_D_Error, W_D_Deserializer_D, W_D_Error_Error_1, W_D_Error_Error_2, W_D_Error_Debug, W_D_Error_Display>(l_deserializer_0, l_place_0);
+    }
+
     // `url::ParseError` is defined in `url::parser` and re-exported at the crate root
     public static class mod_Parser
     {

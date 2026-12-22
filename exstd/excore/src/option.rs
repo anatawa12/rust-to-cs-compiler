@@ -154,6 +154,13 @@ impl<T> Option<T> {
             Option::None => false,
         }
     }
+
+    pub fn is_none_or(self, f: impl FnOnce(T) -> bool) -> bool {
+        match self {
+            Option::Some(value) => f(value),
+            Option::None => true,
+        }
+    }
 }
 
 #[allow(clippy::derivable_impls)]

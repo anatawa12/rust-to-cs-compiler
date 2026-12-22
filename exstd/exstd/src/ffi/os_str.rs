@@ -153,6 +153,10 @@ impl OsString {
     pub fn reserve(&mut self, p0: usize) {
         self.0.reserve(p0);
     }
+
+    pub fn into_string(self) -> Result<String, OsString> {
+        String::from_utf8(self.0).map_err(|e| OsString(e.into_bytes()))
+    }
 }
 
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString {

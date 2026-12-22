@@ -1,3 +1,4 @@
+using System.Linq;
 using r2CsRuntime;
 
 namespace VrcGetVpm;
@@ -10,6 +11,25 @@ public static partial class StreamExt
     {
         public crt_FuturesCore.mod_Stream.t_Stream<U> m_FilterMap<U>(Func<T, RustTask<crt_Core.mod_Option.s_Option<U>>> f) =>
             new FilterMapStream<T, U>(self, f);
+
+        public crt_FuturesCore.mod_Stream.t_Stream<T> m_Filter(Func<T, RustTask<bool>> f) =>
+            new FilterMapStream<T, T>(self, async item =>
+                await f(item) ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(item) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
+
+        public crt_FuturesCore.mod_Stream.t_Stream<U> m_Map<U>(Func<T, U> f) =>
+            new FilterMapStream<T, U>(self, item =>
+                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<U>.v_Some.ctor(f(item))));
+    }
+
+    // `fn collect<C: Default + Extend<Self::Item>>(self) -> Collect<Self, C>`
+    public static async RustTask<C> m_Collect<T, C, W_C_Default, W_C_Extend>(this crt_FuturesCore.mod_Stream.t_Stream<T> self)
+        where W_C_Default : struct, crt_Core.mod_Default.t_Default<C>
+        where W_C_Extend : struct, crt_Core.mod_Iter.mod_Traits.mod_Collect.t_Extend<C, T>
+    {
+        var collection = default(W_C_Default).m_Default();
+        while ((await self.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item })
+            default(W_C_Extend).m_Extend(collection, Enumerable.Repeat(item, 1).GetEnumerator());
+        return collection;
     }
 
     extension<T, E>(crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self)

@@ -253,6 +253,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         self.deferred.borrow_mut().push(deferred.into());
     }
 
+    /// The unnamed consts that macros (`#[derive(Serialize)]`) expanded in the block module of an
+    /// item in the body: they are not statements of the body (`const _: () = { impl .. };`).
+    fn add_deferred_derive_consts(&self, module: hir::Module) {
+        for decl in module.declarations(self.db) {
+            if let hir::ModuleDef::Const(c) = decl
+                && c.name(self.db).is_none()
+                && hir::HasSource::source(c, self.db).is_some_and(|src| src.file_id.is_macro())
+                && !(self.deferred.borrow().iter())
+                    .any(|item| matches!(item, &ItemInBody::Const(x) if x == c))
+            {
+                self.add_deferred(c);
+            }
+        }
+    }
+
     fn inc_match_index(&self) -> usize {
         self.match_index
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -891,11 +906,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let f = self.eir_sem.to_def(adt).unwrap();
                     out.wln(format!("// inner enum: {}", f.name(self.db).as_str()));
                     self.add_deferred(f);
+                    self.add_deferred_derive_consts(f.module(self.db));
                 }
                 eir::Stmt::Item(ast::Item::Struct(adt)) => {
                     let f = self.eir_sem.to_def(adt).unwrap();
-                    out.wln(format!("// inner enum: {}", f.name(self.db).as_str()));
+                    out.wln(format!("// inner struct: {}", f.name(self.db).as_str()));
                     self.add_deferred(f);
+                    self.add_deferred_derive_consts(f.module(self.db));
                 }
                 eir::Stmt::Item(ast::Item::Impl(impl_)) => {
                     let f = self.eir_sem.to_def(impl_).unwrap();
@@ -1696,17 +1713,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Expr::ClosureExpr(closure) => {
                 let param_names = closure.param_list().params().enumerate();
+                // C# takes the types of all the parameters or of none
+                let typed = param_names.clone().any(|(_, p)| p.with_ty());
                 let params: Vec<String> = (param_names.clone())
                     .map(|(i, p)| {
                         if let eir::Pat::IdentPat(ident_pat) = p.pat()
                             && let Some(binding) = self.eir_sem.binding_of(ident_pat)
                         {
-                            if p.with_ty() {
+                            if typed {
                                 let t = self.rust_type_to_cs(&self.eir_sem.binding_ty(binding));
                                 format!("{t} {}", self.alloc_binding(binding))
                             } else {
                                 self.alloc_binding(binding)
                             }
+                        } else if typed
+                            && let Some(ty) = self.eir_sem.type_of_pat(&p.pat())
+                        {
+                            format!("{} __cp{}", self.rust_type_to_cs(&ty.original()), i)
                         } else {
                             format!("__cp{}", i)
                         }
@@ -1747,9 +1770,41 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     .and_then(|t| t.original().as_callable(self.db))
                     .map(|c| c.return_type(self.db))
                     .unwrap_or(output);
+                // an async closure (`async |x| { .. }`) returns the future of its body, as an async
+                // block does
+                if closure.async_token() {
+                    let inner = output.clone().future_output(self.db).unwrap_or(output);
+                    let inner_cs = self.rust_type_to_cs(&inner);
+                    {
+                        let _scope = self.new_ctx(CodeContext {
+                            is_async: true,
+                            returning: inner,
+                            returns_by_exception: false,
+                        });
+                        if let eir::Expr::BlockExpr(block) = closure.body()
+                            && block.modifier().is_none()
+                        {
+                            self.emit_returning_block(&mut body_block, block);
+                        } else {
+                            let body_str = self.emit_expr_str_ast(closure.body());
+                            body_block.w("return ").w(body_str).wln(";");
+                        }
+                    }
+                    return code!(
+                        "(",
+                        join(params, ", "),
+                        ") => RustTask.New<",
+                        inner_cs,
+                        ">(async () => {\n",
+                        indent,
+                        body_block,
+                        dedent,
+                        "})"
+                    );
+                }
                 let output_is_unit = output.is_unit();
                 let _scope = self.new_ctx(CodeContext {
-                    is_async: false, // TODO
+                    is_async: false,
                     returning: output,
                     returns_by_exception: false,
                 });

@@ -99,6 +99,29 @@ public static class IteratorExt
             while (inner.MoveNext()) yield return map(inner.Current);
         }
 
+        public IEnumerator<(nuint, T)> m_Enumerate()
+        {
+            nuint index = 0;
+            while (self.MoveNext()) yield return (index++, self.Current);
+        }
+
+        public crt_Core.mod_Option.s_Option<R> m_FindMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> f)
+        {
+            while (self.MoveNext())
+                if (f(self.Current) is crt_Core.mod_Option.s_Option<R>.v_Some some) return some;
+            return crt_Core.mod_Option.s_Option<R>.v_None.instance;
+        }
+
+        // the last of the greatest, as Rust's `max_by`
+        public crt_Core.mod_Option.s_Option<T> m_MaxBy(Func<T, T, crt_Core.mod_Cmp.s_Ordering> compare)
+        {
+            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            var max = self.Current;
+            while (self.MoveNext())
+                if (compare(max, self.Current) is not crt_Core.mod_Cmp.s_Ordering.v_Greater) max = self.Current;
+            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(max);
+        }
+
         public IEnumerator<T> m_Filter(Func<T, bool> filter)
         {
             using var inner = self;

@@ -2,6 +2,7 @@
 
 use std::fmt::Display;
 
+mod fmt;
 mod impls;
 mod impossible;
 

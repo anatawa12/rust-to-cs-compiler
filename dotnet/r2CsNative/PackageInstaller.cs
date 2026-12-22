@@ -74,12 +74,12 @@ public partial class crt_VrcGetVpm
                     if (n == 0) return null;
                     read += n;
                 }
-                return crt_Hex.Decode(buffer, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError>.v_Ok { f_0: var hash } ? hash : null;
+                return crt_Hex.Decode(buffer, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash } ? hash : null;
             }
 
             private static byte[]? RepositoryHash(crt_Core.mod_Option.s_Option<RustStr> sha256) =>
                 sha256.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some { f_0: var hex }
-                && crt_Hex.Decode(hex.Inner, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.s_FromHexError>.v_Ok { f_0: var hash }
+                && crt_Hex.Decode(hex.Inner, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash }
                     ? hash
                     : null;
 

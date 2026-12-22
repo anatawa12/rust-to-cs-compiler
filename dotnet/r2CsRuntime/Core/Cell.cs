@@ -26,6 +26,10 @@ public static partial class crt_Core
             }
 
             public T m_IntoInner() => _value;
+
+            // `impl<T: Default> Cell<T> { fn take(&self) -> T }`
+            public T m_Take<W_T_Default>() where W_T_Default : struct, crt_Core.mod_Default.t_Default<T> =>
+                m_Replace(default(W_T_Default).m_Default());
         }
     }
 }

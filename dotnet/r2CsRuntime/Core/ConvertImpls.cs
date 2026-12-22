@@ -10,6 +10,15 @@ namespace VrcGetVpm;
 
 public static partial class crt_Core
 {
+    public static partial class mod_Array
+    {
+        // `impl<T, const N: usize> AsRef<[T]> for [T; N]`
+        public struct Impl_Core_Convert_AsRef_Slice_T_for_Array_T<P_T> : crt_Core.mod_Convert.t_AsRef<P_T[], Slice<P_T>>
+        {
+            public Slice<P_T> m_AsRef(P_T[] self) => self;
+        }
+    }
+
     public static partial class mod_Marker
     {
         // `impl<T: ?Sized> Default for PhantomData<T>`

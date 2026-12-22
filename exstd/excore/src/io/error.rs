@@ -16,6 +16,13 @@ impl Error {
         }
     }
 
+    pub fn other<E>(error: E) -> Error
+    where
+        E: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
+        Error::new(ErrorKind::Other, error)
+    }
+
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }
@@ -38,6 +45,7 @@ pub enum ErrorKind {
     InvalidInput,
     InvalidData,
     UnexpectedEof,
+    Unsupported,
     Other,
 }
 

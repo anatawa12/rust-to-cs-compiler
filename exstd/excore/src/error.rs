@@ -15,3 +15,5 @@ pub trait Error: Debug + Display {
         self.source()
     }
 }
+
+impl Error for crate::fmt::Error {}
