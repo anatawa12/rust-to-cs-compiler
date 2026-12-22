@@ -182,7 +182,12 @@ impl MutatingEirVisitor for ImplicitReturnsImpl<'_, '_> {
             }
             Expr::ForExpr(_) => Break(true),
             Expr::WhileExpr(_) => Break(true),
-            Expr::LoopExpr(_) => Break(true),
+            Expr::LoopExpr(loop_expr) => {
+                // the value of the loop is returned: so are the values of its `break`s
+                let mut breaks = LoopBreaks::new(loop_expr, true);
+                let _ = (loop_expr.as_mut().loop_body).accept_mut(&mut breaks);
+                Break(true)
+            }
             Expr::IfExpr(if_expr) => self.visit_if_expr(if_expr),
             Expr::MatchExpr(match_expr) => {
                 let match_expr = match_expr.as_mut();
@@ -202,7 +207,8 @@ impl MutatingEirVisitor for ImplicitReturnsImpl<'_, '_> {
                 }
                 Break(true)
             }
-            Expr::ReturnExpr(_) => Break(true),
+            // diverging: no value to return
+            Expr::ReturnExpr(_) | Expr::ContinueExpr(_) | Expr::BreakExpr(_) => Break(true),
             _ => Continue(()),
         }
     }
@@ -280,4 +286,74 @@ fn visit_block_like(
         }
     }
     *statements_stmts = statements.into();
+}
+
+/// Finds the `break`s of a loop, and makes those with a value into `return`s if `to_returns`
+/// (when the value of the loop is returned: C# loops have no value).
+struct LoopBreaks {
+    /// The label of the loop.
+    label: Option<String>,
+    /// The number of the loops inside the loop that the current node is in.
+    depth: usize,
+    to_returns: bool,
+    /// Whether a `break` of the loop is left.
+    found: bool,
+}
+
+impl LoopBreaks {
+    fn new(loop_expr: &LoopExpr, to_returns: bool) -> Self {
+        let label = (loop_expr.label()).map(|l| l.lifetime().unwrap().text().to_string());
+        Self { label, depth: 0, to_returns, found: false }
+    }
+}
+
+/// Whether the loop can end with a `break` (C# needs a value returned after it otherwise).
+pub(crate) fn loop_can_break(loop_expr: &LoopExpr) -> bool {
+    let mut breaks = LoopBreaks::new(loop_expr, false);
+    let _ = loop_expr.loop_body().clone().accept_mut(&mut breaks);
+    breaks.found
+}
+
+impl MutatingEirVisitor for LoopBreaks {
+    type Break = std::convert::Infallible;
+
+    fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
+        match expr {
+            Expr::LoopExpr(_) | Expr::WhileExpr(_) | Expr::ForExpr(_) => {
+                self.depth += 1;
+                let _ = expr.accept_children_mut(self);
+                self.depth -= 1;
+                return Continue(());
+            }
+            // a new body: `break` cannot go to the loops outside
+            Expr::ClosureExpr(_) => return Continue(()),
+            Expr::BlockExpr(block)
+                if matches!(
+                    block.modifier(),
+                    Some(BlockModifier::Async | BlockModifier::Gen | BlockModifier::AsyncGen)
+                ) =>
+            {
+                return Continue(());
+            }
+            _ => {}
+        }
+        let _ = expr.accept_children_mut(self);
+        if let Expr::BreakExpr(break_expr) = expr
+            && match break_expr.lifetime() {
+                Some(lifetime) => self.label.as_deref() == Some(&*lifetime.text().to_string()),
+                None => self.depth == 0,
+            }
+        {
+            if self.to_returns && break_expr.expr().is_some() {
+                let value = break_expr.as_mut().expr.take();
+                *expr = Expr::ReturnExpr(new_eir_node!(ReturnExpr {
+                    expr: value,
+                    node_info: NodeInfo::None,
+                }));
+            } else {
+                self.found = true;
+            }
+        }
+        Continue(())
+    }
 }

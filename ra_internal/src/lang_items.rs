@@ -149,6 +149,7 @@ our_lang_items! {
     format_args = core::format_args as Macro;
     stringify = core::stringify as Macro;
     cfg = core::cfg as Macro;
+    cfg_select = core::cfg_select as Macro;
     Send = core::marker::Send as Trait;
     Into = core::convert::Into as Trait;
     From = core::convert::From as Trait;

@@ -142,7 +142,7 @@ mod block_expr;
 mod drop_scopes;
 mod expand_macro_like_functions;
 mod hoist_statement_forms;
-mod implicit_returns;
+pub(crate) mod implicit_returns;
 mod label_breaks;
 mod match_or_pattern_definition;
 mod try_to_match;

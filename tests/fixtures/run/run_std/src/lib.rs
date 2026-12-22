@@ -437,3 +437,33 @@ pub fn test_cfg_arm_and_stringify() {
 fn with_unit<T, U>(value: T) -> (T, Option<U>) {
     (value, None)
 }
+
+// the value of the loop is returned: its `break`s with a value are `return`s
+fn first_over(values: &[u32], limit: u32) -> Option<u32> {
+    let mut i = 0;
+    loop {
+        if i == values.len() {
+            break None;
+        }
+        let value = values[i];
+        i += 1;
+        break match value {
+            v if v > limit => Some(v),
+            _ => continue,
+        };
+    }
+}
+
+fn line_end() -> &'static str {
+    cfg_select! {
+        windows => { "\r\n" }
+        _ => { "\n" }
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_loop_value_and_cfg_select() {
+    assert!(first_over(&[1, 5, 3, 9], 4) == Some(5));
+    assert!(first_over(&[1, 2], 4).is_none());
+    assert!(line_end().len() >= 1);
+}

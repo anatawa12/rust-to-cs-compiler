@@ -320,7 +320,13 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
 
     fn inline_expr_macro(&self, macro_expr: ast::MacroExpr, macro_call: &ast::MacroCall) -> eir::Expr {
         let expanded = self.eir_sem.expand_macro_call(macro_call).unwrap().value;
-        if let Some(stmts) = ast::MacroStmts::cast(expanded.clone()) {
+        if let Some(stmts) = ast::MacroStmts::cast(expanded.clone())
+            && stmts.statements().next().is_none()
+            && let Some(expr) = stmts.expr()
+        {
+            // only an expression (`cfg_select!`): usable as an expression
+            self.lower(expr)
+        } else if let Some(stmts) = ast::MacroStmts::cast(expanded.clone()) {
             From::from(new_eir_node!(eir::MacroStmts {
                 statements: self.lower(stmts.statements()),
                 tail_expr: self.lower(stmts.expr()),
@@ -369,6 +375,8 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
             || Some(macro_) == self.eir_sem.lang_items.write()
             // expanded to a string literal
             || Some(macro_) == self.eir_sem.lang_items.stringify()
+            // expanded to the arm of the cfg (of the machine that transpiles)
+            || Some(macro_) == self.eir_sem.lang_items.cfg_select()
             || is_inline
     }
 }

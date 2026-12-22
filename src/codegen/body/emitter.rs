@@ -4,6 +4,7 @@ use crate::codegen::witness::WitnessGoal;
 use super::super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::eir;
 use crate::codegen::body::eir::EirNode;
+use crate::codegen::body::transformer::implicit_returns;
 use crate::codegen::body::semantics::{Binding, EirSemantics};
 use crate::codegen::constructable::{Constructable, ConstructableDef};
 use crate::codegen::decl::CsFunctionType;
@@ -584,9 +585,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 self.emit_simple_block_as_stmt(out, body, option.non_last());
                 out.dedent();
                 out.wln("}");
-                // a loop with `break` has a type other than `!`
+                // a loop with `break` has a type other than `!`, but not after its `break`s with
+                // a value are made `return`s
                 let diverging = (self.eir_sem.type_of_expr_opt(expr))
-                    .is_none_or(|info| info.original.is_never());
+                    .is_none_or(|info| info.original.is_never())
+                    || !implicit_returns::loop_can_break(loop_expr);
                 if diverging {
                     EmittedExprInfo::diverging()
                 } else {
