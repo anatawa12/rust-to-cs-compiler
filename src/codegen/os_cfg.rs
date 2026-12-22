@@ -197,6 +197,20 @@ impl<'db> CodeGenerator<'db> {
                 preorder.skip_subtree();
                 continue;
             }
+            // `cfg_select!` in the place of items (those in expressions are reported where they
+            // are expanded, in `macro_expansion`)
+            if let Some(call) = ast::MacroCall::cast(node.clone())
+                && (node.parent()).is_some_and(|p| {
+                    ast::SourceFile::can_cast(p.kind())
+                        || ast::ItemList::can_cast(p.kind())
+                        || ast::AssocItemList::can_cast(p.kind())
+                        || ast::ExternItemList::can_cast(p.kind())
+                })
+                && (call.path()).is_some_and(|p| p.syntax().text() == "cfg_select")
+                && (call.token_tree()).is_some_and(|tt| cfg_select_mentions_os(&tt))
+            {
+                report("`cfg_select!`".to_string(), self.eir_sem.location(&call));
+            }
             // an inline module (`mod m { .. }`) is checked as a module of its own
             if ast::Module::cast(node.clone()).is_some_and(|m| m.item_list().is_some()) {
                 preorder.skip_subtree();

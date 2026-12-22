@@ -60,6 +60,15 @@ pub fn statement() -> u32 {
     flags
 }
 
+cfg_select! { //~ ERROR r2cs_unsupported_os_cfg
+    unix => {
+        pub const SEPARATOR: char = '/';
+    }
+    _ => {
+        pub const SEPARATOR: char = '\\';
+    }
+}
+
 // not reported: not transpiled
 #[cfg(not(r2cs))]
 pub fn native_only() {
