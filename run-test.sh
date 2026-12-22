@@ -37,6 +37,8 @@ transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 mkdir -p dotnet/r2CsRuntime/SerdeJson
 transpile exstd/exserde_json exserde_json dotnet/r2CsRuntime/SerdeJson/Generated.cs
+mkdir -p dotnet/r2CsRuntime/SerdePathToError
+transpile exstd/exserde_path_to_error exserde_path_to_error dotnet/r2CsRuntime/SerdePathToError/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version

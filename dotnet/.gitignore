@@ -25,6 +25,7 @@ artifacts/
 /r2CsRuntime/Indexmap/Generated.cs
 /r2CsRuntime/SerdeCore/Generated.cs
 /r2CsRuntime/SerdeJson/Generated.cs
+/r2CsRuntime/SerdePathToError/Generated.cs
 /r2CsRuntime/Serde/Generated.cs
 
 # the output of run-test.sh for tests/fixtures/run/
