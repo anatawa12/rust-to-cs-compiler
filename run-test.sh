@@ -32,18 +32,22 @@ transpile() {
 transpile exstd/excore excore dotnet/r2CsRuntime/Core/Generated.cs
 transpile exstd/exalloc exalloc dotnet/r2CsRuntime/Alloc/Generated.cs
 transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
-transpile exstd/exequivalent exequivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 mkdir -p dotnet/r2CsRuntime/SerdeJson
 transpile exstd/exserde_json exserde_json dotnet/r2CsRuntime/SerdeJson/Generated.cs
-mkdir -p dotnet/r2CsRuntime/SerdeValue
-transpile exstd/exserde_value exserde_value dotnet/r2CsRuntime/SerdeValue/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
 transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
+# the real equivalent (indexmap's key lookup trait)
+mkdir -p dotnet/r2CsRuntime/Equivalent
+transpile ./vrc-get-ws/Cargo.toml equivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
+# the real serde-value (ordered-float and num-traits, which it uses, are hand-written:
+# OrderedFloat/OrderedFloat.cs)
+mkdir -p dotnet/r2CsRuntime/SerdeValue
+transpile ./vrc-get-ws/Cargo.toml serde_value dotnet/r2CsRuntime/SerdeValue/Generated.cs
 # the real serde_path_to_error (itoa, which it uses, is hand-written: Itoa/Itoa.cs)
 mkdir -p dotnet/r2CsRuntime/SerdePathToError
 transpile ./vrc-get-ws/Cargo.toml serde_path_to_error dotnet/r2CsRuntime/SerdePathToError/Generated.cs

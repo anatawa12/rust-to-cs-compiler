@@ -3,10 +3,8 @@ members = [
     "exalloc",
     "excore",
     "exstd",
-    "exequivalent",
     "exindexmap",
     "exserde_core",
     "exserde_json",
-    "exserde_value",
 ]
 resolver = "3"

@@ -1,4 +1,4 @@
-use excore::borrow::Borrow;
+use std::borrow::Borrow;
 use excore::hash::Hash;
 use exindexmap::IndexMap;
 

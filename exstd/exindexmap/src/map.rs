@@ -1,5 +1,5 @@
 use excore::hash::{Hash, Hasher};
-use exequivalent::Equivalent;
+use equivalent::Equivalent;
 
 mod entry;
 mod iter;

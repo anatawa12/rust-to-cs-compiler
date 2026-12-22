@@ -1,7 +1,0 @@
-[package]
-name = "exserde_value"
-version = "0.1.0"
-edition = "2018"
-
-[dependencies]
-serde_core = "1"

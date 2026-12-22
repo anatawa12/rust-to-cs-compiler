@@ -1,5 +1,5 @@
-//! The behavior of serde_json and serde_path_to_error that vrc-get-vpm relies on: in C#, serde_json
-//! is the ex crate (`exstd/exserde_json`), and serde_path_to_error the real one of vrc-get-ws.
+//! The behavior of serde_json, serde_path_to_error and serde-value that vrc-get-vpm relies on: in
+//! C#, serde_json is the ex crate (`exstd/exserde_json`), and the others the real ones of vrc-get-ws.
 
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category;
@@ -351,4 +351,40 @@ pub fn test_path_to_error() {
     let error = serde_path_to_error::deserialize::<_, Project>(&value).unwrap_err();
     assert!(error.path().to_string() == "packages[1].version");
     assert!(error.into_inner().to_string() == "invalid type: string \"x\", expected u32");
+}
+
+// serde-value: vrc-get-vpm buffers a manifest in a `Value` to skip the ones it cannot read
+
+#[cfg_attr(test, test)]
+pub fn test_serde_value() {
+    let json = r#"{"name": "com.example.a", "version": "1.0.0", "dependencies": {"b": "1"}}"#;
+    let value: serde_value::Value = serde_json::from_str(json).unwrap();
+    let manifest: Manifest = Manifest::deserialize(value.clone()).unwrap();
+    assert!(manifest.name == "com.example.a");
+    assert!(manifest.version == "1.0.0");
+    assert!(manifest.dependencies.len() == 1);
+    let value: serde_value::Value = serde_json::from_str(r#"{"name": 1}"#).unwrap();
+    assert!(Manifest::deserialize(value).is_err());
+}
+
+// the comparisons of `OrderedFloat`: NaN equals NaN and is greater than the others, and `-0.0`
+// equals `0.0`
+#[cfg_attr(test, test)]
+pub fn test_serde_value_floats() {
+    use serde_value::Value;
+    use std::collections::BTreeMap;
+    assert!(Value::F64(f64::NAN) == Value::F64(f64::NAN));
+    assert!(Value::F64(-0.0) == Value::F64(0.0));
+    assert!(Value::F64(1.5) != Value::F64(2.5));
+    assert!(Value::F64(1.5) < Value::F64(2.5));
+    assert!(Value::F64(f64::INFINITY) < Value::F64(f64::NAN));
+    assert!(Value::F32(f32::NAN) > Value::F32(1.0));
+    // as the keys of a map
+    let mut map = BTreeMap::new();
+    map.insert(Value::F64(2.0), 2);
+    map.insert(Value::F64(f64::NAN), 3);
+    map.insert(Value::F64(-0.0), 0);
+    map.insert(Value::F64(0.0), 1);
+    let values: Vec<i32> = map.values().copied().collect();
+    assert!(values == vec![1, 2, 3]);
 }

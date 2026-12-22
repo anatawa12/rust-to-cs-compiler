@@ -8,11 +8,12 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-# as vrc-get-vpm: serde_json is exstd/exserde_json in C#, and serde_path_to_error is the real one
-# of vrc-get-ws
+# as vrc-get-vpm: serde_json is exstd/exserde_json in C#, and serde_path_to_error and serde-value
+# are the real ones of vrc-get-ws
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_path_to_error = "0.1"
+serde-value = "0.7"
 
 # not part of the transpiler workspace
 [workspace]
