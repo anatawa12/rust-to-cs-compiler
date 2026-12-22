@@ -129,3 +129,31 @@ pub fn test_deserialize_with() {
     let c: WithFn = serde_json::from_str("{}").unwrap();
     assert!(c.name.is_none());
 }
+
+// derives in a declarative macro's expansion (as vrc-get's package_manifest): two structs from a
+// call, and two calls
+macro_rules! two_structs {
+    ($a:ident, $b:ident) => {
+        #[derive(Serialize, Deserialize, Debug, PartialEq)]
+        pub struct $a {
+            value: u32,
+        }
+        #[derive(Serialize, Deserialize, Debug, PartialEq)]
+        pub struct $b {
+            #[serde(default)]
+            name: String,
+        }
+    };
+}
+two_structs!(MacroA, MacroB);
+two_structs!(MacroC, MacroD);
+
+#[cfg_attr(test, test)]
+pub fn test_in_macro() {
+    let a: MacroA = serde_json::from_str(r#"{"value":3}"#).unwrap();
+    assert!(a == MacroA { value: 3 });
+    let d: MacroD = serde_json::from_str("{}").unwrap();
+    assert!(d == MacroD { name: String::new() });
+    assert!(serde_json::to_string(&MacroC { value: 1 }).unwrap() == r#"{"value":1}"#);
+    assert!(serde_json::to_string(&MacroB { name: "b".to_string() }).unwrap() == r#"{"name":"b"}"#);
+}
