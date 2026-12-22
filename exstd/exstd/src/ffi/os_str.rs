@@ -31,6 +31,10 @@ impl OsStr {
         self.0.is_empty()
     }
 
+    pub fn to_os_string(&self) -> OsString {
+        OsString(self.0.to_vec())
+    }
+
     pub fn as_os_str(&self) -> &Self {
         self
     }
@@ -214,5 +218,19 @@ impl Clone for OsString {
 impl AsRef<OsStr> for OsString {
     fn as_ref(&self) -> &OsStr {
         self.deref()
+    }
+}
+
+// the string lossily, quoted and escaped as a `str` (the real one escapes the invalid bytes)
+impl excore::fmt::Debug for OsStr {
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        let lossy = self.to_string_lossy();
+        excore::fmt::Debug::fmt(&*lossy, f)
+    }
+}
+
+impl excore::fmt::Debug for OsString {
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        excore::fmt::Debug::fmt(&**self, f)
     }
 }

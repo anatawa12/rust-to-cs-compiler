@@ -917,3 +917,32 @@ impl<'a> PartialEq for Components<'a> {
         }
     }
 }
+
+// `Path::display`: the path, lossily
+pub struct Display<'a> {
+    path: &'a Path,
+}
+
+impl Path {
+    pub fn display(&self) -> Display<'_> {
+        Display { path: self }
+    }
+}
+
+impl fmt::Display for Display<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.path.to_string_lossy())
+    }
+}
+
+impl fmt::Debug for Path {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.inner, f)
+    }
+}
+
+impl fmt::Debug for PathBuf {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
+}

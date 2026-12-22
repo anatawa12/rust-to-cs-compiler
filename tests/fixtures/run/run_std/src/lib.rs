@@ -484,3 +484,15 @@ pub fn test_cfg_macro() {
     }
     assert!(!cfg!(feature = "crlf"));
 }
+
+// `Path::display` and the Debug of paths and `OsStr` (written in Rust in exstd)
+#[cfg_attr(test, test)]
+pub fn test_path_display_and_debug() {
+    let path = std::path::Path::new("dir/a \"b\".txt");
+    assert!(path.display().to_string() == "dir/a \"b\".txt");
+    assert!(format!("{}", path.display()) == "dir/a \"b\".txt");
+    assert!(format!("{:?}", path) == r#""dir/a \"b\".txt""#);
+    assert!(format!("{:?}", path.to_path_buf()) == r#""dir/a \"b\".txt""#);
+    assert!(format!("{:?}", path.as_os_str()) == r#""dir/a \"b\".txt""#);
+    assert!(format!("{:?}", path.as_os_str().to_os_string()) == r#""dir/a \"b\".txt""#);
+}
