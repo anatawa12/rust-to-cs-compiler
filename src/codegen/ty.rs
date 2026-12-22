@@ -316,6 +316,10 @@ impl<'db> CodeGenerator<'db> {
         {
             let inner = args.first()?.as_ref()?;
             Some(self.rust_type_to_cs(inner))
+        } else if self.adt_name_cs(adt) == "crt_Core.mod_Iter.mod_Adapters.mod_Fuse.s_Fuse" {
+            // the iterator: `m_Fuse` returns an enumerator that stops at its end
+            let inner = args.first()?.as_ref()?;
+            Some(self.rust_type_to_cs(inner))
         } else if Some(adt) == self.lang_items.Url().map(Into::into) {
             Some("System.Uri".to_string())
         } else if Some(adt) == self.lang_items.FmtArguments().map(Into::into) {
@@ -739,6 +743,12 @@ impl<'db> CodeGenerator<'db> {
         }
 
         SpecialImplBounds::None
+    }
+
+    /// Whether the type parameter is a C# type in place of its own (`IEnumerator<P_I_Item>` of
+    /// `I: Iterator`).
+    pub fn is_erased_type_param(&self, ty: &hir::Type<'db>) -> bool {
+        ty.as_type_param(self.db).is_some() && self.special_type_param(ty).is_special_impl()
     }
 
     /// Whether a parameter declared as `ty` is an IntoIterator held as its iterator in C#,

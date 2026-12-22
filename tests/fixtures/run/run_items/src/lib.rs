@@ -265,3 +265,63 @@ pub fn test_fuse() {
     assert!(fused.next() == None);
     assert!(fused.next() == None);
 }
+
+// An impl that erases a type parameter of the struct (`I: Iterator` on `struct Seq<I, E>`, as
+// serde's `SeqDeserializer`): its methods with `self` are extension methods, as the class has
+// `P_I`. `Fuse<I>` is the C# type of `I`.
+pub struct Seq<I, E> {
+    iter: std::iter::Fuse<I>,
+    count: usize,
+    marker: PhantomData<E>,
+}
+
+impl<I: Iterator, E> Seq<I, E> {
+    pub fn new(iter: I) -> Self {
+        Seq {
+            iter: iter.fuse(),
+            count: 0,
+            marker: PhantomData,
+        }
+    }
+
+    pub fn next_item(&mut self) -> Option<I::Item> {
+        let item = self.iter.next();
+        if item.is_some() {
+            self.count += 1;
+        }
+        item
+    }
+}
+
+impl<I, E> Seq<I, E>
+where
+    I: Iterator,
+    E: From<usize>,
+{
+    pub fn end(self) -> Result<usize, E> {
+        let remaining = self.iter.count();
+        if remaining == 0 { Ok(self.count) } else { Err(E::from(remaining)) }
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub struct Remaining(usize);
+
+impl From<usize> for Remaining {
+    fn from(n: usize) -> Remaining {
+        Remaining(n)
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_erased_in_impl() {
+    let mut seq = Seq::<_, Remaining>::new(Blinking { n: 0 });
+    assert!(seq.next_item() == Some(1));
+    // `Fuse`: no item after the first `None`
+    assert!(seq.next_item() == None);
+    assert!(seq.next_item() == None);
+    assert!(seq.end() == Ok(1));
+    let mut seq = Seq::<_, Remaining>::new(vec![1, 2, 3].into_iter());
+    assert!(seq.next_item() == Some(1));
+    assert!(seq.end() == Err(Remaining(2)));
+}

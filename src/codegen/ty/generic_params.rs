@@ -140,6 +140,28 @@ impl<'db> CodeGenerator<'db> {
             }
         }
 
+        // the type parameters of an impl that erases a type parameter of the ADT, whose methods
+        // are extension methods (see `is_concrete_self_impl`): `E` of
+        // `impl<I: Iterator, E> Seq<I, E>` is not a type parameter of the class there
+        if let hir::GenericDef::Function(f) = def
+            && let hir::ItemContainer::Impl(impl_) = f.container(db)
+            && f.has_self_param(db)
+            && self.erases_adt_type_param(impl_)
+        {
+            let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
+            for (index, param) in impl_params.iter().enumerate() {
+                if param.is_ignored(db) || self.special_type_param(&param.ty(db)).is_special_impl() {
+                    continue;
+                }
+                let ty = if parent_generics.len() == impl_params.len() {
+                    parent_generics[index].clone()
+                } else {
+                    param.ty(db)
+                };
+                type_params.push(CsTypeParamSource::Type(ty));
+            }
+        }
+
         // the associated types of the bounds of an inherent impl (`impl<T: Deref> Option<T>`)
         // go to its methods with the witnesses (the C# class has the type parameters of the type
         // only): the projection (`P_T_Target`) to declare them, the type at the use site

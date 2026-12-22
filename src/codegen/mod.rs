@@ -877,7 +877,12 @@ impl<'db> CodeGenerator<'db> {
     /// with `self` are extension methods of `s_Map<s_String, s_Value>` instead
     /// (`emit_extension_method`), and the bridges of the C# interfaces cast `this`
     /// (`bridge_receiver`).
-    fn is_concrete_self_impl(&self, impl_: Impl) -> bool {
+    ///
+    /// So are the methods of an impl that erases a type parameter of the ADT (`impl<I: Iterator, E>
+    /// Seq<I, E>` of `struct Seq<I, E>`): the class is `s_Seq<P_I, P_E>`, and the self type
+    /// `s_Seq<IEnumerator<P_I_Item>, P_E>`. The extension methods have the type parameters of the
+    /// impl (see `generic_params_cs_sources`).
+    pub(crate) fn is_concrete_self_impl(&self, impl_: Impl) -> bool {
         let db = self.db;
         let self_ty = impl_.self_ty(db);
         if self_ty.as_adt().is_none() {
@@ -888,7 +893,23 @@ impl<'db> CodeGenerator<'db> {
             .collect::<Vec<_>>();
         let args = self_ty.type_arguments().collect::<Vec<_>>();
         let distinct = (args.iter().enumerate()).all(|(i, arg)| !args[..i].contains(arg));
-        !(args.iter().all(|arg| impl_params.contains(arg)) && distinct)
+        !(args.iter().all(|arg| impl_params.contains(arg)) && distinct) || self.erases_adt_type_param(impl_)
+    }
+
+    /// Whether the impl erases a type parameter of the ADT that the ADT does not erase
+    /// (`impl<I: Iterator, E> Seq<I, E>` of `struct Seq<I, E>`; see `is_concrete_self_impl`).
+    pub(crate) fn erases_adt_type_param(&self, impl_: Impl) -> bool {
+        let db = self.db;
+        let Some((adt, adt_args)) = impl_.self_ty(db).as_adt_with_args() else {
+            return false;
+        };
+        if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) {
+            return false;
+        }
+        let adt_params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+        (adt_args.iter().flatten().zip(&adt_params)).any(|(arg, adt_param)| {
+            self.is_erased_type_param(arg) && !self.is_erased_type_param(&adt_param.ty(db))
+        })
     }
 
     /// The receiver of the methods of the impl in the bridges of the C# interfaces in the class.
@@ -908,7 +929,9 @@ impl<'db> CodeGenerator<'db> {
         let adt = impl_.self_ty(db).as_adt().unwrap();
         let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
         let mut code = Code::new();
-        if !(hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty()) {
+        if !self.erases_adt_type_param(impl_)
+            && !(hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty())
+        {
             let id = "r2cs_unsupported_concrete_inherent_impl_with_params";
             crate::codegen::diagnostics::error(
                 id,

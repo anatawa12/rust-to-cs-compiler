@@ -8,6 +8,7 @@ use crate::ser;
 use std::error;
 use std::borrow::Cow;
 use std::fmt::{self, Debug, Display};
+use std::iter;
 use std::marker::PhantomData;
 
 use self::private::{First, Second};
@@ -596,16 +597,9 @@ impl<'de, E> Debug for BorrowedBytesDeserializer<'de, E> {
 
 
 /// A deserializer that iterates over a sequence.
-// Unlike serde, the struct has `I: Iterator`, as `MapDeserializer` does: `I` is erased to
-// `IEnumerator` in C#, which the inherent impl with `I: Iterator` (`end`) needs, as a method of the
-// class.
 #[derive(Clone)]
-pub struct SeqDeserializer<I, E>
-where
-    I: Iterator,
-{
-    // `iter::Fuse<I>` in serde: the C# enumerators keep returning `false` at the end
-    iter: I,
+pub struct SeqDeserializer<I, E> {
+    iter: iter::Fuse<I>,
     count: usize,
     marker: PhantomData<E>,
 }
@@ -617,7 +611,7 @@ where
     /// Construct a new `SeqDeserializer<I, E>`.
     pub fn new(iter: I) -> Self {
         SeqDeserializer {
-            iter,
+            iter: iter.fuse(),
             count: 0,
             marker: PhantomData,
         }
@@ -723,7 +717,7 @@ impl Expected for ExpectedInSeq {
 
 impl<I, E> Debug for SeqDeserializer<I, E>
 where
-    I: Iterator + Debug,
+    I: Debug,
 {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter
