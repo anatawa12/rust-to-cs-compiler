@@ -41,19 +41,6 @@ public static partial class crt_Alloc
             }
         }
 
-        // `Utf8Error` has only the `Debug` and `Display` of the real core in Rust (see exalloc)
-        public struct Impl_Core_Fmt_Debug_for_FromUtf8Error : crt_Core.mod_Fmt.t_Debug<s_FromUtf8Error>
-        {
-            public crt_Core.mod_Result.s_Result<System.ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_FromUtf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
-                DebugHelper.Write(f, $"FromUtf8Error {{ bytes: {FmtHelper.Debug<Slice<byte>, crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Slice_T<byte, crt_Core.mod_Fmt.mod_Num.Impl_Core_Fmt_Debug_for_u8>>(self.f_bytes.m_AsSlice())}, error: {FmtHelper.Debug<crt_Core.mod_Str.mod_Error.s_Utf8Error, crt_Core.mod_Str.mod_Error.Impl_Core_Fmt_Debug_for_Utf8Error>(self.f_error)} }}");
-        }
-
-        public struct Impl_Core_Fmt_Display_for_FromUtf8Error : crt_Core.mod_Fmt.t_Display<s_FromUtf8Error>
-        {
-            public crt_Core.mod_Result.s_Result<System.ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_FromUtf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
-                default(crt_Core.mod_Str.mod_Error.Impl_Core_Fmt_Display_for_Utf8Error).m_Fmt(self.f_error, f);
-        }
-
         // `impl PartialEq<&str> for Cow<'_, str>`: `Cow<str>` is `str` in C#
         public struct Impl_Core_Cmp_PartialEq_Ref_str_for_Cow_str : crt_Core.mod_Cmp.t_PartialEq<RustStr, RustStr>
         {

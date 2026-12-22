@@ -46,9 +46,9 @@ impl String {
     }
 
     pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error> {
-        match core::str::from_utf8(&vec) {
-            Ok(_) => Ok(String(vec)),
-            Err(error) => Err(FromUtf8Error { bytes: vec, error }),
+        match excore::str::converts::from_utf8(&vec) {
+            excore::result::Result::Ok(_) => Ok(String(vec)),
+            excore::result::Result::Err(error) => Err(FromUtf8Error { bytes: vec, error }),
         }
     }
 
@@ -70,7 +70,8 @@ impl String {
 /// The error of `String::from_utf8`.
 pub struct FromUtf8Error {
     bytes: Vec<u8>,
-    error: core::str::Utf8Error,
+    // excore's (the same C# type as the real one), for its `Debug` and `Display` in excore
+    error: excore::str::error::Utf8Error,
 }
 
 impl FromUtf8Error {
@@ -82,24 +83,25 @@ impl FromUtf8Error {
         self.bytes
     }
 
-    pub fn utf8_error(&self) -> core::str::Utf8Error {
-        self.error
+    pub fn utf8_error(&self) -> excore::str::error::Utf8Error {
+        self.error.clone()
     }
 }
 
-// hand-written (`Alloc/String.cs`): `Utf8Error` implements only the `Debug` and `Display` of the
-// real core in Rust
-#[cfg_attr(r2cs, r2cs_native)]
 impl excore::fmt::Debug for FromUtf8Error {
-    fn fmt(&self, _f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
-        Ok(())
+    // `derive(Debug)` in the real one
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        f.write_str("FromUtf8Error { bytes: ")?;
+        excore::fmt::Debug::fmt(self.bytes.as_slice(), f)?;
+        f.write_str(", error: ")?;
+        excore::fmt::Debug::fmt(&self.error, f)?;
+        f.write_str(" }")
     }
 }
 
-#[cfg_attr(r2cs, r2cs_native)]
 impl excore::fmt::Display for FromUtf8Error {
-    fn fmt(&self, _f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
-        Ok(())
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        excore::fmt::Display::fmt(&self.error, f)
     }
 }
 

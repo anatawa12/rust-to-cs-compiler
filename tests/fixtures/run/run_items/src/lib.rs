@@ -822,3 +822,16 @@ pub fn test_from_utf8_errors() {
     assert!((1..=3u8).contains(&3));
     assert!(!(1..3u8).contains(&3));
 }
+
+// `FromUtf8Error` (its Debug and Display written in Rust in exalloc)
+#[cfg_attr(test, test)]
+pub fn test_from_utf8_error_of_string() {
+    let error = String::from_utf8(vec![b'a', 0xff]).unwrap_err();
+    assert!(error.to_string() == "invalid utf-8 sequence of 1 bytes from index 1");
+    assert!(
+        format!("{:?}", error)
+            == "FromUtf8Error { bytes: [97, 255], error: Utf8Error { valid_up_to: 1, error_len: Some(1) } }"
+    );
+    assert!(error.utf8_error().valid_up_to() == 1);
+    assert!(error.into_bytes() == vec![b'a', 0xff]);
+}
