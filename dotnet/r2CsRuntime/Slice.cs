@@ -74,7 +74,7 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public IEnumerator<T> GetEnumerator() => m_Iter();
 
-    public IEnumerator<T> m_Iter() => Array.Skip(_offset).Take(_len).GetEnumerator();
+    public IEnumerator<T> m_Iter() => new SliceIter<T>(Array, _offset, _len);
     // elements are returned by value; mutation of value-type elements is not reflected
     public IEnumerator<T> m_IterMut() => m_Iter();
     public crt_Core.mod_Option.s_Option<T> m_First() => this.m_Iter().m_Next();

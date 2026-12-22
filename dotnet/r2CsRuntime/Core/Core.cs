@@ -329,8 +329,14 @@ public static partial class crt_Core
     }
 
     // `&mut place` arguments are passed by C# `ref` (see the emitter): the place itself is replaced
-    public static class mod_Mem
+    public static partial class mod_Mem
     {
+        // only named in types (the associated type `Buffer` of itoa's integers; see `Itoa/Itoa.cs`)
+        public static partial class mod_MaybeUninit
+        {
+            public struct s_MaybeUninit<P_T> { }
+        }
+
         // other values have nothing to release, or are released by GC like Rust's drop would
         public static void m_Drop(object value)
         {

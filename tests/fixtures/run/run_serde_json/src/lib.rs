@@ -1,5 +1,5 @@
-//! The behavior of serde_json and serde_path_to_error that vrc-get-vpm relies on: in C#, these are
-//! the ex crates (`exstd/exserde_json`, `exstd/exserde_path_to_error`), not the real ones.
+//! The behavior of serde_json and serde_path_to_error that vrc-get-vpm relies on: in C#, serde_json
+//! is the ex crate (`exstd/exserde_json`), and serde_path_to_error the real one of vrc-get-ws.
 
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category;

@@ -43,3 +43,22 @@ pub fn test_for_over_borrowed_iterator() {
     }
     assert!(iter.next() == Some(3));
 }
+
+// `DoubleEndedIterator` / `ExactSizeIterator` of the iterators of slices and `Vec`s
+#[cfg_attr(test, test)]
+pub fn test_slice_iter_both_ends() {
+    let values = vec![1, 2, 3, 4];
+    let mut iter = values.iter();
+    assert!(iter.len() == 4);
+    assert!(iter.next_back() == Some(&4));
+    assert!(iter.next() == Some(&1));
+    assert!(iter.len() == 2);
+    assert!(iter.next_back() == Some(&3));
+    assert!(iter.next_back() == Some(&2));
+    assert!(iter.next_back() == None);
+    assert!(iter.next() == None);
+    let slice = &values[1..3];
+    let mut iter = slice.iter();
+    assert!(iter.next_back() == Some(&3));
+    assert!(iter.len() == 1);
+}

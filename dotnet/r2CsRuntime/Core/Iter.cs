@@ -26,6 +26,15 @@ public static class IteratorExt
     {
         public IEnumerator<T> m_IntoIter() => self;
 
+        // `DoubleEndedIterator` / `ExactSizeIterator`: of the iterators of slices and `Vec`s only
+        public crt_Core.mod_Option.s_Option<T> m_NextBack() => self is SliceIter<T> slice
+            ? slice.NextBack()
+            : throw new NotSupportedException($"next_back of {self.GetType()}");
+
+        public nuint m_Len() => self is SliceIter<T> slice
+            ? slice.Len
+            : throw new NotSupportedException($"len of {self.GetType()}");
+
         public (nuint, crt_Core.mod_Option.s_Option<nuint>) m_SizeHint() =>
             (0, crt_Core.mod_Option.s_Option<nuint>.v_None.instance);
 
@@ -500,6 +509,40 @@ public static class IteratorSumExt
 }
 
 /// Shared parts of `FromIterator` impls.
+/// The iterator of a slice or a `Vec`: the elements of `array[front..back]`, from both ends.
+public sealed class SliceIter<T> : IEnumerator<T>
+{
+    private readonly T[] _array;
+    private int _front;
+    private int _back;
+    private T _current = default!;
+
+    public SliceIter(T[] array, int offset, int length)
+    {
+        _array = array;
+        _front = offset;
+        _back = offset + length;
+    }
+
+    public nuint Len => (nuint)(_back - _front);
+
+    public bool MoveNext()
+    {
+        if (_front >= _back) return false;
+        _current = _array[_front++];
+        return true;
+    }
+
+    public crt_Core.mod_Option.s_Option<T> NextBack() => _front < _back
+        ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(_array[--_back])
+        : crt_Core.mod_Option.s_Option<T>.v_None.instance;
+
+    public T Current => _current;
+    object? System.Collections.IEnumerator.Current => _current;
+    public void Reset() => throw new NotSupportedException();
+    public void Dispose() { }
+}
+
 public static class IterHelper
 {
     /// `&mut I` of an iterator: the iterator, which the consumer (`foreach`, an adapter) does not

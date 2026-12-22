@@ -37,8 +37,6 @@ transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 mkdir -p dotnet/r2CsRuntime/SerdeJson
 transpile exstd/exserde_json exserde_json dotnet/r2CsRuntime/SerdeJson/Generated.cs
-mkdir -p dotnet/r2CsRuntime/SerdePathToError
-transpile exstd/exserde_path_to_error exserde_path_to_error dotnet/r2CsRuntime/SerdePathToError/Generated.cs
 mkdir -p dotnet/r2CsRuntime/SerdeValue
 transpile exstd/exserde_value exserde_value dotnet/r2CsRuntime/SerdeValue/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
@@ -46,6 +44,9 @@ cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
 transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
+# the real serde_path_to_error (itoa, which it uses, is hand-written: Itoa/Itoa.cs)
+mkdir -p dotnet/r2CsRuntime/SerdePathToError
+transpile ./vrc-get-ws/Cargo.toml serde_path_to_error dotnet/r2CsRuntime/SerdePathToError/Generated.cs
 
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated

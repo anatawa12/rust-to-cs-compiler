@@ -40,7 +40,7 @@ public static partial class crt_Alloc
             //public static implicit operator Slice<T>(s_Vec<T> self) => self.m_AsSlice();
             public Slice<P_T> m_Deref() => m_AsSlice();
 
-            public IEnumerator<P_T> m_Iter() => body.Take(length).GetEnumerator();
+            public IEnumerator<P_T> m_Iter() => new SliceIter<P_T>(body, 0, length);
             public IEnumerator<P_T> m_IntoIter() => m_Iter();
             IEnumerator<P_T> IEnumerable<P_T>.GetEnumerator() => m_Iter();
             IEnumerator IEnumerable.GetEnumerator() => m_Iter();
