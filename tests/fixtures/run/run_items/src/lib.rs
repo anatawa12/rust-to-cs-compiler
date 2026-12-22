@@ -757,3 +757,25 @@ fn first_through_ref(values: &&[i32; 2]) -> i32 {
 pub fn test_deref_then_coerce() {
     assert!(first_through_ref(&&[4, 5]) == 4);
 }
+
+// ranges of integers other than `usize`, as loops and as iterators
+#[cfg_attr(test, test)]
+pub fn test_integer_ranges() {
+    let mut sum = 0i32;
+    for i in 0..4i32 {
+        sum += i;
+    }
+    assert!(sum == 6);
+    let mut down = Vec::new();
+    for i in -2..=1i64 {
+        down.push(i);
+    }
+    assert!(down == vec![-2, -1, 0, 1]);
+    let doubled: Vec<u32> = (1..4u32).map(|x| x * 2).collect();
+    assert!(doubled == vec![2, 4, 6]);
+    let mut bytes = Vec::new();
+    for b in 250..=255u8 {
+        bytes.push(b);
+    }
+    assert!(bytes.len() == 6);
+}

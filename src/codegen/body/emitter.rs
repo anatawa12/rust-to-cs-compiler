@@ -2357,7 +2357,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             ResolvedFunction::Method {
-                trait_: _,
+                trait_,
                 function_name,
                 generic_sources,
                 generic_args: generics,
@@ -2408,7 +2408,24 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     function_name
                 };
 
+                // a range (a C# `Range<T>`, which is not an `IEnumerator`) is the receiver of an
+                // `Iterator` method (or of a trait over `Iterator`, such as `Itertools`)
+                let range_iterator = trait_.as_ref().is_some_and(|(t, args)| {
+                    self.cg.lang_items.Iterator().is_some_and(|iterator| {
+                        *t == iterator || t.all_supertraits(self.db).contains(&iterator)
+                    }) && args.first().and_then(|self_ty| self_ty.as_adt()).is_some_and(|adt| {
+                        self.cg.crate_cs_name(adt.krate(self.db)) == "crt_Core"
+                            && matches!(
+                                adt.name(self.db).as_str(),
+                                "Range" | "RangeInclusive" | "RangeFrom"
+                            )
+                    })
+                });
                 match args_map {
+                    None if range_iterator => {
+                        let receiver = args.next().unwrap();
+                        code!(receiver, ".GetEnumerator().", reference, "(", join(args, ", "), ")")
+                    }
                     None => {
                         let receiver = args.next().unwrap();
                         code!(receiver, ".", reference, "(", join(args, ", "), ")")

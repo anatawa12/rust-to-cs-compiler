@@ -67,6 +67,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - `I: Iterator` の型パラメータは、ほかに witness trait の制約 (`I: Iterator + Clone`) があっても `IEnumerator<P_I_Item>` に消去し、その制約は消去した型の witness (`t_Clone<IEnumerator<P_I_Item>>`) になる。
   - C# では impl とメソッドの型パラメータが同じスコープにあるので、impl のもの (inherent impl ではクラスの名前にしたもの) と同じ名前のメソッドの型パラメータは `P_T_1` のように番号を付ける (デフォルトメソッドを転送する witness のメソッドも)。
   - ADT のクラスの C# の `GetEnumerator` は値の `IntoIterator` の `into_iter` (消費するものもある) なので、`for x in &v` / `&mut v` (`v` が自分の `IntoIterator` を持つ ADT) は `v.m_Iter()` / `m_IterMut()` で回す。`(&v).into_iter()` の呼び出しも同じ。
+- 範囲 (`a..b`、`a..=b`、`a..`) は C# の `Range<T>` (`Range.cs`) で、`for` ではどの整数型でも拡張メソッドの `GetEnumerator` で回す。`Iterator` (と、それを supertrait に持つ trait) のメソッドの受け手にしたときは、トランスパイラが `.GetEnumerator()` を足す。
 - スライスと `Vec` の `iter()` は `SliceIter<T>` (`Core/Iter.cs`) を返し、`IEnumerator<T>` の `next_back` / `len` (`DoubleEndedIterator` / `ExactSizeIterator`) はそれにだけ答える (ほかの enumerator では `NotSupportedException`)。
   - `core::iter::Fuse<I>` は `I` の C# の型にする (`m_Fuse` は終わりで止まる enumerator を返す)。derive した `Clone` / `Debug` の witness は `I` のものへ転送する手書き (`Core/Fuse.cs`)。
   - 型パラメータへの blanket impl (`impl<T: A> B for T`) も `Impl_B_for_T<P_T, W_T_A>` として変換する。本体を変換できない impl は `r2cs_native` を付けて witness の struct を手書きする (例: `Io.cs` の `Impl_VrcGetVpm_Io_IoTrait_for_T`)。`r2cs_native` の型への impl は、手書きのクラスのメソッドへ転送する。
