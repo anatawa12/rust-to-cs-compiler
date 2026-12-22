@@ -735,3 +735,14 @@ pub fn test_take_swap_through_reference() {
     assert!(x == Slot::Empty);
     assert!(y == Slot::Full(1));
 }
+
+// `Vec<T> == [U; N]` and `== &[U; N]`
+#[cfg_attr(test, test)]
+pub fn test_vec_eq_array() {
+    let values = vec![1, 2, 3];
+    assert!(values == [1, 2, 3]);
+    assert!(values != [1, 2]);
+    assert!(values == &[1, 2, 3]);
+    let names = vec!["a".to_string()];
+    assert!(names == ["a"]);
+}

@@ -94,6 +94,26 @@ mod partial_eq {
         }
     }
 
+    impl<T, U, const N: usize> PartialEq<[U; N]> for Vec<T>
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &[U; N]) -> bool {
+            let (lhs, rhs): (&[T], &[U]) = (self.as_slice(), other.as_slice());
+            lhs == rhs
+        }
+    }
+
+    impl<T, U, const N: usize> PartialEq<&[U; N]> for Vec<T>
+    where
+        T: PartialEq<U>,
+    {
+        fn eq(&self, other: &&[U; N]) -> bool {
+            let (lhs, rhs): (&[T], &[U]) = (self.as_slice(), other.as_slice());
+            lhs == rhs
+        }
+    }
+
     impl<T, U> PartialEq<Vec<U>> for &[T]
     where
         T: PartialEq<U>,
