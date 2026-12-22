@@ -93,3 +93,39 @@ pub fn test_untagged() {
     assert!(many == StringOrList::Many(vec!["a".to_string(), "b".to_string()]));
     assert!(serde_json::to_string(&many).unwrap() == r#"["a","b"]"#);
 }
+
+#[derive(serde_repr::Serialize_repr, serde_repr::Deserialize_repr, Debug, PartialEq)]
+#[repr(u8)]
+pub enum Level {
+    Low = 1,
+    High = 5,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_repr() {
+    assert!(serde_json::to_string(&Level::High).unwrap() == "5");
+    let level: Level = serde_json::from_str("1").unwrap();
+    assert!(level == Level::Low);
+    assert!(serde_json::from_str::<Level>("2").is_err());
+}
+
+fn non_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    Ok(if value.is_empty() { None } else { Some(value) })
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct WithFn {
+    #[serde(default, deserialize_with = "non_empty")]
+    name: Option<String>,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_deserialize_with() {
+    let a: WithFn = serde_json::from_str(r#"{"name":""}"#).unwrap();
+    assert!(a.name.is_none());
+    let b: WithFn = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+    assert!(b.name == Some("x".to_string()));
+    let c: WithFn = serde_json::from_str("{}").unwrap();
+    assert!(c.name.is_none());
+}

@@ -68,6 +68,28 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if from.as_builtin().is_some_and(|b| b.is_bool()) && ty.is_int_or_uint() {
             return code!("(", self.rust_type_to_cs(ty), ") ((", code, ") ? 1 : 0)");
         }
+        // a field-less enum is a class: its discriminant is by the variant
+        if let Some(hir::Adt::Enum(e)) = from.as_adt()
+            && ty.is_int_or_uint()
+        {
+            let ty_cs = self.rust_type_to_cs(ty);
+            let mut out = code!("((", code, ") switch { ");
+            for variant in e.variants(self.db) {
+                let discriminant = variant.eval(self.db).unwrap_or_else(|e| {
+                    panic!("the discriminant of {}: {e:?}", variant.name(self.db).as_str())
+                });
+                out = code!(
+                    out,
+                    self.cg.enum_variant_cs2(variant, vec![]),
+                    " => (",
+                    ty_cs.clone(),
+                    ") ",
+                    discriminant.to_string(),
+                    ", "
+                );
+            }
+            return code!(out, "})");
+        }
         if ty.as_builtin().is_some_and(|b| b.is_char()) && from.is_int_or_uint() {
             // only `u8` can be cast to `char`
             return code!("new Rune { Value = ", code, " }");

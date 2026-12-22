@@ -596,12 +596,25 @@ impl<'g, 'db, I: Iterator<Item = TokenTreeElement>> MacroParser<'g, 'db, I> {
         // a single group such as `(a, b)` ends with its `)`, not with the first token
         let last_token = last_token(last.unwrap_or(first));
         let first_descenders = self.cg.descend_into_macros(first_token.clone());
-        let last_descenders = &self.cg.descend_into_macros(last_token);
-        (first_descenders.iter()).find_map(|tok| {
-            tok.parent_ancestors()
-                .filter(|x| last_descenders.contains(&x.last_token().unwrap()))
-                .find_map(T::cast)
-        })
+        let last_descenders = &self.cg.descend_into_macros(last_token.clone());
+        let candidates = || {
+            (first_descenders.iter()).filter_map(|tok| {
+                tok.parent_ancestors()
+                    .filter(|x| last_descenders.contains(&x.last_token().unwrap()))
+                    .find_map(T::cast)
+            })
+        };
+        // the tokens of a proc macro's output that it made itself (not from its input) all have
+        // the span of the call, so each maps to all of them (`other` in
+        // `format_args!("{0}", other)` of serde_repr): take the node with the same text
+        let range = first_token.text_range().cover(last_token.text_range());
+        let tree = self.surrounding.parent().unwrap();
+        let text = tree.text().slice(range - tree.text_range().start()).to_string();
+        let without_whitespace = |s: &str| s.split_whitespace().collect::<String>();
+        let text = without_whitespace(&text);
+        candidates()
+            .find(|node| without_whitespace(&node.syntax().text().to_string()) == text)
+            .or_else(|| candidates().next())
     }
 }
 
