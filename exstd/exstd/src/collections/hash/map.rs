@@ -20,6 +20,16 @@ impl<K, V> HashMap<K, V> {
         }
     }
 
+    // the hasher `S` of std is not in C# (the maps hash with FNV-1a): the method is generic for the
+    // C# types of the hashers that callers give
+    pub fn with_hasher<S>(_hasher: S) -> HashMap<K, V> {
+        Self::new()
+    }
+
+    pub fn with_capacity_and_hasher<S>(capacity: usize, _hasher: S) -> HashMap<K, V> {
+        Self::with_capacity(capacity)
+    }
+
     pub fn len(&self) -> usize {
         self.map.len()
     }

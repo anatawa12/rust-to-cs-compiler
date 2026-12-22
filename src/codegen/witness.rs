@@ -102,7 +102,7 @@ impl<'db> CodeGenerator<'db> {
     /// - `Clone`.
     /// - `PartialEq`, `Eq`, `PartialOrd` and `Ord`.
     /// - `FromIterator` and `Extend`.
-    /// - `Hash`, `Hasher`, `Borrow` and `BorrowMut`.
+    /// - `Hash`, `Hasher`, `BuildHasher`, `Borrow` and `BorrowMut`.
     /// - `Default`, `From`, `Into`, `TryFrom`, `TryInto` and `FromStr`.
     fn is_std_witness_trait(&self, trait_: hir::Trait) -> bool {
         let db = self.db;
@@ -119,7 +119,7 @@ impl<'db> CodeGenerator<'db> {
                 | ("crt_Core", ["clone"], "Clone")
                 | ("crt_Core", ["cmp"], "PartialEq" | "Eq" | "PartialOrd" | "Ord")
                 | ("crt_Core", ["iter", "traits", "collect"], "FromIterator" | "Extend")
-                | ("crt_Core", ["hash"], "Hash" | "Hasher")
+                | ("crt_Core", ["hash"], "Hash" | "Hasher" | "BuildHasher")
                 | ("crt_Core", ["borrow"], "Borrow" | "BorrowMut")
                 | ("crt_Core", ["default"], "Default")
                 | ("crt_Core", ["ops", "index"], "Index" | "IndexMut")
@@ -590,6 +590,18 @@ impl<'db> CodeGenerator<'db> {
     /// The C# type of the witness that proves the goal where the code is emitted.
     pub fn witness_cs(&self, goal: &WitnessGoal<'db>) -> String {
         let db = self.db;
+        // the ignored parameters of the impl being emitted are their defaults (see
+        // `ignored_impl_params_as_defaults`)
+        let mapped;
+        let goal = if goal.args.iter().any(|arg| self.type_map.map_type_recursively(arg, db).is_some_and(|x| x != *arg)) {
+            mapped = WitnessGoal::new(
+                goal.trait_,
+                (goal.args.iter()).map(|arg| self.type_map.map_type_recursively(arg, db).unwrap_or_else(|| arg.clone())).collect(),
+            );
+            &mapped
+        } else {
+            goal
+        };
         let key = self.witness_key(goal);
         if let Some(name) = (self.witness_env.borrow().iter().rev())
             .find_map(|env| env.iter().find(|(k, _)| *k == key).map(|(_, name)| name.clone()))

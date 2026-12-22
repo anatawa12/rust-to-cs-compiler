@@ -49,3 +49,11 @@ impl Default for RandomState {
         RandomState::new()
     }
 }
+
+impl excore::hash::BuildHasher for RandomState {
+    type Hasher = DefaultHasher;
+
+    fn build_hasher(&self) -> DefaultHasher {
+        DefaultHasher::new()
+    }
+}

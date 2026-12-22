@@ -492,3 +492,45 @@ impl Consume for Consumer {}
 pub fn test_forwarded_default_with_assoc_binding() {
     assert!(Consumer.consume(Five) == 6);
 }
+
+// an impl for `HashMap<K, V, S>` of any hasher (as serde_core's `Deserialize`): C# has no `S`, which
+// is `RandomState` in the impl, also in the types (`MapBuilder<S>`) and witnesses of its bodies
+pub mod hasher_param {
+    use std::collections::HashMap;
+    use std::hash::BuildHasher;
+    use std::marker::PhantomData;
+
+    pub trait FromPairs {
+        fn from_pairs(pairs: Vec<(String, i32)>) -> Self;
+    }
+
+    struct MapBuilder<S> {
+        hasher: PhantomData<S>,
+    }
+
+    impl<S: BuildHasher + Default> MapBuilder<S> {
+        fn build(&self, pairs: Vec<(String, i32)>) -> HashMap<String, i32, S> {
+            let hasher = S::default();
+            assert!(hasher.hash_one(1) == hasher.hash_one(1));
+            let mut map = HashMap::with_capacity_and_hasher(pairs.len(), hasher);
+            map.extend(pairs);
+            map
+        }
+    }
+
+    impl<S: BuildHasher + Default> FromPairs for HashMap<String, i32, S> {
+        fn from_pairs(pairs: Vec<(String, i32)>) -> Self {
+            let builder = MapBuilder::<S> { hasher: PhantomData };
+            builder.build(pairs)
+        }
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_hasher_param() {
+        let map: HashMap<String, i32> = FromPairs::from_pairs(vec![("a".to_string(), 1), ("b".to_string(), 2)]);
+        assert!(map.len() == 2);
+        assert!(map["b"] == 2);
+        let empty: HashMap<String, i32> = HashMap::with_hasher(Default::default());
+        assert!(empty.is_empty());
+    }
+}

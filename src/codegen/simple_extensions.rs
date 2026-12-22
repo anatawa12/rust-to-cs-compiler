@@ -135,6 +135,11 @@ pub trait TypeParamExt {
     /// Returns true if the type parameter is removed in C# code
     fn is_allocator(&self, db: &dyn HirDatabase) -> bool;
     fn is_ignored(&self, db: &dyn HirDatabase) -> bool;
+    /// For a parameter of an impl given to an ignored parameter of its self type (`S` of
+    /// `impl<K, V, S> Deserialize for HashMap<K, V, S>`), the default of that parameter
+    /// (`RandomState`): the impl is transpiled with it in place of the parameter, which C# does not
+    /// have.
+    fn default_of_ignored_arg<'db>(self, db: &'db dyn HirDatabase) -> Option<hir::Type<'db>>;
 }
 
 impl TypeParamExt for hir::TypeParam {
@@ -223,6 +228,10 @@ impl TypeParamExt for hir::TypeParam {
             .any(|&(trait_, _)| trait_ == allocator)
     }
 
+    fn default_of_ignored_arg<'db>(self, db: &'db dyn HirDatabase) -> Option<hir::Type<'db>> {
+        self.ignored_adt_params_given(db).into_iter().find_map(|adt_param| adt_param.default(db))
+    }
+
     fn is_ignored(&self, db: &dyn HirDatabase) -> bool {
         self.is_self(db)
             || self.is_unstable(db)
@@ -246,22 +255,31 @@ trait TypeParamExtPrivate: TypeParamExt + Copy + Into<hir::TypeParam> {
     /// of `impl<K, V1, S1, V2, S2> PartialEq<IndexMap<K, V2, S2>> for IndexMap<K, V1, S1>`), which
     /// C# does not have either.
     fn is_ignored_arg_of_self_ty(self, db: &dyn HirDatabase) -> bool {
+        !self.ignored_adt_params_given(db).is_empty()
+    }
+
+    /// The ignored parameters of the ADTs of the impl's self type and trait arguments that this
+    /// parameter of the impl is given to.
+    fn ignored_adt_params_given(self, db: &dyn HirDatabase) -> Vec<hir::TypeParam> {
         let param: hir::TypeParam = self.into();
         let GenericDef::Impl(impl_) = param.parent(db) else {
-            return false;
+            return vec![];
         };
         let trait_args = impl_.trait_ref(db).map(|trait_ref| trait_ref.generic_types(db).flatten().collect::<Vec<_>>());
         std::iter::once(impl_.self_ty(db))
             .chain(trait_args.into_iter().flatten())
-            .any(|ty| {
+            .flat_map(|ty| {
                 let Some((adt, args)) = ty.as_adt_with_args() else {
-                    return false;
+                    return vec![];
                 };
                 let adt_params = generic_types(&GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
                 // the holes of the arguments are lifetimes and consts (`Entry<'a, K, V>`)
                 (args.iter().flatten().zip(adt_params))
-                    .any(|(arg, adt_param)| arg.as_type_param(db) == Some(param) && adt_param.is_ignored(db))
+                    .filter(|(arg, adt_param)| arg.as_type_param(db) == Some(param) && adt_param.is_ignored(db))
+                    .map(|(_, adt_param)| adt_param)
+                    .collect()
             })
+            .collect()
     }
 }
 

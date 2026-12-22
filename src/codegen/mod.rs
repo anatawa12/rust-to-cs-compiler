@@ -389,11 +389,26 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
+    /// While an impl is emitted, its parameters that are given to an ignored parameter of its self
+    /// type (the hasher `S` of `impl<K, V, S> Deserialize for HashMap<K, V, S>`), which C# does not
+    /// have, are their defaults (`RandomState`), in the types and the witnesses of its bodies.
+    fn ignored_impl_params_as_defaults(&self, impl_: Impl) -> NewTypeMapScope<'db, '_> {
+        let db = self.db;
+        let mut scope = self.type_map.modify();
+        for param in generic_types(&hir::GenericDef::from(impl_).params0(db)) {
+            if let Some(default) = param.default_of_ignored_arg(db) {
+                scope.insert(param.ty(db), default);
+            }
+        }
+        scope
+    }
+
     fn emit_witness_impl_inner(&self, out: &mut Code, impl_: Impl) {
         let db = self.db;
         if !should_emit(impl_, db) {
             return;
         }
+        let _defaults = self.ignored_impl_params_as_defaults(impl_);
         let trait_ref = impl_.trait_ref(db).unwrap();
         let trait_ = trait_ref.trait_();
         let name = self.impl_witness_name(impl_);
@@ -782,6 +797,7 @@ impl<'db> CodeGenerator<'db> {
         if !should_emit(impl_, db) {
             return;
         }
+        let _defaults = self.ignored_impl_params_as_defaults(impl_);
         let extension = self.is_concrete_self_impl(impl_);
         for item in impl_.items(db) {
             if let AssocItem::Function(f) = item {
