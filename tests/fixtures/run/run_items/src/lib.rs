@@ -597,3 +597,58 @@ fn core_panic(fail: bool) -> i32 {
 pub fn test_core_panic() {
     assert!(core_panic(false) == 1);
 }
+
+// `Self` in a pattern is the struct of the impl
+pub struct Pair2 {
+    pub left: i32,
+    pub right: i32,
+}
+
+pub struct Wrapped(pub i32);
+
+impl Pair2 {
+    pub fn sum(self) -> i32 {
+        let Self { left, right } = self;
+        left + right
+    }
+}
+
+impl Wrapped {
+    pub fn get(&self) -> i32 {
+        let Self(value) = self;
+        *value
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_self_pattern() {
+    assert!(Pair2 { left: 1, right: 2 }.sum() == 3);
+    assert!(Wrapped(4).get() == 4);
+}
+
+// slice patterns with the rest at the start, the middle and the end
+fn ends(values: &[i32]) -> (i32, i32) {
+    match values {
+        [] => (0, 0),
+        [only] => (*only, *only),
+        [first, .., last] => (*first, *last),
+    }
+}
+
+fn last_of(values: &[i32]) -> i32 {
+    if let [.., last] = values { *last } else { -1 }
+}
+
+fn first_of(values: &[i32]) -> i32 {
+    if let [first, ..] = values { *first } else { -1 }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_slice_rest_pattern() {
+    assert!(ends(&[]) == (0, 0));
+    assert!(ends(&[5]) == (5, 5));
+    assert!(ends(&[1, 2, 3]) == (1, 3));
+    assert!(last_of(&[1, 2, 3]) == 3);
+    assert!(last_of(&[]) == -1);
+    assert!(first_of(&[7, 8]) == 7);
+}

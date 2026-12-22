@@ -428,6 +428,18 @@ impl<'db> EirSemantics<'db> {
         self.resolve_path_with_subst(path).map(|(r, _)| r)
     }
 
+    /// `resolve_path` for the path of a pattern: `Self` (`let Self { a, b } = self;`) is the
+    /// struct of the impl.
+    pub fn resolve_pattern_path(&self, path: &eir::Path) -> Option<hir::PathResolution<'db>> {
+        match self.resolve_path(path)? {
+            hir::PathResolution::SelfType(impl_) => match impl_.self_ty(self.db).as_adt() {
+                Some(adt) => Some(hir::PathResolution::Def(hir::ModuleDef::Adt(adt))),
+                None => Some(hir::PathResolution::SelfType(impl_)),
+            },
+            resolved => Some(resolved),
+        }
+    }
+
     pub fn type_of_pat(&self, pat: &eir::Pat) -> Option<hir::TypeInfo<'db>> {
         match pat.node_info() {
             eir::NodeInfo::Ast(ast) => self.hir.type_of_pat(&ast),

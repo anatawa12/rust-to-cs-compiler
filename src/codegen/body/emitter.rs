@@ -2563,7 +2563,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Pat::TupleStructPat(tuple_struct) => {
                 let path = tuple_struct.path();
 
-                let (cs_type_name, field_count) = match self.eir_sem.resolve_path(path) {
+                let (cs_type_name, field_count) = match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
@@ -2596,7 +2596,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Pat::PathPat(path) => {
                 let path = path.path();
-                match self.eir_sem.resolve_path(path) {
+                match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(ModuleDef::Const(const_))) => {
                         let evaluated = const_.eval_value(self.db).unwrap_or_else(|e| {
                             panic!(
@@ -2625,7 +2625,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Pat::RecordPat(record_pat) => {
                 let path = record_pat.path();
-                let (cs_type_name, _field_count) = match self.eir_sem.resolve_path(path) {
+                let (cs_type_name, _field_count) = match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
@@ -2716,13 +2716,19 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Pat::SlicePat(slice_pat) => {
                 let components = slice_pat.components();
                 if let Some(slice) = components.slice() {
-                    assert!(matches!(slice, eir::Pat::RestPat(_)));
-                    assert!(components.suffix().next().is_none());
-                    code!(
-                        "[",
-                        join(components.prefix().map(|p| self.emit_pattern_ast(p)), ","),
-                        ", ..]"
-                    )
+                    if !matches!(slice, eir::Pat::RestPat(_)) {
+                        return self.unsupported(
+                            "r2cs_unsupported_pattern",
+                            "a binding of the rest of a slice pattern",
+                            self.eir_sem.location(pat),
+                        );
+                    }
+                    // a C# list pattern: `[a, .., b]`
+                    let parts = (components.prefix().map(|p| self.emit_pattern_ast(p)))
+                        .chain(std::iter::once(code!("..")))
+                        .chain(components.suffix().map(|p| self.emit_pattern_ast(p)))
+                        .collect::<Vec<_>>();
+                    code!("[", join(parts, ", "), "]")
                 } else {
                     code!(
                         "[",

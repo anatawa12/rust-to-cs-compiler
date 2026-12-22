@@ -196,8 +196,8 @@ where
 {
     use syntax::ast::Meta;
     let krate = f.krate0(db);
+    // an item without attributes (e.g. a builtin) has nothing to collect
     let Some(attrs) = f.attrs(db) else {
-        eprintln!("collect_attrs: attrs none",);
         return vec![];
     };
 
