@@ -8,14 +8,6 @@ public static partial class RustExt
     public static bool m_IsEmpty<T>(this T[] self) => self.Length == 0;
     public static bool m_IsEmpty(this string self) => self.Length == 0;
 
-    public static crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E> m_Transpose<T, E>(
-        this crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>> self) => self switch
-    {
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_None => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_None.instance),
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value } } => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_Some.ctor(value)),
-        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error } } => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Err.ctor(error),
-    };
-
     public static crt_Core.mod_Cmp.s_Ordering m_Cmp<C>(this C self, C other) where C : IComparable<C> =>
         self.CompareTo(other) switch
         {
@@ -26,18 +18,6 @@ public static partial class RustExt
 
 }
 
-public static partial class ResultExt
-{
-    extension<T, E>(crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E> self)
-    {
-        public crt_Core.mod_Result.s_Result<T, E> m_Flatten() => self switch
-        {
-            crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E>.v_Ok { f_0: var value } => value,
-            crt_Core.mod_Result.s_Result<crt_Core.mod_Result.s_Result<T, E>, E>.v_Err { f_0: var err } => crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(err),
-        };
-    }
-}
-
 public static class OptionExt
 {
     extension<T>(crt_Core.mod_Option.s_Option<T> self)
@@ -45,15 +25,4 @@ public static class OptionExt
     {
         public crt_Core.mod_Option.s_Option<T> m_Copied() => self;
     }
-    
-
-    extension<T>(crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>> self)
-    {
-        public crt_Core.mod_Option.s_Option<T> m_Flatten() => self switch
-        {
-            crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>>.v_Some { f_0: var value } => value,
-            crt_Core.mod_Option.s_Option<crt_Core.mod_Option.s_Option<T>>.v_None => crt_Core.mod_Option.s_Option<T>.v_None.instance,
-        };
-    }
 }
-

@@ -140,13 +140,13 @@ impl<'db> CodeGenerator<'db> {
             }
         }
 
-        // the type parameters of an impl that erases a type parameter of the ADT, whose methods
-        // are extension methods (see `is_concrete_self_impl`): `E` of
-        // `impl<I: Iterator, E> Seq<I, E>` is not a type parameter of the class there
+        // the type parameters of an impl whose methods are extension methods with them (see
+        // `impl_params_go_to_methods`): `E` of `impl<I: Iterator, E> Seq<I, E>` or of
+        // `impl<T, E> Option<Result<T, E>>` is not a type parameter of the class there
         if let hir::GenericDef::Function(f) = def
             && let hir::ItemContainer::Impl(impl_) = f.container(db)
             && f.has_self_param(db)
-            && self.erases_adt_type_param(impl_)
+            && self.impl_params_go_to_methods(impl_)
         {
             let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
             for (index, param) in impl_params.iter().enumerate() {

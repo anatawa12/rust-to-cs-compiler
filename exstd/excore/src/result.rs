@@ -108,6 +108,15 @@ fn unwrap_failed<R>(_msg: &str, _error: &dyn crate::fmt::Debug) -> R {
     panic!()
 }
 
+impl<T, E> Result<Result<T, E>, E> {
+    pub fn flatten(self) -> Result<T, E> {
+        match self {
+            Result::Ok(inner) => inner,
+            Result::Err(error) => Result::Err(error),
+        }
+    }
+}
+
 // collects the `Ok` values until the first `Err`; the iterator adapter is hand-written
 // (`Core/CollectImpls.cs`)
 #[cfg_attr(r2cs, r2cs_native)]

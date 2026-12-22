@@ -835,3 +835,27 @@ pub fn test_from_utf8_error_of_string() {
     assert!(error.utf8_error().valid_up_to() == 1);
     assert!(error.into_bytes() == vec![b'a', 0xff]);
 }
+
+// an inherent impl with type parameters on concrete arguments: its methods are extension methods
+// with the parameters of the impl
+pub struct Holder<T>(T);
+
+impl<T: Clone> Holder<Vec<T>> {
+    pub fn first_or(&self, fallback: T) -> T {
+        self.0.first().cloned().unwrap_or(fallback)
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_impl_params_on_concrete_args() {
+    assert!(Holder(vec![3, 4]).first_or(0) == 3);
+    assert!(Holder(Vec::<i32>::new()).first_or(9) == 9);
+
+    let some: Option<Result<i32, String>> = Some(Ok(1));
+    assert!(some.transpose() == Ok(Some(1)));
+    let none: Option<Result<i32, String>> = None;
+    assert!(none.transpose() == Ok(None));
+    assert!(Some(Some(5)).flatten() == Some(5));
+    let nested: Result<Result<i32, String>, String> = Ok(Err("e".to_string()));
+    assert!(nested.flatten() == Err("e".to_string()));
+}

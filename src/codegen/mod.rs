@@ -912,7 +912,19 @@ impl<'db> CodeGenerator<'db> {
         let impl_params = (hir::GenericDef::Impl(impl_).type_or_const_params(db).into_iter())
             .map(|param| param.ty(db))
             .collect::<Vec<_>>();
-        let args = self_ty.type_arguments().collect::<Vec<_>>();
+        // references are erased in C#: `impl<T> Option<&T>` has `this` of `s_Option<P_T>`. The
+        // arguments of the ignored type parameters (the allocator `A = Global`) are not in C#.
+        let adt = self_ty.as_adt().unwrap();
+        let adt_params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
+        let args = (self_ty.type_arguments().enumerate())
+            .filter(|(i, _)| !adt_params.get(*i).is_some_and(|param| param.is_ignored(db)))
+            .map(|(_, mut arg)| {
+                while let Some((inner, _)) = arg.as_reference() {
+                    arg = inner;
+                }
+                arg
+            })
+            .collect::<Vec<_>>();
         let distinct = (args.iter().enumerate()).all(|(i, arg)| !args[..i].contains(arg));
         !(args.iter().all(|arg| impl_params.contains(arg)) && distinct) || self.erases_adt_type_param(impl_)
     }
@@ -933,6 +945,20 @@ impl<'db> CodeGenerator<'db> {
         })
     }
 
+    /// Whether the methods of the impl are extension methods with the type parameters of the impl
+    /// as their own: an impl that erases a type parameter of the ADT, or one with type parameters
+    /// on concrete arguments (`impl<T, E> Option<Result<T, E>>`: the class `s_Option<P_T>` has no
+    /// `E`).
+    pub(crate) fn impl_params_go_to_methods(&self, impl_: Impl) -> bool {
+        let db = self.db;
+        if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) {
+            return false;
+        }
+        self.erases_adt_type_param(impl_)
+            || (self.is_concrete_self_impl(impl_)
+                && !hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty())
+    }
+
     /// The receiver of the methods of the impl in the bridges of the C# interfaces in the class.
     fn bridge_receiver(&self, impl_: Impl) -> String {
         if self.is_concrete_self_impl(impl_) {
@@ -950,22 +976,7 @@ impl<'db> CodeGenerator<'db> {
         let adt = impl_.self_ty(db).as_adt().unwrap();
         let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
         let mut code = Code::new();
-        if !self.erases_adt_type_param(impl_)
-            && !(hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty())
-        {
-            let id = "r2cs_unsupported_concrete_inherent_impl_with_params";
-            crate::codegen::diagnostics::error(
-                id,
-                format!(
-                    "the methods of an inherent impl with type parameters on concrete arguments of `{}`",
-                    impl_.self_ty(db).debug_display(db)
-                ),
-                f.debug_display(db),
-            );
-            code.wln(format!("#error {id}"));
-        } else {
-            self.emit_function_inner(&mut code, f, Some(impl_), CsFunctionType::Extension);
-        }
+        self.emit_function_inner(&mut code, f, Some(impl_), CsFunctionType::Extension);
         let mut methods = self.extension_methods.borrow_mut();
         let out = methods.entry(class).or_default();
         for line in code.finish().lines() {
