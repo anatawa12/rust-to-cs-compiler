@@ -878,3 +878,31 @@ pub fn test_primitive_inherent_methods() {
     assert!(b'7'.is_ascii_digit());
     assert!(!b'a'.is_ascii_digit());
 }
+
+// the `str` methods written in excore
+#[cfg_attr(test, test)]
+pub fn test_str_methods() {
+    assert!(" \u{3000}a b\t\n".trim() == "a b");
+    assert!("\u{a0} x ".trim_start() == "x ");
+    let lines: Vec<&str> = "a\r\nb\n\nc\r".lines().collect();
+    assert!(lines == vec!["a", "b", "", "c\r"]);
+    assert!("".lines().next().is_none());
+    let parts: Vec<&str> = "a,b,,c".split(',').collect();
+    assert!(parts == vec!["a", "b", "", "c"]);
+    let parts: Vec<&str> = "a::b".split("::").collect();
+    assert!(parts == vec!["a", "b"]);
+    let parts: Vec<&str> = "é→é".split('→').collect();
+    assert!(parts == vec!["é", "é"]);
+    assert!("k=v=w".split_once('=') == Some(("k", "v=w")));
+    assert!("k=>v".split_once("=>") == Some(("k", "v")));
+    assert!("kv".split_once('=').is_none());
+    assert!("prefix-rest".strip_prefix("prefix-") == Some("rest"));
+    assert!("ab".strip_prefix("abc").is_none());
+    assert!("abc".starts_with("ab") && "abc".starts_with('a') && !"abc".starts_with('b'));
+    assert!("abc".ends_with("bc") && "abc".ends_with('c') && !"abc".ends_with("ab"));
+    assert!("a.b.c".rfind('.') == Some(3));
+    assert!("abab".rfind("ab") == Some(2));
+    assert!("abc".rfind('x').is_none());
+    assert!("añb".contains('ñ') && !"ab".contains('c'));
+    assert!("añ".is_char_boundary(1) && !"añ".is_char_boundary(2) && "añ".is_char_boundary(3));
+}
