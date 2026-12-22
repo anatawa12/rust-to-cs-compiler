@@ -35,6 +35,8 @@ transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
 transpile exstd/exequivalent exequivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
+mkdir -p dotnet/r2CsRuntime/SerdeJson
+transpile exstd/exserde_json exserde_json dotnet/r2CsRuntime/SerdeJson/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
@@ -44,10 +46,6 @@ transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated
 rm -f dotnet/r2CsFixture.Tests/Generated/*.cs
-# TODO: exserde_json replaces the hand-written dotnet/r2CsRuntime/SerdeJson/SerdeJson.cs, which the
-#  current vrc-get-vpm needs, when vrc-get-vpm is switched to vpai-fork-on-master: until then only
-#  the fixtures build it (TODO: no test runs it yet)
-transpile exstd/exserde_json exserde_json dotnet/r2CsFixture.Tests/Generated/exserde_json.cs
 for fixture in tests/fixtures/run/*/; do
   name=$(basename "$fixture")
   ./target/release/rust-to-cs-compiler --manifest-path="$fixture/Cargo.toml" --crate-name="$name" \
