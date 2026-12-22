@@ -227,6 +227,17 @@ impl<'db> CodeGenerator<'db> {
             }
         }
 
+        // Emit the methods of the impls of `r2cs_inherent` traits as extension methods
+        for impl_ in module.impl_defs(db) {
+            if impl_.trait_(db).is_some_and(|t| self.is_inherent_trait(t)) && should_emit(impl_, db) {
+                for item in impl_.items(db) {
+                    if let AssocItem::Function(f) = item {
+                        self.emit_extension_method(f, impl_);
+                    }
+                }
+            }
+        }
+
         // Emit consts first (no impl needed)
         for def in module.declarations(db) {
             if let ModuleDef::Const(c) = def {
@@ -945,12 +956,23 @@ impl<'db> CodeGenerator<'db> {
         })
     }
 
+    /// Whether the trait has `r2cs_inherent`: a trait of excore that writes the inherent methods
+    /// of a type whose methods Rust only allows in the real core (primitives, `str`, slices). It
+    /// is not emitted, and the methods of its impls are extension methods of the self type, which
+    /// the calls of the real methods find by name (`x.m_IsNan()`).
+    pub(crate) fn is_inherent_trait(&self, trait_: hir::Trait) -> bool {
+        crate::codegen::item_exclusion::has_attr(trait_, "r2cs_inherent", self.db)
+    }
+
     /// Whether the methods of the impl are extension methods with the type parameters of the impl
     /// as their own: an impl that erases a type parameter of the ADT, or one with type parameters
     /// on concrete arguments (`impl<T, E> Option<Result<T, E>>`: the class `s_Option<P_T>` has no
     /// `E`).
     pub(crate) fn impl_params_go_to_methods(&self, impl_: Impl) -> bool {
         let db = self.db;
+        if impl_.trait_(db).is_some_and(|t| self.is_inherent_trait(t)) {
+            return !hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty();
+        }
         if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) {
             return false;
         }
@@ -973,8 +995,15 @@ impl<'db> CodeGenerator<'db> {
     /// `emit_extension_classes`.
     fn emit_extension_method(&self, f: hir::Function, impl_: Impl) {
         let db = self.db;
-        let adt = impl_.self_ty(db).as_adt().unwrap();
-        let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
+        let class = match impl_.trait_(db) {
+            Some(trait_) if self.is_inherent_trait(trait_) => {
+                format!("{}_Ext", self.trait_qualified_name(trait_))
+            }
+            _ => {
+                let adt = impl_.self_ty(db).as_adt().unwrap();
+                format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"))
+            }
+        };
         let mut code = Code::new();
         self.emit_function_inner(&mut code, f, Some(impl_), CsFunctionType::Extension);
         let mut methods = self.extension_methods.borrow_mut();

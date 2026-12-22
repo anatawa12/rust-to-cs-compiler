@@ -19,6 +19,10 @@ impl<'db> CodeGenerator<'db> {
     }
 
     fn emit_trait_inner(&self, out: &mut Code, t: Trait) {
+        // its impls are extension methods (see `is_inherent_trait`)
+        if self.is_inherent_trait(t) {
+            return;
+        }
         if self.is_witness_trait(t) {
             return self.emit_witness_trait(out, t);
         }

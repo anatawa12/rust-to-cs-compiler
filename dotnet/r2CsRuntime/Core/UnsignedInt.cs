@@ -72,11 +72,3 @@ public static partial class crt_Core
         }
     }
 }
-
-public static class ByteExt
-{
-    extension(byte self)
-    {
-        public bool m_IsAsciiDigit() => self >= '0' && self <= '9';
-    }
-}

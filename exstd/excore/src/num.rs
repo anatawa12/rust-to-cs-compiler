@@ -99,3 +99,76 @@ fn parse_i128(_src: &str) -> Option<i128> {
 fn parse_u128(_src: &str) -> Option<u128> {
     None
 }
+
+/// The inherent methods of the floating-point numbers (`f64::is_nan`, ...). `to_bits` and the
+/// constants are hand-written (`Core/Float.cs`).
+#[cfg_attr(r2cs, r2cs_inherent)]
+pub trait Float: Sized {
+    fn is_nan(self) -> bool;
+    fn is_infinite(self) -> bool;
+    fn is_finite(self) -> bool;
+    fn is_sign_positive(self) -> bool;
+    fn is_sign_negative(self) -> bool;
+    fn copysign(self, sign: Self) -> Self;
+    fn classify(self) -> FpCategory;
+}
+
+macro_rules! float_impl {
+    ($ty:ty, $sign_bit:expr) => {
+        impl Float for $ty {
+            #[allow(clippy::eq_op)]
+            fn is_nan(self) -> bool {
+                self != self
+            }
+
+            fn is_infinite(self) -> bool {
+                self == <$ty>::INFINITY || self == <$ty>::NEG_INFINITY
+            }
+
+            fn is_finite(self) -> bool {
+                !Float::is_nan(self) && !Float::is_infinite(self)
+            }
+
+            fn is_sign_positive(self) -> bool {
+                self.to_bits() & $sign_bit == 0
+            }
+
+            fn is_sign_negative(self) -> bool {
+                !Float::is_sign_positive(self)
+            }
+
+            fn copysign(self, sign: Self) -> Self {
+                if Float::is_sign_positive(sign) == Float::is_sign_positive(self) { self } else { -self }
+            }
+
+            fn classify(self) -> FpCategory {
+                if Float::is_nan(self) {
+                    FpCategory::Nan
+                } else if Float::is_infinite(self) {
+                    FpCategory::Infinite
+                } else if self == 0.0 {
+                    FpCategory::Zero
+                } else if (if self < 0.0 { -self } else { self }) < <$ty>::MIN_POSITIVE {
+                    FpCategory::Subnormal
+                } else {
+                    FpCategory::Normal
+                }
+            }
+        }
+    };
+}
+
+float_impl!(f32, 0x8000_0000u32);
+float_impl!(f64, 0x8000_0000_0000_0000u64);
+
+/// The inherent methods of `u8`.
+#[cfg_attr(r2cs, r2cs_inherent)]
+pub trait U8 {
+    fn is_ascii_digit(&self) -> bool;
+}
+
+impl U8 for u8 {
+    fn is_ascii_digit(&self) -> bool {
+        b'0' <= *self && *self <= b'9'
+    }
+}

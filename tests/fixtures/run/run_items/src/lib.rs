@@ -859,3 +859,22 @@ pub fn test_impl_params_on_concrete_args() {
     let nested: Result<Result<i32, String>, String> = Ok(Err("e".to_string()));
     assert!(nested.flatten() == Err("e".to_string()));
 }
+
+// the inherent methods of primitives written in excore (`r2cs_inherent`)
+#[cfg_attr(test, test)]
+pub fn test_primitive_inherent_methods() {
+    let nan = f64::NAN;
+    assert!(nan.is_nan());
+    assert!(!1.5f64.is_nan());
+    assert!(f64::INFINITY.is_infinite());
+    assert!(!f64::NEG_INFINITY.is_finite());
+    assert!(2.0f64.is_finite());
+    assert!((-0.0f64).is_sign_negative());
+    assert!(0.0f64.is_sign_positive());
+    assert!(3.0f64.copysign(-1.0) == -3.0);
+    assert!(1e-310f64.classify() == std::num::FpCategory::Subnormal);
+    assert!(0.0f32.classify() == std::num::FpCategory::Zero);
+    assert!(f32::NAN.classify() == std::num::FpCategory::Nan);
+    assert!(b'7'.is_ascii_digit());
+    assert!(!b'a'.is_ascii_digit());
+}
