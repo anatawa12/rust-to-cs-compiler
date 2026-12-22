@@ -74,6 +74,14 @@ impl<'a> Formatter<'a> {
         }
     }
 
+    pub fn debug_tuple<'b>(&'b mut self, name: &str) -> DebugTuple<'a, 'b> {
+        DebugTuple {
+            result: self.write_str(name),
+            fmt: self,
+            has_fields: false,
+        }
+    }
+
     pub fn debug_list<'b>(&'b mut self) -> DebugList<'a, 'b> {
         DebugList {
             result: self.write_str("["),
@@ -106,6 +114,32 @@ impl<'a, 'b> DebugStruct<'a, 'b> {
     pub fn finish(&mut self) -> Result {
         if self.has_fields {
             self.result = self.result.and_then(|_| self.fmt.write_str(" }"));
+        }
+        self.result
+    }
+}
+
+pub struct DebugTuple<'a, 'b> {
+    fmt: &'b mut Formatter<'a>,
+    result: Result,
+    has_fields: bool,
+}
+
+impl<'a, 'b> DebugTuple<'a, 'b> {
+    pub fn field(&mut self, value: &dyn Debug) -> &mut Self {
+        self.result = self.result.and_then(|_| {
+            let prefix = if self.has_fields { ", " } else { "(" };
+            self.fmt.write_str(prefix)?;
+            value.fmt(self.fmt)
+        });
+
+        self.has_fields = true;
+        self
+    }
+
+    pub fn finish(&mut self) -> Result {
+        if self.has_fields {
+            self.result = self.result.and_then(|_| self.fmt.write_str(")"));
         }
         self.result
     }

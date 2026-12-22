@@ -47,6 +47,10 @@ impl<K, V> IndexMap<K, V> {
         }
     }
 
+    pub fn reserve(&mut self, additional: usize) {
+        self.entries.reserve(additional);
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

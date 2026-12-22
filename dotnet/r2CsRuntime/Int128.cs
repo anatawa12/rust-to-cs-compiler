@@ -5,8 +5,8 @@ using System.Numerics;
 namespace r2CsRuntime;
 
 // i128 and u128 of Rust. netstandard2.0 has no Int128: the value is a BigInteger in the range of the
-// type. The casts wrap like `as` of Rust. There are no operators yet (the emitter calls the witnesses
-// for i128 / u128, which do not exist yet).
+// type. The casts wrap like `as` of Rust. There are no operators: the emitter calls the witnesses of
+// the comparisons (excore's, by `m_I128Cmp` / `m_U128Cmp` of `Core/CmpImpls.cs`).
 
 /// <summary><c>i128</c> of Rust.</summary>
 public readonly struct I128 : System.IEquatable<I128>
@@ -15,6 +15,10 @@ public readonly struct I128 : System.IEquatable<I128>
     public static readonly BigInteger Max = (BigInteger.One << 127) - 1;
 
     public readonly BigInteger Value;
+
+    // `i128::MIN` / `i128::MAX`
+    public static I128 c_MIN => new(Min);
+    public static I128 c_MAX => new(Max);
 
     public I128(BigInteger value) => Value = Wrap(value);
 
@@ -64,6 +68,10 @@ public readonly struct U128 : System.IEquatable<U128>
     public static readonly BigInteger Max = Mask;
 
     public readonly BigInteger Value;
+
+    // `u128::MIN` / `u128::MAX`
+    public static U128 c_MIN => new(BigInteger.Zero);
+    public static U128 c_MAX => new(Max);
 
     public U128(BigInteger value) => Value = value & Mask;
 

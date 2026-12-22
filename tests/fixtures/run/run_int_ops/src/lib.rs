@@ -97,3 +97,19 @@ pub fn test_float_to_int() {
     assert!(f64_to_usize(f64::NEG_INFINITY) == 0);
     assert!(f64_to_usize(42.5) == 42);
 }
+
+// a cast as the receiver of a method: `(v as f64).copysign(sign)` (serde_core's float visitors)
+#[cfg_attr(test, test)]
+pub fn test_cast_receiver() {
+    let v: f32 = 1.5;
+    assert!((v as f64).copysign(-1.0) == -1.5);
+    assert!((-2.5f64).copysign(1.0) == 2.5);
+}
+
+// a prefix operator as the receiver of a method: `(-x).abs()`
+#[cfg_attr(test, test)]
+pub fn test_prefix_receiver() {
+    let x = 1.5f64;
+    assert!((-x).copysign(1.0) == 1.5);
+    assert!((-x).is_sign_negative());
+}

@@ -57,6 +57,10 @@ impl<T> HashSet<T> {
 }
 
 impl<T: Eq + Hash> HashSet<T> {
+    pub fn reserve(&mut self, additional: usize) {
+        self.map.reserve(additional);
+    }
+
     /// Returns whether the value was newly inserted. An existing value is not replaced.
     pub fn insert(&mut self, value: T) -> bool {
         if self.map.contains_key(&value) {

@@ -4,7 +4,6 @@ members = [
     "excore",
     "exstd",
     "exindexmap",
-    "exserde_core",
     "exserde_json",
 ]
 resolver = "3"

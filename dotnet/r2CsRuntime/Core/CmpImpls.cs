@@ -24,6 +24,8 @@ public static partial class crt_Core
         {
             public static partial int m_BoolCmp(bool a, bool b) => a.CompareTo(b);
             public static partial int m_CharCmp(Rune a, Rune b) => a.Value.CompareTo(b.Value);
+            public static partial int m_I128Cmp(I128 a, I128 b) => a.Value.CompareTo(b.Value);
+            public static partial int m_U128Cmp(U128 a, U128 b) => a.Value.CompareTo(b.Value);
         }
     }
 

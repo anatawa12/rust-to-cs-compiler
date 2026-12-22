@@ -100,4 +100,16 @@ where
     }
 }
 
-// TODO: `impl<T, U: Into<T>> TryFrom<U> for T` with `type Error = !`
+// `Infallible` is `!` (`pub type Infallible = !;` of the real core), whose C# type is `Never`
+pub use core::convert::Infallible;
+
+impl<T, U> TryFrom<U> for T
+where
+    U: Into<T>,
+{
+    type Error = Infallible;
+
+    fn try_from(value: U) -> Result<Self, Self::Error> {
+        Result::Ok(U::into(value))
+    }
+}

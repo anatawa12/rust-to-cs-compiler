@@ -1,4 +1,4 @@
-//! serde (exserde_core in C#) with a hand-written deserializer and visitors, like those of
+//! serde (serde_core, transpiled, in C#) with a hand-written deserializer and visitors, like those of
 //! vrc-get-vpm.
 
 use serde::de::{

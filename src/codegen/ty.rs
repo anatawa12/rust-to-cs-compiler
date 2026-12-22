@@ -92,6 +92,11 @@ impl<'db> CodeGenerator<'db> {
         // associated types of return place impl traits so we still use resolve_associated_type
         // after resolve_associated_type
         let ty = &ty.resolve_associated_type(db);
+        // an associated type that is `!` (`type Error = Infallible` of `impl<T, U: Into<T>>
+        // TryFrom<U> for T`, where `Infallible` is `!`)
+        if ty.is_never() {
+            return "r2CsRuntime.Never".to_string();
+        }
 
         if !option.is_static_access
             && !option.is_constructing

@@ -33,11 +33,13 @@ transpile exstd/excore excore dotnet/r2CsRuntime/Core/Generated.cs
 transpile exstd/exalloc exalloc dotnet/r2CsRuntime/Alloc/Generated.cs
 transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
-transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 mkdir -p dotnet/r2CsRuntime/SerdeJson
 transpile exstd/exserde_json exserde_json dotnet/r2CsRuntime/SerdeJson/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
+# the real serde_core (the traits and the impls of serde; the items the runtime cannot have are
+# skipped in r2cs-attrs.toml)
+transpile ./vrc-get-ws/Cargo.toml serde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
 transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs

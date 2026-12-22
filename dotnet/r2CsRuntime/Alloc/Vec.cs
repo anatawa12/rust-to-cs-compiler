@@ -46,6 +46,8 @@ public static partial class crt_Alloc
             public bool m_IsEmpty() => length == 0;
             //public static implicit operator Slice<T>(s_Vec<T> self) => self.m_AsSlice();
             public Slice<P_T> m_Deref() => m_AsSlice();
+            // `Box<[T]>` is the slice in C#
+            public Slice<P_T> m_IntoBoxedSlice() => m_AsSlice();
 
             public IEnumerator<P_T> m_Iter() => new SliceIter<P_T>(body, 0, length);
             public IEnumerator<P_T> m_IntoIter() => m_Iter();

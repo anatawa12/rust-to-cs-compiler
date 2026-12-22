@@ -242,8 +242,6 @@ mod impls {
         }
     }
 
-    // TODO: i128 and u128, which the runtime does not implement yet
-
     partial_eq_impl! {
         usize u8 u16 u32 u64
         isize i8 i16 i32 i64
@@ -294,7 +292,35 @@ mod impls {
         }
     }
 
-    ord_impl_native! { bool => bool_cmp, char => char_cmp }
+    ord_impl_native! { bool => bool_cmp, char => char_cmp, i128 => i128_cmp, u128 => u128_cmp }
+
+    // the C# I128 / U128 have no operators: compared by the hand-written functions, as `==` and `<`
+    // on them would call these impls
+    macro_rules! eq_impl_native {
+        ($($t:ty => $cmp:ident),*) => {
+            $(
+                impl super::PartialEq for $t {
+                    fn eq(&self, other: &Self) -> bool {
+                        $cmp(*self, *other) == 0
+                    }
+                }
+
+                impl super::Eq for $t {}
+            )*
+        }
+    }
+
+    eq_impl_native! { i128 => i128_cmp, u128 => u128_cmp }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn i128_cmp(_a: i128, _b: i128) -> i32 {
+        unimplemented!()
+    }
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn u128_cmp(_a: u128, _b: u128) -> i32 {
+        unimplemented!()
+    }
 
     #[cfg_attr(r2cs, r2cs_native)]
     fn bool_cmp(_a: bool, _b: bool) -> i32 {

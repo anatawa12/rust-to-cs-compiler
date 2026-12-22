@@ -16,6 +16,11 @@ public static class FloatExt
     public static bool m_IsInfinite(this float self) => float.IsInfinity(self);
     public static bool m_IsFinite(this float self) => !float.IsNaN(self) && !float.IsInfinity(self);
     public static uint m_ToBits(this float self) => unchecked((uint)System.BitConverter.ToInt32(System.BitConverter.GetBytes(self), 0));
+    public static bool m_IsSignPositive(this float self) => (self.m_ToBits() & 0x8000_0000u) == 0;
+    public static bool m_IsSignNegative(this float self) => !self.m_IsSignPositive();
+    // the magnitude of `self` with the sign of `sign` (netstandard2.0 has no MathF.CopySign)
+    public static float m_Copysign(this float self, float sign) =>
+        sign.m_IsSignPositive() == self.m_IsSignPositive() ? self : -self;
 
     public static crt_Core.mod_Num.s_FpCategory m_Classify(this float self)
     {
@@ -41,6 +46,11 @@ public static class DoubleExt
     public static bool m_IsInfinite(this double self) => double.IsInfinity(self);
     public static bool m_IsFinite(this double self) => !double.IsNaN(self) && !double.IsInfinity(self);
     public static ulong m_ToBits(this double self) => unchecked((ulong)System.BitConverter.DoubleToInt64Bits(self));
+    public static bool m_IsSignPositive(this double self) => (self.m_ToBits() & 0x8000_0000_0000_0000ul) == 0;
+    public static bool m_IsSignNegative(this double self) => !self.m_IsSignPositive();
+    // the magnitude of `self` with the sign of `sign` (netstandard2.0 has no Math.CopySign)
+    public static double m_Copysign(this double self, double sign) =>
+        sign.m_IsSignPositive() == self.m_IsSignPositive() ? self : -self;
 
     public static crt_Core.mod_Num.s_FpCategory m_Classify(this double self)
     {

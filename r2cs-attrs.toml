@@ -109,7 +109,7 @@
 "ser::impls::{impl Serialize for SocketAddrV4}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for SocketAddrV6}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for SocketAddrV6}" = ["r2cs_skip"]
-# `rc` / `sync` (behind serde's `rc` feature) and the cells
+# `rc` / `sync` (behind serde's `rc` feature), the cells and the locks
 "de::impls::{impl Deserialize for Rc<T>}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for Rc<T>}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for Arc<T>}" = ["r2cs_skip"]
@@ -120,6 +120,12 @@
 "ser::impls::{impl Serialize for sync::Weak<T>}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for RefCell<T>}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for RefCell<T>}" = ["r2cs_skip"]
+"de::impls::{impl Deserialize for Mutex<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for Mutex<T>}" = ["r2cs_skip"]
+"de::impls::{impl Deserialize for RwLock<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for RwLock<T>}" = ["r2cs_skip"]
+# `Cow<B>` is `B` in C#: the constructor `Cow::Owned` as a function is not converted
+"de::impls::{impl Deserialize for Cow<T>}" = ["r2cs_skip"]
 # `SystemTime`, the ranges and `Bound`
 "de::impls::{impl Deserialize for SystemTime}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for SystemTime}" = ["r2cs_skip"]

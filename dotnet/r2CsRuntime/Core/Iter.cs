@@ -72,6 +72,18 @@ public static class IteratorExt
                 yield return inner.Current;
         }
 
+        // `try_for_each` for `R: Try<Output = ()>`: `Result`
+        public crt_Core.mod_Result.s_Result<ValueTuple, E> m_TryForEach<E>(Func<T, crt_Core.mod_Result.s_Result<ValueTuple, E>> f)
+        {
+            while (self.MoveNext())
+            {
+                var result = f(self.Current);
+                if (result is not crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok)
+                    return result;
+            }
+            return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok.ctor(default);
+        }
+
         // `try_fold` for `R: Try<Output = B>` (`Try` is unstable, without a witness): `Option` and
         // `Result`
         public crt_Core.mod_Option.s_Option<B> m_TryFold<B>(B init, Func<B, T, crt_Core.mod_Option.s_Option<B>> f)

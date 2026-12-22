@@ -32,6 +32,14 @@ public static partial class crt_Core
         public class s_Duration(TimeSpan span)
         {
             public TimeSpan Span { get; } = span;
+
+            // the precision is of TimeSpan (100 ns)
+            public static s_Duration m_New(ulong secs, uint nanos) =>
+                new(TimeSpan.FromTicks(checked((long)secs * TimeSpan.TicksPerSecond + nanos / 100)));
+
+            public ulong m_AsSecs() => (ulong)(Span.Ticks / TimeSpan.TicksPerSecond);
+
+            public uint m_SubsecNanos() => (uint)(Span.Ticks % TimeSpan.TicksPerSecond * 100);
         }
 
         // like Rust's Debug: `1.5s`, `12.345ms`, `250µs`, `100ns`

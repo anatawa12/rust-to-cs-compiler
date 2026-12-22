@@ -1,5 +1,5 @@
 //! The shape of the traits of serde (Deserializer / Visitor / MapAccess with associated types),
-//! as exserde_core will have them, and hand-written impls like those of vrc-get-vpm.
+//! as serde_core has them, and hand-written impls like those of vrc-get-vpm.
 
 use std::marker::PhantomData;
 
@@ -159,7 +159,7 @@ pub fn from_value<'de, T: Deserialize<'de>>(value: Value) -> Result<T, ValueErro
     T::deserialize(ValueDeserializer { value })
 }
 
-// impls for builtin types, as exserde_core will have them
+// impls for builtin types, as serde_core has them
 
 struct StringVisitor;
 

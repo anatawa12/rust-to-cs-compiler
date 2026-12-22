@@ -61,12 +61,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         }
         // `char` is `Rune`, whose code point is `Value`
         if from.as_builtin().is_some_and(|b| b.is_char()) && ty.is_int_or_uint() {
-            return code!("(", self.rust_type_to_cs(ty), ") (", code, ").Value");
+            return code!("((", self.rust_type_to_cs(ty), ") (", code, ").Value)");
         }
         // C# does not cast `bool` to integers (`false as usize + 1` counts the fields in
         // serde_derive's expansions)
         if from.as_builtin().is_some_and(|b| b.is_bool()) && ty.is_int_or_uint() {
-            return code!("(", self.rust_type_to_cs(ty), ") ((", code, ") ? 1 : 0)");
+            return code!("((", self.rust_type_to_cs(ty), ") ((", code, ") ? 1 : 0))");
         }
         // a field-less enum is a class: its discriminant is by the variant
         if let Some(hir::Adt::Enum(e)) = from.as_adt()
@@ -94,6 +94,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             // only `u8` can be cast to `char`
             return code!("new Rune { Value = ", code, " }");
         }
-        code!("(", self.rust_type_to_cs(ty), ") ", code)
+        // parenthesized: a C# cast binds looser than a member access (`(v as f64).copysign(s)`)
+        code!("((", self.rust_type_to_cs(ty), ") ", code, ")")
     }
 }

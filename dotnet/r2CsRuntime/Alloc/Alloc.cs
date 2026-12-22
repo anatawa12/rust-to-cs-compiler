@@ -36,6 +36,22 @@ public static partial class crt_Alloc
 
                 public static s_VecDeque<T> m_New() => new();
 
+                public static s_VecDeque<T> m_WithCapacity(nuint capacity)
+                {
+                    var result = new s_VecDeque<T>();
+                    result.m_Reserve(capacity);
+                    return result;
+                }
+
+                public void m_Reserve(nuint additional) => m_EnsureCapacity(_count + (int)additional);
+
+                public void m_Clear()
+                {
+                    _buffer = Array.Empty<T>();
+                    _head = 0;
+                    _count = 0;
+                }
+
                 public static s_VecDeque<T> m_FromIter(IEnumerator<T> iterator)
                 {
                     var result = m_New();

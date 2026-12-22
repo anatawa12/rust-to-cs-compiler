@@ -1454,9 +1454,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         ")"
                     ),
                     UnaryOp::Not if self.is_bitwise_not(expr) => {
-                        self.cast_back_promoted(expr, code!("~(", inner_str, ")"))
+                        self.cast_back_promoted(expr, code!("(~(", inner_str, "))"))
                     }
-                    UnaryOp::Not => code!("!(", inner_str, ")"),
+                    // parenthesized, as casts are: a prefix operator binds looser than a member access
+                    // (`(-x).abs()`)
+                    UnaryOp::Not => code!("(!(", inner_str, "))"),
                     // `-128i8`: `(sbyte)128` is out of range before the negation
                     UnaryOp::Neg
                         if let eir::Expr::Literal(lit) = prefix_expr.expr()
@@ -1466,7 +1468,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let ty = self.rust_type_to_cs(&ty.adjusted());
                         code!("((", ty, ")-", self.emit_literal_ast(lit), ")")
                     }
-                    UnaryOp::Neg => self.cast_back_promoted(expr, code!("-(", inner_str, ")")),
+                    UnaryOp::Neg => self.cast_back_promoted(expr, code!("(-(", inner_str, "))")),
                 }
             }
             eir::Expr::RefExpr(ref_expr) => {
