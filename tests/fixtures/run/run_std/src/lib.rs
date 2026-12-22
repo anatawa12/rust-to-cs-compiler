@@ -385,6 +385,32 @@ pub fn test_emitter_patterns() {
     assert!('a'.encode_utf8(&mut buf) == "a", "encode_utf8");
 }
 
+pub enum Shape {
+    Dot,
+    Line,
+    #[cfg(any())]
+    Never,
+}
+
+// a match statement (not an expression) with an arm of a variant that cfg removes
+fn shape_len(shape: &Shape) -> u32 {
+    let len;
+    match shape {
+        Shape::Dot => len = 0,
+        Shape::Line => len = 1,
+        #[cfg(any())]
+        Shape::Never => len = 2,
+    }
+    len
+}
+
+#[cfg_attr(test, test)]
+pub fn test_cfg_arm_and_stringify() {
+    assert!(shape_len(&Shape::Line) == 1, "match statement with a cfg-removed arm");
+    assert!(shape_len(&Shape::Dot) == 0, "match statement with a cfg-removed arm");
+    assert!(stringify!(Shape) == "Shape", "stringify!");
+}
+
 fn with_unit<T, U>(value: T) -> (T, Option<U>) {
     (value, None)
 }

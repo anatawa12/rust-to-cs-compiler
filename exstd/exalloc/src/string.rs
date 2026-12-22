@@ -52,6 +52,13 @@ impl String {
         }
     }
 
+    // the invalid sequences are replaced by U+FFFD by the decoder of C#, which (like Rust) replaces
+    // each maximal invalid subpart
+    #[cfg_attr(r2cs, r2cs_native)]
+    pub fn from_utf8_lossy(_v: &[u8]) -> std::borrow::Cow<'_, str> {
+        panic!()
+    }
+
     pub fn truncate(&mut self, new_len: usize) {
         if new_len <= self.len() {
             assert!(self.as_str().is_char_boundary(new_len), "new_len is not a char boundary");

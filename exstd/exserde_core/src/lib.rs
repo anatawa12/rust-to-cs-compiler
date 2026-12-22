@@ -9,6 +9,8 @@
 mod macros;
 
 pub mod de;
+#[doc(hidden)]
+pub mod private;
 pub mod ser;
 
 pub use de::{Deserialize, Deserializer};

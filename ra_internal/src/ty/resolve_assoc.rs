@@ -78,6 +78,18 @@ fn resolve_assoc_of_impl_impl<'db>(
                 }
             }
         }
+        // a projection on a projection on a type parameter
+        // (`<<S as Serializer>::SerializeMap as SerializeMap>::Error`) may be normalized by the
+        // bounds of the associated type (`type SerializeMap: SerializeMap<Error = Self::Error>`) to
+        // a projection on the parameter (`<S as Serializer>::Error`)
+        TyKind::Param(_) if alias_list.len() > 1 => {
+            match normalize_in_env(assoc_type, interner, db) {
+                Some(normalized) if normalized != assoc_type.ns_ty().skip_binder() => {
+                    resolve_assoc_of_impl_impl(&assoc_type.derived(normalized), db)
+                }
+                _ => assoc_type.clone(),
+            }
+        }
         TyKind::Param(_) => assoc_type.clone(),
         // a projection on a concrete type, e.g. made by `hir::Type::instantiate`, which does not
         // normalize
@@ -182,4 +194,34 @@ fn create_impl_generic_args_for<'db>(
         }
         impl_self_ty => panic!("Unexpected impl_self_ty: {impl_self_ty:?}"),
     }
+}
+
+/// Normalizes the type in its environment, with the error regions made inference variables
+/// (see `resolve_assoc_of_impl_impl`). `None` if it cannot be normalized.
+fn normalize_in_env<'db>(
+    assoc_type: &hir::Type<'db>,
+    interner: DbInterner<'db>,
+    db: &'db dyn HirDatabase,
+) -> Option<Ty<'db>> {
+    let env = assoc_type.env(db);
+    let infcx = interner.infer_ctxt().build(TypingMode::non_body_analysis());
+    let ty = rustc_type_ir::fold_regions(interner, assoc_type.ns_ty().skip_binder(), |region, _| {
+        if matches!(region.kind(), rustc_type_ir::RegionKind::ReError(_)) {
+            infcx.next_region_var(hir_ty::Span::Dummy)
+        } else {
+            region
+        }
+    });
+    let normalized = infcx
+        .at(&ObligationCause::dummy(), env.param_env)
+        .deeply_normalize(ty)
+        .ok()?;
+    let normalized = infcx.resolve_vars_if_possible(normalized);
+    Some(rustc_type_ir::fold_regions(interner, normalized, |region, _| {
+        if matches!(region.kind(), rustc_type_ir::RegionKind::ReVar(_)) {
+            Region::error(interner)
+        } else {
+            region
+        }
+    }))
 }

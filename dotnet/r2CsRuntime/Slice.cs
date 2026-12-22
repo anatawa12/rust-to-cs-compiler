@@ -236,3 +236,12 @@ public partial struct Slice<T> : IEnumerable<T>
         yield return Index(Range<nuint>.NewRangeTo((nuint)end));
     }
 }
+
+public partial struct Slice<T>
+{
+    // `Cow::Owned` of `Cow<[T]>`, which is `[T]` in C# (as `RustStr.v_Owned` for `Cow<str>`)
+    public static class v_Owned
+    {
+        public static Slice<T> ctor(crt_Alloc.mod_Vec.s_Vec<T> data) => data.m_AsSlice();
+    }
+}

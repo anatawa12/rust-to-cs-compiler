@@ -247,10 +247,8 @@ public static partial class crt_Core
     {
         public static class mod_Converts
         {
-            private static readonly System.Text.UTF8Encoding Strict = new(false, true);
-
             // the length of the longest valid UTF-8 prefix
-            private static nuint ValidUpTo(Slice<byte> v)
+            internal static nuint ValidUpTo(Slice<byte> v)
             {
                 var (bytes, offset, len) = v.AsArrayWithOffsets();
                 var i = 0;
@@ -338,6 +336,11 @@ public static partial class crt_Core
         {
             if (value is IDisposable disposable) disposable.Dispose();
         }
+
+        // TODO: the size of a reference for every type (`Unsafe.SizeOf` is not in the Unity profile):
+        // only used as a hint for now (serde's `size_hint::cautious` caps the capacity it
+        // preallocates by it), and never 0 as for a Rust zero-sized type
+        public static nuint m_SizeOf<T>() => (nuint)System.IntPtr.Size;
 
         public static T m_Replace<T>(ref T dest, T src)
         {

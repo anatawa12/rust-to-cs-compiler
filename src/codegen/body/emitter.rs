@@ -638,7 +638,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 out.indent();
 
                 let mut result = EmittedExprInfo::diverging();
-                for arm in arms.arms() {
+                for arm in arms.arms().filter(|arm| self.check_cfg(*arm)) {
                     // Emit pattern check
                     let pat_cs = self.emit_pattern_ast(arm.pat());
 

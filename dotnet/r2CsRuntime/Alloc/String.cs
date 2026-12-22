@@ -15,6 +15,11 @@ public static partial class crt_Alloc
             public static explicit operator s_String(string cast) => new s_String { f_0 = new mod_Vec.s_Vec<byte>(Encoding.UTF8.GetBytes(cast)) };
 
             public partial RustStr m_IntoBoxedStr() => m_AsStr();
+
+            public static partial RustStr m_FromUtf8Lossy(Slice<byte> v) =>
+                crt_Core.mod_Str.mod_Converts.ValidUpTo(v) == v.m_Len()
+                    ? RustStr.FromUtf8Unsafe(v)
+                    : new RustStr(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(v.ToArray())));
             public Slice<byte> m_AsBytes() => f_0.m_AsSlice();
 
             // str functions

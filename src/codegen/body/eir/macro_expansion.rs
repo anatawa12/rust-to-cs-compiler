@@ -357,6 +357,8 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
         Some(macro_) == self.eir_sem.lang_items.matches()
             || Some(macro_) == self.eir_sem.lang_items.ready()
             || Some(macro_) == self.eir_sem.lang_items.write()
+            // expanded to a string literal
+            || Some(macro_) == self.eir_sem.lang_items.stringify()
             || is_inline
     }
 }
