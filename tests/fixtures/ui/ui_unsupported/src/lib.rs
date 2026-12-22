@@ -94,3 +94,13 @@ pub const ON_EVERY_OS: u32 = 1;
 
 #[cfg(target_os = "linux")] //~ ERROR r2cs_unsupported_os_cfg
 pub const LINUX_ONLY: u32 = 1;
+
+pub struct Point {
+    pub x: i32,
+}
+
+// assigning through `&mut` replaces the contents of the C# object: only enums, `String` and `Vec`
+pub fn assign_through_reference(point: &mut Point, s: &mut String) {
+    *point = Point { x: 1 }; //~ ERROR r2cs_unsupported_assignment_through_reference
+    *s = String::new();
+}

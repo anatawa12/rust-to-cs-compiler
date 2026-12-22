@@ -74,6 +74,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - 型引数を具体的な型にした impl (`impl Map<String, Value>`。inherent impl と、witness でない trait の impl) の `self` を取るメソッドは、ADT のクラスではなく名前空間の直下のクラス `<ADT の C# 名の . を _ にしたもの>_Ext` の拡張メソッドになる (`crt_SerdeJson_mod_Map_s_Map_Ext`)。クラス `s_Map<P_K, P_V>` の中では `this` が `s_Map<P_K, P_V>` になり、型が合わないため。`self` を取らない関数はクラスに残し、クラスの中の `GetEnumerator` などの橋渡しは `this` をキャストして呼ぶ。struct が消去しない型パラメータを消去する impl (`struct Seq<I, E>` への `impl<I: Iterator, E>`。クラスは `s_Seq<P_I, P_E>`、self の型は `s_Seq<IEnumerator<P_I_Item>, P_E>`) も同じく拡張メソッドにし、impl の型パラメータをメソッドの型パラメータにする (`m_End<P_E, P_I_Item>`)。型引数を具体的な型にした impl が型パラメータも持つ場合 (`impl<T> Foo<T, i32>`) はまだ変換できない (`r2cs_unsupported_concrete_inherent_impl_with_params`)。
 - 長さが決まった配列 (`[T; 3]`) への impl の witness は、名前に長さを入れる (`Impl_..._for_Array_3_T`。C# の型はどの長さも `T[]` なので、長さごとの impl を区別するため)。const generic の長さ (`[T; N]`) は `Array_T`。
 - `!` の値 (`panic!`、`unreachable!`、`unimplemented!`、`todo!`) は `throw new PanicException(..)` で、メッセージは Rust と同じ。どの型の位置にも置ける。
+- 参照を通した代入 (`*r = v`) は、C# では参照が値のオブジェクトそのものなので、その中身を置き換える。できるのは enum (`set`) と `String` / `Vec` (手書きの `set`) だけ (それ以外は `r2cs_unsupported_assignment_through_reference`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 

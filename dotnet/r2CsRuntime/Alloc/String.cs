@@ -26,6 +26,9 @@ public static partial class crt_Alloc
             public RustStr m_Deref() => m_AsStr();
             public RustStr Index(Range<nuint> range) => m_AsStr().Index(range);
             public partial void m_Push(Rune l_ch_0) => m_PushStr(l_ch_0.EncodeUtf8());
+
+            // `*r = v` through `&mut String`: the C# reference is the object. `o` is moved.
+            public void set(s_String o) => f_0 = o.f_0;
         }
 
         // `Utf8Error` has only the `Debug` and `Display` of the real core in Rust (see exalloc)

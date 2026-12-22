@@ -338,9 +338,9 @@ pub mod injected_attrs {
         }
     }
 
-    // `r2cs_skip`: not transpiled (assigning through `&mut String` is not supported)
-    pub fn skipped(s: &mut String) {
-        *s = String::new();
+    // `r2cs_skip`: not transpiled (assigning a struct through `&mut` is not supported)
+    pub fn skipped(s: &mut Skipped) {
+        *s = Skipped;
     }
 
     // `r2cs_name_override`

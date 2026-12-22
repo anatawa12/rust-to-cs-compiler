@@ -53,3 +53,27 @@ pub fn test_copy_enum_rebinding() {
     assert!(a == Kind::A, "original is kept");
     assert!(b == Kind::B, "rebound");
 }
+
+// `*r = v` through `&mut String` and `&mut Vec` (as serde_core's in-place visitors) replaces the
+// contents of the C# object that the reference is
+fn replace_string(target: &mut String, value: String) {
+    *target = value;
+}
+
+fn replace_vec(target: &mut Vec<i32>, value: Vec<i32>) {
+    *target = value;
+}
+
+#[cfg_attr(test, test)]
+pub fn test_assign_through_mut_ref() {
+    let mut s = String::from("old");
+    replace_string(&mut s, String::from("new"));
+    assert!(s == "new");
+    s.push('!');
+    assert!(s == "new!");
+    let mut v = vec![1];
+    replace_vec(&mut v, vec![2, 3]);
+    assert!(v == vec![2, 3]);
+    v.push(4);
+    assert!(v.len() == 3);
+}

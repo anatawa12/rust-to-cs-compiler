@@ -18,6 +18,13 @@ public static partial class crt_Alloc
                 body = contents;
                 length = contents.Length;
             }
+            // `*r = v` through `&mut Vec<T>`: the C# reference is the object. `o` is moved.
+            public void set(s_Vec<P_T> o)
+            {
+                body = o.body;
+                length = o.length;
+            }
+
             private s_Vec(P_T[] contents, int length)
             {
                 body = contents;

@@ -1312,10 +1312,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     && target.original.is_reference() =>
             {
                 // `*r = v` through a reference: the C# reference is the object, so replace its
-                // contents. Only enums (union wrappers with `set`) can be.
+                // contents. Only enums (union wrappers with `set`), `String` and `Vec` (with a
+                // hand-written `set`) can be.
                 let (pointee, _) = target.original.as_reference().unwrap();
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
-                if matches!(pointee.as_adt(), Some(hir::Adt::Enum(_))) {
+                let lang_items = &self.cg.lang_items;
+                if matches!(pointee.as_adt(), Some(hir::Adt::Enum(_)))
+                    || (pointee.as_adt())
+                        .is_some_and(|adt| [lang_items.String(), lang_items.Vec()].iter().any(|x| x.map(hir::Adt::from) == Some(adt)))
+                {
                     let code = code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")");
                     self.check_place_write(bin_expr.lhs(), expr, code)
                 } else {
