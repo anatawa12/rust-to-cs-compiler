@@ -48,7 +48,7 @@ public sealed class InstallerTest : IDisposable
         public readonly List<string> Confirms = new();
         public int NothingToDoCount;
 
-        public void ShowProgress(string message, Progress progress) { }
+        public void ShowProgress(string message, float ratio) { }
         public void Fatal(string message) => Fatals.Add(message);
         public void Error(string message) => Errors.Add(message);
         public void NothingToDo() => NothingToDoCount++;
@@ -136,10 +136,10 @@ public sealed class InstallerTest : IDisposable
 
     private string RepoUrl => _server.Url("vpm.json").ToString();
 
-    private VpaiConfig Config(string dependencies, string? extra = null) =>
-        new($$"""{ "vpmRepositories": ["{{RepoUrl}}"], "vpmDependencies": {{{dependencies}}} {{extra}} }""");
+    private crt_Vpai.s_VpaiConfig Config(string dependencies, string? extra = null) =>
+        Installer.ParseConfig($$"""{ "vpmRepositories": ["{{RepoUrl}}"], "vpmDependencies": {{{dependencies}}} {{extra}} }""");
 
-    private bool Install(VpaiConfig config, string? editorUnity = "2022.3.22f1")
+    private bool Install(crt_Vpai.s_VpaiConfig config, string? editorUnity = "2022.3.22f1")
     {
         var installer = new Installer(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.Of(S(Env))),
             new NetHttpClient(_client), Project, _ui);
@@ -295,7 +295,7 @@ public sealed class InstallerTest : IDisposable
     public void RepositoryHeaders()
     {
         ServeRepository(requiredHeader: "secret");
-        var config = new VpaiConfig($$"""
+        var config = Installer.ParseConfig($$"""
             { "vpmRepositories": [{ "url": "{{RepoUrl}}", "headers": { "X-Token": "secret" } }],
               "vpmDependencies": { "com.example.a": "^1.0.0" } }
             """);
@@ -310,5 +310,5 @@ public sealed class InstallerTest : IDisposable
     [InlineData("^1.2.3", false)]
     [InlineData(">=1.2.3", false)]
     [InlineData("1.2.3-beta.1", false)]
-    public void Exact(string range, bool exact) => Assert.Equal(exact, new VpaiDependency("com.example.a", range).Exact);
+    public void Exact(string range, bool exact) => Assert.Equal(exact, crt_Vpai.m_IsExact(S(range)));
 }

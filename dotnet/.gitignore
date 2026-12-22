@@ -31,3 +31,4 @@ artifacts/
 
 # the output of run-test.sh for tests/fixtures/run/
 /r2CsFixture.Tests/Generated/
+/Vpai/Generated.cs

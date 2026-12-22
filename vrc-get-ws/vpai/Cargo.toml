@@ -1,0 +1,14 @@
+# VPAI's config and install flow on vrc-get-vpm, transpiled into dotnet/Vpai (run-test.sh). The
+# dialogs and the progress bar are the C# side's (`InstallerUi`).
+[package]
+name = "vpai"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vrc-get-vpm = { path = "../../vrc-get/vrc-get-vpm", default-features = false }
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+url = "2"

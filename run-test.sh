@@ -67,6 +67,8 @@ for fixture in tests/fixtures/run/*/; do
 done
 
 transpile ./vrc-get-ws/Cargo.toml vrc_get_vpm dotnet/r2CsNative/Out.cs
+# VPAI's config and install flow (the C# side has the dialogs and Unity)
+transpile ./vrc-get-ws/Cargo.toml vpai dotnet/Vpai/Generated.cs
 
 # the changes from the last ./copy.sh (not a failure)
 git diff --no-index -R dotnet/r2CsNative/Out.cs dotnet/r2CsNative/Out.bak.cs -U10 || true

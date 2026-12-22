@@ -95,11 +95,8 @@ namespace Anatawa12.VpmPackageAutoInstaller
         {
             private readonly bool _noPrompt = IsNoPrompt();
 
-            public void ShowProgress(string message, Progress progress)
-            {
-                var ratio = (float)progress / (float)Progress.Finish;
+            public void ShowProgress(string message, float ratio) =>
                 EditorUtility.DisplayProgressBar("VPAI Installer", message, ratio);
-            }
 
             public void Fatal(string message) => EditorUtility.DisplayDialog("ERROR", message, "OK");
 
@@ -126,7 +123,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
             try
             {
                 var ui = new EditorUi();
-                ui.ShowProgress("Loading VPAI config...", Progress.LoadingConfigJson);
+                ui.ShowProgress("Loading VPAI config...", 0f);
                 var configJson = AssetDatabase.GUIDToAssetPath(ConfigGuid);
                 if (string.IsNullOrEmpty(configJson))
                 {
@@ -134,7 +131,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
                     return false;
                 }
 
-                var config = new VpaiConfig(File.ReadAllText(configJson, Encoding.UTF8));
+                var config = Installer.ParseConfig(File.ReadAllText(configJson, Encoding.UTF8));
 
                 using var client = NetHttpClient.CreateDefaultClient(UserAgent);
                 var installer = new Installer(DefaultEnvironmentIo.m_NewDefault(), new NetHttpClient(client),
@@ -143,10 +140,11 @@ namespace Anatawa12.VpmPackageAutoInstaller
                 if (!SingleThreadContext.Run(() => installer.Install(config, Application.unityVersion)))
                     return false;
 
-                ui.ShowProgress("Refreshing Unity Package Manager...", Progress.RefreshingUnityPackageManger);
+                // the steps before are in vrc-get-ws/vpai
+                ui.ShowProgress("Refreshing Unity Package Manager...", 10f / 11f);
                 ResolveUnityPackageManger();
 
-                ui.ShowProgress("Almost done!", Progress.Finish);
+                ui.ShowProgress("Almost done!", 1f);
                 return true;
             }
             catch (Exception e)
