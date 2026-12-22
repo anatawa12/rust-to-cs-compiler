@@ -11,7 +11,11 @@ where
     }
 }
 
-pub trait Eq: PartialEq<Self> {}
+pub trait Eq: PartialEq<Self> {
+    // an implementation detail of `#[derive(Eq)]` of the real core: private API, but stable
+    #[doc(hidden)]
+    fn assert_receiver_is_total_eq(&self) {}
+}
 
 pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs>
 where

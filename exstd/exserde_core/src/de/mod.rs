@@ -167,7 +167,18 @@ pub trait Deserialize<'de>: Sized {
     where
         D: Deserializer<'de>;
 
-    // `deserialize_in_place` of serde is omitted: hidden from the documentation, and not used
+    // Rust's `*place = ...` of serde's default body is not transpiled (`place` is passed by value
+    // in C#): a stub that panics, as nothing calls it (serde_derive emits the calls only with its
+    // `deserialize_in_place` feature)
+    #[doc(hidden)]
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn deserialize_in_place<D>(deserializer: D, place: &mut Self) -> Result<(), D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        *place = Deserialize::deserialize(deserializer)?;
+        Ok(())
+    }
 }
 
 pub trait DeserializeOwned: for<'de> Deserialize<'de> {}
@@ -355,6 +366,15 @@ pub trait Deserializer<'de>: Sized {
 
     fn is_human_readable(&self) -> bool {
         true
+    }
+
+    // Not public API.
+    #[doc(hidden)]
+    fn __deserialize_content_v1<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    where
+        V: Visitor<'de, Value = crate::private::Content<'de>>,
+    {
+        self.deserialize_any(visitor)
     }
 }
 
@@ -560,6 +580,15 @@ pub trait Visitor<'de>: Sized {
     {
         let _ = data;
         Err(Error::invalid_type(Unexpected::Enum, &self))
+    }
+
+    // Used when deserializing a flattened Option field. Not public API.
+    #[doc(hidden)]
+    fn __private_visit_untagged_option<D>(self, _: D) -> Result<Self::Value, ()>
+    where
+        D: Deserializer<'de>,
+    {
+        Err(())
     }
 }
 

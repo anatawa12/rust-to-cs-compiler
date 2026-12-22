@@ -196,6 +196,17 @@ fn create_impl_generic_args_for<'db>(
     }
 }
 
+pub(super) fn normalize_in_own_env<'db>(
+    ty: &hir::Type<'db>,
+    db: &'db dyn HirDatabase,
+) -> hir::Type<'db> {
+    let interner = DbInterner::new_with(db, ty.krate(db).into());
+    match normalize_in_env(ty, interner, db) {
+        Some(normalized) => ty.derived(normalized),
+        None => ty.clone(),
+    }
+}
+
 /// Normalizes the type in its environment, with the error regions made inference variables
 /// (see `resolve_assoc_of_impl_impl`). `None` if it cannot be normalized.
 fn normalize_in_env<'db>(

@@ -461,3 +461,34 @@ pub fn test_sealed_and_concrete_bounds() {
     assert!(names.contains("a"));
     assert!(!names.contains("z"));
 }
+
+pub trait Produce {
+    type Out;
+    fn produce(self) -> Self::Out;
+}
+
+pub struct Five;
+
+impl Produce for Five {
+    type Out = u32;
+    fn produce(self) -> u32 {
+        5
+    }
+}
+
+pub trait Consume {
+    // a default method whose types are normalized by the bound of its own parameter
+    // (`P::Out` is `u32`): the witness of an impl that does not override it forwards it
+    fn consume<P: Produce<Out = u32>>(&self, p: P) -> P::Out {
+        p.produce() + 1
+    }
+}
+
+pub struct Consumer;
+
+impl Consume for Consumer {}
+
+#[cfg_attr(test, test)]
+pub fn test_forwarded_default_with_assoc_binding() {
+    assert!(Consumer.consume(Five) == 6);
+}

@@ -35,6 +35,9 @@ transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
 transpile exstd/exequivalent exequivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
+# the real serde (the facade, with the helpers of serde_derive's expansions), of the version
+# vrc-get-vpm uses
+transpile ./vrc-get/vrc-get-vpm/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
 
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated

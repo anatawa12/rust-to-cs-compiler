@@ -44,6 +44,12 @@ pub trait TypeExt<'db> {
     /// This tries to resolve `<impl SomeTrait<Assoc = SomeType> as SomeTrait>::Assoc` to a simpler type
     fn resolve_associated_type(&self, db: &'db dyn HirDatabase) -> hir::Type<'db>;
 
+    /// Normalizes the associated types in the type by the bounds of its environment
+    /// (`<V as Visitor>::Value` with `V: Visitor<Value = Content>` is `Content`), before the type is
+    /// instantiated into another environment that does not have them. The type itself if it cannot
+    /// be normalized.
+    fn normalize_in_own_env(&self, db: &'db dyn HirDatabase) -> hir::Type<'db>;
+
     /// Returns Some if the type is `<SomeT as SomeTrait>::AssociatedType`
     fn as_associated_type(
         &self,
@@ -149,6 +155,10 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
 
     fn resolve_associated_type(&self, db: &'db dyn HirDatabase) -> hir::Type<'db> {
         resolve_assoc::resolve_associated_type(self, db)
+    }
+
+    fn normalize_in_own_env(&self, db: &'db dyn HirDatabase) -> hir::Type<'db> {
+        resolve_assoc::normalize_in_own_env(self, db)
     }
 
     fn as_associated_type(

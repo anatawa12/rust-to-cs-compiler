@@ -461,7 +461,11 @@ impl<'db> CodeGenerator<'db> {
         let generics = self.format_generics(&tp_names);
 
         let is_async = f.is_async(db);
-        let ret_ty = (f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db)))
+        let ret_ty = (f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db)));
+        // the bounds of the function's own parameters are not in the environment of the impl it is
+        // instantiated into (`V::Value` of `V: Visitor<Value = Content>`)
+        let ret_ty = if instanciate.is_some() { ret_ty.normalize_in_own_env(db) } else { ret_ty };
+        let ret_ty = ret_ty
             .try_instantiate(db, instanciate.map(|x| x.0))
             .try_with_owner(instanciate.map(|x| x.1));
         let cs_ret = self.cs_ret_type(is_async, &ret_ty);
@@ -639,7 +643,10 @@ impl<'db> CodeGenerator<'db> {
         let params = params.iter().enumerate().map(|(i, param)| {
             let cs_ty = if let Some((generics, krate)) = instanciate {
                 (self.instantiated_special_param_cs(param.ty(), generics, krate)).unwrap_or_else(
-                    || self.rust_type_to_cs(&param.ty().instantiate(self.db, generics).with_owner(krate)),
+                    || {
+                        let ty = param.ty().normalize_in_own_env(db);
+                        self.rust_type_to_cs(&ty.instantiate(self.db, generics).with_owner(krate))
+                    },
                 )
             } else {
                 self.rust_type_to_cs(param.ty())

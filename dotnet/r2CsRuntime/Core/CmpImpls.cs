@@ -62,6 +62,7 @@ public static partial class crt_Alloc
             where W_T_Eq : struct, crt_Core.mod_Cmp.t_Eq<P_T>
             where W_T_PartialEq : struct, crt_Core.mod_Cmp.t_PartialEq<P_T, P_T>
         {
+            public void m_AssertReceiverIsTotalEq(P_T self) { }
         }
     }
 }

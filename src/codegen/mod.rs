@@ -37,7 +37,7 @@ use crate::codegen::body::EirSemantics;
 use crate::codegen::constructable::ConstructableDef;
 use crate::codegen::decl::CsFunctionType;
 use crate::codegen::id_map::IdMap;
-use crate::codegen::item_exclusion::{is_doc_hidden, is_r2cs_native, should_emit};
+use crate::codegen::item_exclusion::{is_r2cs_native, should_emit};
 use crate::codegen::ty::generic_types;
 use hir::{
     Adt, AssocItem, Crate, Impl, Module, ModuleDef, StructKind, TypeParam, db::HirDatabase, sym,
@@ -372,11 +372,11 @@ impl<'db> CodeGenerator<'db> {
         for f in (trait_.items(db).iter())
             .filter_map(|x| x.as_function())
             .filter(|f| !implemented_fns.contains(f.name(db).symbol()))
-            // the private API or the unstable methods of another crate, which its ex crate does
-            // not have
+            // the unstable methods of another crate, which its ex crate does not have (it has the
+            // private API, `#[doc(hidden)]`, which the code of the crate may call)
             .filter(|&f| {
                 hir::HasCrate::krate(&trait_, db) == hir::HasCrate::krate(&impl_, db)
-                    || !(is_doc_hidden(f, db) || f.is_unstable(db))
+                    || !f.is_unstable(db)
             })
         {
             self.emit_wrapper_fn(out, &trait_ref, f, impl_, &defaults, CsFunctionType::Witness);

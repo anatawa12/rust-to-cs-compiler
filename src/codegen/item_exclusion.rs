@@ -229,17 +229,6 @@ where
     })
 }
 
-/// Whether the item has `#[doc(hidden)]`: in another crate, its private API (e.g.
-/// `Deserializer::__deserialize_content_v1` of serde), which the ex crates do not have.
-pub fn is_doc_hidden<T>(f: T, db: &dyn HirDatabase) -> bool
-where
-    T: R2csHasAttr,
-{
-    use syntax::AstNode;
-    (collect_attrs(f, db).into_iter())
-        .any(|attr| attr.syntax().text().to_string().replace(' ', "") == "doc(hidden)")
-}
-
 pub fn attr_value<T>(f: T, path: &str, db: &dyn HirDatabase) -> Option<String>
 where
     T: R2csHasAttr,
