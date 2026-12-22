@@ -123,7 +123,9 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 parse_rest_as_format_args_with_prefix(self, macro_call, parser, &format!("{text}: "))
             };
             panic_expr(macro_expr, message)
-        } else if Some(macro_) == self.eir_sem.lang_items.panic() {
+        } else if Some(macro_) == self.eir_sem.lang_items.panic()
+            || Some(macro_) == self.eir_sem.lang_items.core_panic()
+        {
             let parser = &mut MacroParser::new(self.eir_sem, &tt);
             let message = if parser.is_end() {
                 format_args_of_str(self, macro_call, "explicit panic")

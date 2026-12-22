@@ -117,7 +117,7 @@ impl<'db> CodeGenerator<'db> {
         Self {
             db,
             krate,
-            eir_sem: EirSemantics::new(db, vfs, LangItems::new(db, krate)),
+            eir_sem: EirSemantics::new(db, vfs, LangItems::new(db, krate), krate),
             lang_items,
             trait_first_traits,
             disposable_traits,
@@ -453,7 +453,7 @@ impl<'db> CodeGenerator<'db> {
             } else if let AssocItem::Function(f) = item {
                 self.emit_function_inner(out, f, Some(impl_), CsFunctionType::Witness);
             } else if let AssocItem::Const(c) = item {
-                self.emit_const(out, c);
+                self.emit_witness_const(out, c);
             } else if let AssocItem::TypeAlias(alias) = item {
                 out.w("// Alias ")
                     .w(alias.name(db).as_str())
@@ -680,6 +680,10 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("public object Value => inner;");
                 out.wln(format!(
                     "public void set({cs_name}{generics} o) => inner = o.inner;"
+                ));
+                // `mem::replace(r, v)` through `&mut` the enum: the old variant in a new object
+                out.wln(format!(
+                    "public {cs_name}{generics} replace({cs_name}{generics} o) {{ var old = ({cs_name}{generics})MemberwiseClone(); inner = o.inner; return old; }}"
                 ));
                 out.blank_line();
 

@@ -70,6 +70,7 @@ impl<'db> CodeGenerator<'db> {
 
         for item in t.items(db) {
             match item {
+                AssocItem::Function(f) if !should_emit(f, db) => {}
                 AssocItem::Function(f) => {
                     if f.has_self_param(db) {
                         self.emit_function_signature(out, f, "", CsFunctionType::Normal, None);
@@ -144,6 +145,7 @@ impl<'db> CodeGenerator<'db> {
 
         for item in t.items(db) {
             match item {
+                AssocItem::Function(f) if !should_emit(f, db) => {}
                 AssocItem::Function(f) => {
                     let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
                     self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
@@ -736,6 +738,22 @@ impl<'db> CodeGenerator<'db> {
 
 impl<'db> CodeGenerator<'db> {
     #[tracing::instrument(skip(self, out), fields(const = %c.debug_display(self.db)))]
+    /// A const of a witness impl: the method that the interface of the trait declares (`T c_X();`).
+    pub fn emit_witness_const(&self, out: &mut Code, c: hir::Const) {
+        let db = self.db;
+        let source = self.eir_sem.source(c).unwrap();
+        let ty = self.rust_type_to_cs(&c.ty(db));
+        let name = names::const_name(c.name(db).unwrap().as_str());
+
+        let eir_fn = self.eir_sem.lower(source.value.body().unwrap());
+        let mut emitter = EirEmitter::new(self, false, CsFunctionType::Normal);
+        let expr = emitter.emit_expr(eir_fn);
+
+        out.w("public ").w(ty).w(" ").w(name).w("() => ").w(expr).wln(";");
+
+        self.deferred(out, emitter.deferred(), c.module(self.db));
+    }
+
     pub fn emit_const(&self, out: &mut Code, c: hir::Const) {
         let db = self.db;
 

@@ -98,6 +98,14 @@ impl<'db> CodeGenerator<'db> {
             return "r2CsRuntime.Never".to_string();
         }
 
+        // Reference → just the inner type (C# is reference semantics; we use Slot<T> for
+        // mutability). Before the trait-first check: the inner type gives the same, and a
+        // reference with a bound lifetime (`&'f [u8]` of `for<'f> FnOnce(&'f [u8])`) cannot be
+        // asked for its impls
+        if let Some((inner, _mutability)) = ty.as_reference() {
+            return self.rust_type_to_cs(&inner);
+        }
+
         if !option.is_static_access
             && !option.is_constructing
             && !ty.as_adt().is_some_and(|adt| self.is_no_trait_first_adt(adt))
@@ -112,11 +120,6 @@ impl<'db> CodeGenerator<'db> {
         // Primitives
         if let Some(builtin) = ty.as_builtin() {
             return self.builtin_to_cs(builtin);
-        }
-
-        // Reference → just the inner type (C# is reference semantics; we use Slot<T> for mutability)
-        if let Some((inner, _mutability)) = ty.as_reference() {
-            return self.rust_type_to_cs(&inner);
         }
 
         // Raw pointer → Ref<T>

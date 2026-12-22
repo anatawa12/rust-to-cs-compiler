@@ -90,12 +90,14 @@ fn take_eir<T: ReplaceDefault>(value: &mut T) -> T {
 
 /// Whether the block-like expression needs to be emitted as statements, because C# has no
 /// expression form of it: a branch has statements, or ends with `return`, `continue` or a
-/// divergent raw code or panic (`throw`) (`x = return ..` cannot be written).
+/// divergent raw code or panic (`throw`) (`x = return ..` cannot be written), or with a
+/// block-like expression that needs it (`{ if c { a } else { let x = ..; b } }`).
 ///
 /// `break` is not included: unlabeled `break` in a C# switch statement exits the switch.
 fn needs_statement_form(expr: &Expr) -> bool {
     fn block_needs_statement_form(block: &BlockExpr) -> bool {
-        block.statements().next().is_some() || block.tail_expr().is_some_and(is_divergent_tail)
+        block.statements().next().is_some()
+            || block.tail_expr().is_some_and(|tail| is_divergent_tail(tail) || needs_statement_form(tail))
     }
     match expr {
         // async blocks etc. are expressions (lambdas) in C#

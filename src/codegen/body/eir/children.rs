@@ -52,7 +52,12 @@ where
     type Eir = ChildrenContainer<Eir>;
 
     fn lower_to_eir(self, ctx: &LowerToEirCtx) -> ChildrenContainer<Eir> {
-        self.map(|x| ctx.lower(x)).collect()
+        // the children whose `#[cfg]` is disabled (statements, match arms, fields) are not
+        // lowered by rust-analyzer: they have no types, and their macros are not expanded
+        let (krate, db) = (ctx.eir_sem.krate, ctx.eir_sem.db);
+        self.filter(|x| crate::codegen::body::eir::cfg_enabled_node(x.syntax(), krate, db))
+            .map(|x| ctx.lower(x))
+            .collect()
     }
 }
 

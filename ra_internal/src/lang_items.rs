@@ -144,6 +144,8 @@ our_lang_items! {
     pin = core::pin::pin as Macro;
     Pin = core::pin::Pin as Struct;
     unreachable = core::unreachable as Macro;
+    // `panic!` of `no_std` crates (the one of std is another macro)
+    core_panic = core::panic as Macro;
     unimplemented = core::unimplemented as Macro;
     todo = core::todo as Macro;
     matches = core::matches as Macro;
@@ -167,6 +169,7 @@ our_lang_items! {
     mem_take = core::mem::take as Function;
     mem_swap = core::mem::swap as Function;
     mem_drop = core::mem::drop as Function;
+    unreachable_unchecked = core::hint::unreachable_unchecked as Function;
 
     // alloc
     Vec = alloc::vec::Vec as Struct;

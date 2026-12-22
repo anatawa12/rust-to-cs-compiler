@@ -276,35 +276,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     fn check_cfg(&self, value: &impl eir::HasAttrs) -> bool {
-        fn check_meta(meta: ast::Meta, krate: hir::Crate, db: &dyn HirDatabase) -> Option<bool> {
-            match meta {
-                ast::Meta::CfgMeta(meta) => {
-                    let cfg_predicate = meta.cfg_predicate()?;
-                    let cfg_predicate = hir::CfgExpr::parse_from_ast(cfg_predicate);
-                    krate.cfg(db).check(&cfg_predicate)
-                }
-                ast::Meta::CfgAttrMeta(meta) => {
-                    let cfg_predicate = meta.cfg_predicate()?;
-                    let cfg_predicate = hir::CfgExpr::parse_from_ast(cfg_predicate);
-                    if krate.cfg(db).check(&cfg_predicate)? {
-                        for meta in meta.metas() {
-                            if check_meta(meta, krate, db) == Some(false) {
-                                return Some(false);
-                            }
-                        }
-                        None
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
-            }
-        }
-
-        value.attrs().all(|attr| {
-            let Some(meta) = attr.meta() else { return true };
-            check_meta(meta, self.krate, self.db).unwrap_or(true)
-        })
+        eir::cfg_enabled(value, self.krate, self.db)
     }
 
     fn is_async(&self) -> bool {
@@ -406,8 +378,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 eir::Pat::IdentPat(ident) if let Some(binding) = self.eir_sem.binding_of(ident) => {
                     self.alloc_binding(binding);
                 }
-                // binds nothing
+                // binds nothing (`_`, `()`)
                 eir::Pat::WildcardPat(_) => {}
+                eir::Pat::TuplePat(tuple) if tuple.fields().next().is_none() => {}
                 _ => {
                     let id = "r2cs_unsupported_parameter_pattern";
                     diagnostics::error(
@@ -1177,6 +1150,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 Some((hir::PathResolution::Local(local), _)) => {
                     self.binding_name(Binding::Local(local)).into()
                 }
+                // `R::CONST` of a witness trait: the method of the witness
+                Some((hir::PathResolution::Def(hir::ModuleDef::Const(const_)), Some(args)))
+                    if let hir::ItemContainer::Trait(trait_) = hir::HasContainer::container(&const_, self.db)
+                        && self.is_witness_trait(trait_) =>
+                {
+                    let goal = WitnessGoal::new(trait_, args);
+                    let name = names::const_name(const_.name(self.db).unwrap().as_str());
+                    fcode!("default({}).{name}()", self.witness_cs(&goal))
+                }
                 Some((hir::PathResolution::Def(hir::ModuleDef::Const(const_)), _)) => {
                     self.const_path_cs(const_).into()
                 }
@@ -1224,6 +1206,22 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let callee = call_expr.expr();
                 let args = call_expr.arg_list().args();
                 // `mem::replace` / `take` / `swap` places are passed by C# `ref`
+                // `mem::replace(r, v)` through a reference variable to an object whose contents
+                // can be replaced (`*r = v`)
+                if let eir::Expr::PathExpr(path_expr) = &callee
+                    && let Some(PathResolution::Def(ModuleDef::Function(f))) =
+                        self.eir_sem.resolve_path(path_expr.path())
+                    && Some(f) == self.cg.lang_items.mem_replace()
+                    && let [target, value] = args.clone().collect::<Vec<_>>()[..]
+                    && !matches!(target, eir::Expr::RefExpr(_))
+                    && let Some(target_ty) = self.eir_sem.type_of_expr_opt(target)
+                    && let Some((pointee, _)) = target_ty.original.as_reference()
+                    && self.is_replaceable_in_place(&pointee)
+                {
+                    let target = self.emit_expr_str_ast(target);
+                    let value = self.emit_expr_str_ast(value);
+                    return code!(target, ".replace(", value, ")");
+                }
                 let place_args = match &callee {
                     eir::Expr::PathExpr(path_expr) => match self
                         .eir_sem
@@ -1268,6 +1266,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             && let Some(resolved) = self.resolve_builtin_function(builtin) =>
                         {
                             return self.emit_call_expr(resolved, args_codes);
+                        }
+                        // undefined behavior if reached: a panic, as `unreachable!()`
+                        Some((PathResolution::Def(ModuleDef::Function(f)), _))
+                            if Some(f) == self.cg.lang_items.unreachable_unchecked() =>
+                        {
+                            return code!(
+                                "throw new PanicException(\"internal error: entered unreachable code\")"
+                            );
+                        }
+                        Some((PathResolution::Def(ModuleDef::Function(f)), _))
+                            if let Some(method) = self.ref_into_iter_method(f) =>
+                        {
+                            let mut args_codes = args_codes;
+                            let receiver = args_codes.next().unwrap();
+                            return code!(receiver, ".", method, "()");
                         }
                         Some((PathResolution::Def(ModuleDef::Function(f)), subst)) => {
                             let generics = subst.unwrap_or_else(|| {
@@ -1316,11 +1329,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 // hand-written `set`) can be.
                 let (pointee, _) = target.original.as_reference().unwrap();
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
-                let lang_items = &self.cg.lang_items;
-                if matches!(pointee.as_adt(), Some(hir::Adt::Enum(_)))
-                    || (pointee.as_adt())
-                        .is_some_and(|adt| [lang_items.String(), lang_items.Vec()].iter().any(|x| x.map(hir::Adt::from) == Some(adt)))
-                {
+                if self.is_replaceable_in_place(&pointee) {
                     let code = code!(self.emit_expr_str_ast(deref.expr()), ".set(", rhs_code, ")");
                     self.check_place_write(bin_expr.lhs(), expr, code)
                 } else {
@@ -2191,6 +2200,41 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         } else {
             self.rust_type_to_cs_options(ty, CsTypeOption::static_access())
         }
+    }
+
+    /// `into_iter` of `impl IntoIterator for &T` (`&mut T`) of an ADT that also has `impl
+    /// IntoIterator for T`: the C# class has only the `m_IntoIter` of the latter (references are
+    /// erased), so the call is to `iter()` (`iter_mut()`), which the impl for the reference
+    /// returns by convention.
+    fn ref_into_iter_method(&self, f: hir::Function) -> Option<&'static str> {
+        let db = self.db;
+        let hir::ItemContainer::Impl(impl_) = hir::HasContainer::container(&f, db) else {
+            return None;
+        };
+        let into_iterator = self.cg.lang_items.IntoIterator()?;
+        if impl_.trait_(db) != Some(into_iterator) || f.name(db).as_str() != "into_iter" {
+            return None;
+        }
+        let (inner, mutability) = impl_.self_ty(db).as_reference()?;
+        inner.as_adt()?;
+        if !inner.impls_trait(db, into_iterator, &[]) {
+            return None;
+        }
+        Some(match mutability {
+            hir::Mutability::Shared => "m_Iter",
+            hir::Mutability::Mut => "m_IterMut",
+        })
+    }
+
+    /// Whether the contents of the C# object of the type can be replaced (`set` / `replace`), for
+    /// `*r = v` and `mem::replace(r, v)` through a reference: enums (union wrappers), and
+    /// `String` and `Vec` (hand-written).
+    fn is_replaceable_in_place(&self, ty: &hir::Type<'db>) -> bool {
+        let lang_items = &self.cg.lang_items;
+        matches!(ty.as_adt(), Some(hir::Adt::Enum(_)))
+            || (ty.as_adt()).is_some_and(|adt| {
+                [lang_items.String(), lang_items.Vec()].iter().any(|x| x.map(hir::Adt::from) == Some(adt))
+            })
     }
 
     /// The number of leading arguments of `mem::replace` / `take` / `swap` that are places to

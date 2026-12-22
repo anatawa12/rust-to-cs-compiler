@@ -1,5 +1,5 @@
 //! The expansions of serde_derive, transpiled as they are, with the real serde (the facade) and
-//! serde_json (exserde_json in C#).
+//! serde_json.
 
 use serde::{Deserialize, Serialize};
 

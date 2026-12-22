@@ -22,16 +22,24 @@ pub struct EirSemantics<'db> {
     hir: hir::Semantics<'db, dyn HirDatabase>,
     vfs: &'db Vfs,
     pub lang_items: &'db LangItems,
+    /// The transpiled crate, whose cfgs are checked
+    pub krate: hir::Crate,
     synthetic: RefCell<Vec<SyntheticInfo<'db>>>,
 }
 
 impl<'db> EirSemantics<'db> {
-    pub fn new(db: &'db dyn HirDatabase, vfs: &'db Vfs, lang_items: &'db LangItems) -> Self {
+    pub fn new(
+        db: &'db dyn HirDatabase,
+        vfs: &'db Vfs,
+        lang_items: &'db LangItems,
+        krate: hir::Crate,
+    ) -> Self {
         Self {
             db,
             hir: hir::Semantics::new_dyn(db),
             vfs,
             lang_items,
+            krate,
             synthetic: RefCell::new(Vec::new()),
         }
     }

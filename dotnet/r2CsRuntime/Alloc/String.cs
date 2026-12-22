@@ -16,6 +16,9 @@ public static partial class crt_Alloc
 
             public partial RustStr m_IntoBoxedStr() => m_AsStr();
 
+            // String::from_utf8_unchecked (the caller has checked the bytes)
+            public static s_String m_FromUtf8Unchecked(mod_Vec.s_Vec<byte> bytes) => new s_String { f_0 = bytes };
+
             public static partial RustStr m_FromUtf8Lossy(Slice<byte> v) =>
                 crt_Core.mod_Str.mod_Converts.ValidUpTo(v) == v.m_Len()
                     ? RustStr.FromUtf8Unsafe(v)
@@ -29,6 +32,13 @@ public static partial class crt_Alloc
 
             // `*r = v` through `&mut String`: the C# reference is the object. `o` is moved.
             public void set(s_String o) => f_0 = o.f_0;
+            // `mem::replace(r, v)` through `&mut String`: the old contents in a new object
+            public s_String replace(s_String o)
+            {
+                var old = (s_String)MemberwiseClone();
+                set(o);
+                return old;
+            }
         }
 
         // `Utf8Error` has only the `Debug` and `Display` of the real core in Rust (see exalloc)

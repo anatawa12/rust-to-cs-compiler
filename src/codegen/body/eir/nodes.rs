@@ -272,10 +272,30 @@ impl LowerToEir for ast::BlockExpr {
     type Eir = BlockExpr;
 
     fn lower_to_eir(self, ctx: &LowerToEirCtx) -> BlockExpr {
+        let (krate, db) = (ctx.eir_sem.krate, ctx.eir_sem.db);
+        let enabled = |node: &syntax::SyntaxNode| super::cfg_enabled_node(node, krate, db);
+        let stmt_list = self.stmt_list().unwrap();
+        let all_statements = stmt_list.statements().count();
+        let mut statements = (stmt_list.statements())
+            .filter(|stmt| enabled(syntax::AstNode::syntax(stmt)))
+            .collect::<Vec<_>>();
+        let original_tail = stmt_list.tail_expr();
+        let mut tail_expr = original_tail.clone().filter(|tail| enabled(syntax::AstNode::syntax(tail)));
+        let removed = statements.len() != all_statements || original_tail.is_some() != tail_expr.is_some();
+        // `{ #[cfg(a)] { x } #[cfg(b)] { y } }`: without the tail, the last expression statement
+        // without `;` is the tail, as rust-analyzer lowers it
+        if removed
+            && tail_expr.is_none()
+            && let Some(ast::Stmt::ExprStmt(last)) = statements.last()
+            && last.semicolon_token().is_none()
+        {
+            tail_expr = last.expr();
+            statements.pop();
+        }
         new_eir_node!(BlockExpr {
             modifier: ctx.lower(self.modifier()),
-            statements: ctx.lower(self.stmt_list().unwrap().statements()),
-            tail_expr: ctx.lower(self.stmt_list().unwrap().tail_expr()),
+            statements: statements.into_iter().map(|stmt| ctx.lower(stmt)).collect(),
+            tail_expr: ctx.lower(tail_expr),
             node_info: NodeInfo::Ast(self),
         })
     }

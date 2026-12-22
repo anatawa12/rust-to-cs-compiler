@@ -191,6 +191,65 @@ impl LowerToEir for Option<syntax::SyntaxToken> {
     }
 }
 
+/// Whether the `#[cfg]` / `#[cfg_attr(.., cfg(..))]` of `value` are enabled in `krate`.
+pub fn cfg_enabled(value: &impl HasAttrs, krate: hir::Crate, db: &dyn hir::db::HirDatabase) -> bool {
+    cfg_enabled_attrs(value.attrs(), krate, db)
+}
+
+/// Whether the cfgs of the AST node are enabled. The attributes of an expression statement are
+/// on its expression.
+pub fn cfg_enabled_node(
+    node: &syntax::SyntaxNode,
+    krate: hir::Crate,
+    db: &dyn hir::db::HirDatabase,
+) -> bool {
+    use syntax::AstNode;
+    let node = match ast::ExprStmt::cast(node.clone()).and_then(|stmt| stmt.expr()) {
+        Some(expr) => expr.syntax().clone(),
+        None => node.clone(),
+    };
+    match ast::AnyHasAttrs::cast(node) {
+        Some(node) => cfg_enabled_attrs(node.attrs(), krate, db),
+        None => true,
+    }
+}
+
+fn cfg_enabled_attrs(
+    mut attrs: impl Iterator<Item = ast::Attr>,
+    krate: hir::Crate,
+    db: &dyn hir::db::HirDatabase,
+) -> bool {
+    fn check_meta(meta: ast::Meta, krate: hir::Crate, db: &dyn hir::db::HirDatabase) -> Option<bool> {
+        match meta {
+            ast::Meta::CfgMeta(meta) => {
+                let cfg_predicate = meta.cfg_predicate()?;
+                let cfg_predicate = hir::CfgExpr::parse_from_ast(cfg_predicate);
+                krate.cfg(db).check(&cfg_predicate)
+            }
+            ast::Meta::CfgAttrMeta(meta) => {
+                let cfg_predicate = meta.cfg_predicate()?;
+                let cfg_predicate = hir::CfgExpr::parse_from_ast(cfg_predicate);
+                if krate.cfg(db).check(&cfg_predicate)? {
+                    for meta in meta.metas() {
+                        if check_meta(meta, krate, db) == Some(false) {
+                            return Some(false);
+                        }
+                    }
+                    None
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    attrs.all(|attr| {
+        let Some(meta) = attr.meta() else { return true };
+        check_meta(meta, krate, db).unwrap_or(true)
+    })
+}
+
 pub trait HasAttrs {
     fn attrs(&self) -> impl Iterator<Item = ast::Attr>;
 }

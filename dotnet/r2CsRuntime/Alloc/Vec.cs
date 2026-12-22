@@ -24,6 +24,13 @@ public static partial class crt_Alloc
                 body = o.body;
                 length = o.length;
             }
+            // `mem::replace(r, v)` through `&mut Vec<T>`: the old contents in a new object
+            public s_Vec<P_T> replace(s_Vec<P_T> o)
+            {
+                var old = new s_Vec<P_T>(body, length);
+                set(o);
+                return old;
+            }
 
             private s_Vec(P_T[] contents, int length)
             {

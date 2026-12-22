@@ -424,3 +424,176 @@ pub fn test_array_impls_by_length() {
     assert!(describe_it(&empty) == "empty");
     assert!(describe_it(&[1, 2]) == "pair 1 2");
 }
+
+// statements, match arms and tails whose `#[cfg]` is disabled (`cfg(any())` is false), as
+// serde_json's `#[cfg(feature = "raw_value")]`: rust-analyzer does not lower them
+#[allow(dead_code)]
+enum Code {
+    A,
+    #[cfg(any())]
+    B,
+}
+
+fn cfg_disabled(code: Code, value: i32) -> i32 {
+    #[cfg(any())]
+    {
+        if value == 0 {
+            return not_here();
+        }
+    }
+    let by_code = match code {
+        Code::A => 1,
+        #[cfg(any())]
+        Code::B => unreachable!(),
+    };
+    // without the tail, the last expression statement is the tail
+    let picked = {
+        #[cfg(all())]
+        {
+            value + by_code
+        }
+        #[cfg(any())]
+        {
+            not_here()
+        }
+    };
+    picked
+}
+
+#[cfg(any())]
+fn not_here() -> i32 {
+    0
+}
+
+#[cfg_attr(test, test)]
+pub fn test_cfg_disabled() {
+    assert!(cfg_disabled(Code::A, 2) == 3);
+}
+
+// an associated const of a witness trait, read through the type parameter (serde_json's
+// `R::should_early_return_if_failed`)
+pub trait Flagged {
+    const FLAG: bool;
+}
+
+pub struct Yes;
+pub struct No;
+
+impl Flagged for Yes {
+    const FLAG: bool = true;
+}
+
+impl Flagged for No {
+    const FLAG: bool = false;
+}
+
+fn flag_of<T: Flagged>() -> bool {
+    T::FLAG
+}
+
+#[cfg_attr(test, test)]
+pub fn test_trait_const() {
+    assert!(flag_of::<Yes>());
+    assert!(!flag_of::<No>());
+}
+
+// a `()` parameter pattern (serde_json's `fn from((): ())`)
+fn from_unit((): ()) -> i32 {
+    7
+}
+
+#[cfg_attr(test, test)]
+pub fn test_unit_parameter() {
+    assert!(from_unit(()) == 7);
+}
+
+// `mem::replace` through a reference variable to an enum (serde_json's `Value::take`)
+#[derive(PartialEq, Debug)]
+pub enum Slot {
+    Empty,
+    Full(i32),
+}
+
+fn take_slot(slot: &mut Slot) -> Slot {
+    std::mem::replace(slot, Slot::Empty)
+}
+
+#[cfg_attr(test, test)]
+pub fn test_replace_through_reference() {
+    let mut slot = Slot::Full(3);
+    let old = take_slot(&mut slot);
+    assert!(old == Slot::Full(3));
+    assert!(slot == Slot::Empty);
+}
+
+// a match arm whose block ends with an `if` that has statements, in an expression
+fn nested_statements(c: u8, positive: bool, n: u64) -> Option<i64> {
+    Some(match c {
+        b'.' => 0,
+        _ => {
+            if positive {
+                n as i64
+            } else {
+                let neg = (n as i64).wrapping_neg();
+                if neg >= 0 { 1 } else { neg }
+            }
+        }
+    })
+}
+
+#[cfg_attr(test, test)]
+pub fn test_nested_statement_form() {
+    assert!(nested_statements(b'.', true, 5) == Some(0));
+    assert!(nested_statements(b'1', true, 5) == Some(5));
+    assert!(nested_statements(b'1', false, 5) == Some(-5));
+}
+
+// `into_iter` of `&T` when `T` has its own `IntoIterator` (serde_json's `MapRefDeserializer`):
+// the `iter()` of the type
+pub struct Sack(Vec<i32>);
+
+impl Sack {
+    pub fn iter(&self) -> std::slice::Iter<'_, i32> {
+        self.0.iter()
+    }
+}
+
+impl IntoIterator for Sack {
+    type Item = i32;
+    type IntoIter = std::vec::IntoIter<i32>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Sack {
+    type Item = &'a i32;
+    type IntoIter = std::slice::Iter<'a, i32>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+fn sum_by_ref(bag: &Sack) -> i32 {
+    bag.into_iter().copied().sum()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_ref_into_iter() {
+    let bag = Sack(vec![1, 2, 3]);
+    assert!(sum_by_ref(&bag) == 6);
+    assert!(bag.into_iter().count() == 3);
+}
+
+// `core::panic!` (the one of `no_std` crates, as serde_json's)
+fn core_panic(fail: bool) -> i32 {
+    if fail {
+        core::panic!("failed {}", 1);
+    }
+    1
+}
+
+#[cfg_attr(test, test)]
+pub fn test_core_panic() {
+    assert!(core_panic(false) == 1);
+}

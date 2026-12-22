@@ -15,7 +15,8 @@
 //! `{impl Trait for Type}` (or `{impl Type}`), compared by the names of the types as ra shows
 //! them, without the lifetimes and the parameters of the impl. A name in it can be given with its
 //! path (`ffi::os_str::OsStr`), which must be the end of the path of the item. The items of an impl
-//! or a trait follow it (`..::{impl Visitor for V}::visit_str`).
+//! or a trait follow it (`..::{impl Visitor for V}::visit_str`). Of the impls with the same
+//! header (inherent impls with different bounds), the one that has the item is taken.
 //!
 //! A path that names no item, or more than one, is an error: the transpiler lists the impls of
 //! the module, as they are written here.
@@ -214,12 +215,14 @@ enum Scope {
 fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKey, String> {
     let mut scope = Scope::Module(root);
     let mut key = ItemKey::Module(root);
-    for segment in split_path(path) {
+    let segments = split_path(path);
+    for (index, segment) in segments.iter().enumerate() {
         let segment = segment.trim();
+        let member = segments.get(index + 1).map(|s| s.trim());
         key = match scope {
             Scope::Module(module) => {
                 if let Some(header) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-                    ItemKey::Impl(resolve_impl(db, module, header)?)
+                    ItemKey::Impl(resolve_impl(db, module, header, member)?)
                 } else {
                     resolve_in_module(db, module, segment)?
                 }
@@ -270,7 +273,14 @@ fn module_path(db: &dyn HirDatabase, module: hir::Module) -> String {
     module.rust_path(db).unwrap_or_else(|| "?".to_string())
 }
 
-fn resolve_impl(db: &dyn HirDatabase, module: hir::Module, header: &str) -> Result<hir::Impl, String> {
+/// The impl of `header` in `module`. If more than one impl has the header (inherent impls with
+/// different bounds), the one that has the fn `member`, the next segment of the path.
+fn resolve_impl(
+    db: &dyn HirDatabase,
+    module: hir::Module,
+    header: &str,
+    member: Option<&str>,
+) -> Result<hir::Impl, String> {
     let Some(written) = header.strip_prefix("impl ") else {
         return Err(format!("`{{{header}}}` is not `{{impl ..}}`"));
     };
@@ -279,6 +289,14 @@ fn resolve_impl(db: &dyn HirDatabase, module: hir::Module, header: &str) -> Resu
     let found = (impls.iter().copied())
         .filter(|&impl_| matches_tokens(&written, &tokens(&normalize(&impl_header(db, impl_, true)))))
         .collect::<Vec<_>>();
+    let found = match member {
+        Some(member) if found.len() > 1 => {
+            let has_member = |impl_: &hir::Impl| resolve_assoc(db, impl_.items(db), member).is_ok();
+            let with_member = found.iter().copied().filter(has_member).collect::<Vec<_>>();
+            if with_member.is_empty() { found } else { with_member }
+        }
+        _ => found,
+    };
     match found.as_slice() {
         [impl_] => Ok(*impl_),
         found => {

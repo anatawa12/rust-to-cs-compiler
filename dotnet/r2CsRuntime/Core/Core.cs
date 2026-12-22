@@ -277,6 +277,9 @@ public static partial class crt_Core
                 return (nuint)i;
             }
 
+            // core::str::from_utf8_unchecked (the caller has checked the bytes)
+            public static RustStr m_FromUtf8Unchecked(Slice<byte> v) => RustStr.FromUtf8Unsafe(v);
+
             // core::str::from_utf8
             public static crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v)
             {

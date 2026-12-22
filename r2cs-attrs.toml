@@ -5,7 +5,7 @@
 # leave the item out). The fixtures have their own r2cs-attrs.toml, next to their Cargo.toml.
 
 # The iterators that are classes even if they implement `Iterator` (their `len` and `next_back`
-# are called). The ex crates of indexmap and serde_json have the attribute in their source.
+# are called). The ex crate of indexmap has the attribute in its source.
 
 [indexmap]
 "map::iter::Iter" = ["r2cs_no_trait_first"]
@@ -25,6 +25,25 @@
 "map::Values" = ["r2cs_no_trait_first"]
 "map::ValuesMut" = ["r2cs_no_trait_first"]
 "map::IntoValues" = ["r2cs_no_trait_first"]
+# the features the C# runtime does not have
+"de::StreamDeserializer" = ["r2cs_skip"]
+"de::{impl Deserializer<R>}::into_iter" = ["r2cs_skip"]
+# reading from `std::io::Read` (`from_reader`), which the C# runtime does not have
+"read::IoRead" = ["r2cs_skip"]
+"read::{impl Sealed for IoRead<R>}" = ["r2cs_skip"]
+"read::{impl Read for IoRead<R>}" = ["r2cs_skip"]
+"de::from_reader" = ["r2cs_skip"]
+"de::{impl Deserializer<IoRead<R>>}" = ["r2cs_skip"]
+# `set_failed` is called only by `StreamDeserializer` (writes through `&mut bool`)
+"read::Read::set_failed" = ["r2cs_skip"]
+"read::{impl Read for SliceRead}::set_failed" = ["r2cs_skip"]
+"read::{impl Read for StrRead}::set_failed" = ["r2cs_skip"]
+"read::{impl Read for &mut R}::set_failed" = ["r2cs_skip"]
+# writes through a raw pointer, and reads the bytes in words with pointers (SerdeJson/Read.cs)
+"read::push_wtf8_codepoint" = ["r2cs_native"]
+"read::{impl SliceRead}::skip_to_escape" = ["r2cs_native"]
+# the line and column of `IoRead`
+"iter::LineColIterator" = ["r2cs_skip"]
 
 # `next_back` and `len` are called by its `Display` of `Path`
 [serde_path_to_error]

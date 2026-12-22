@@ -1,5 +1,5 @@
 //! indexmap src/serde.rs (the serde feature): the impls for `IndexMap`, against the real serde_core
-//! as exserde_json does (the C# names are those of serde_core). `IndexSet` and `IntoDeserializer`
+//! (the C# names are those of serde_core). `IndexSet` and `IntoDeserializer`
 //! are not here: exindexmap has no `IndexSet`, and nothing uses the other.
 
 use serde_core::de::{Deserialize, Deserializer, MapAccess, Visitor};

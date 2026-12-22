@@ -1,8 +1,0 @@
-[package]
-name = "exserde_json"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-serde_core = "1"
-indexmap = "2"
