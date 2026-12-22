@@ -14,3 +14,32 @@ pub fn test_sum_and_product() {
     let floats = vec![0.5f64, 0.25];
     assert!(floats.iter().sum::<f64>() == 0.75, "f64");
 }
+
+// leaves the loop over the borrowed iterator early: the iterator goes on after
+fn first_even(iter: &mut impl Iterator<Item = u32>) -> Option<u32> {
+    for x in iter {
+        if x % 2 == 0 {
+            return Some(x);
+        }
+    }
+    None
+}
+
+#[cfg_attr(test, test)]
+pub fn test_for_over_borrowed_iterator() {
+    let mut iter = vec![1, 2, 3, 4, 5].into_iter();
+    assert!(first_even(&mut iter) == Some(2));
+    assert!(first_even(&mut iter) == Some(4));
+    let mut rest = 0;
+    for x in &mut iter {
+        rest += x;
+    }
+    assert!(rest == 5);
+    let mut iter = vec![1, 2, 3].into_iter();
+    for x in iter.by_ref() {
+        if x == 2 {
+            break;
+        }
+    }
+    assert!(iter.next() == Some(3));
+}

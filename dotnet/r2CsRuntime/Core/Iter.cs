@@ -33,8 +33,9 @@ public static class IteratorExt
             ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(self.Current)
             : crt_Core.mod_Option.s_Option<T>.v_None.instance;
 
-        // the iterator itself, as an `IEnumerator` is a reference
-        public IEnumerator<T> m_ByRef() => self;
+        // the iterator itself, as an `IEnumerator` is a reference, but not disposed by the adapters
+        // and loops that consume it
+        public IEnumerator<T> m_ByRef() => IterHelper.Borrowed(self);
 
         public nuint m_Count()
         {
@@ -461,6 +462,20 @@ public static class IteratorSumExt
 /// Shared parts of `FromIterator` impls.
 public static class IterHelper
 {
+    /// `&mut I` of an iterator: the iterator, which the consumer (`foreach`, an adapter) does not
+    /// dispose, as it is still used after.
+    public static IEnumerator<T> Borrowed<T>(IEnumerator<T> iterator) =>
+        iterator as BorrowedEnumerator<T> ?? new BorrowedEnumerator<T>(iterator);
+
+    private sealed class BorrowedEnumerator<T>(IEnumerator<T> inner) : IEnumerator<T>
+    {
+        public T Current => inner.Current;
+        object? System.Collections.IEnumerator.Current => inner.Current;
+        public bool MoveNext() => inner.MoveNext();
+        public void Reset() => inner.Reset();
+        public void Dispose() { }
+    }
+
     /// `impl<A, E, V: FromIterator<A>> FromIterator<Result<A, E>> for Result<V, E>`:
     /// collects the `Ok` values with `fromIter` until the first `Err`, which is returned instead.
     public static crt_Core.mod_Result.s_Result<C, E> CollectResult<A, E, C>(

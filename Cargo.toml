@@ -38,6 +38,7 @@ disallowed_methods = "deny"
 # must still match ra's private types variant by variant and field by field.
 hir = { package = "ra_ap_hir", version = "0.0.372" }
 hir_def = { package = "ra_ap_hir_def", version = "0.0.372" }
+hir_expand = { package = "ra_ap_hir_expand", version = "0.0.372" }
 # renamed from ra_ap_hir_ty upstream; kept as hir_ty in this crate
 hir_ty = { package = "ra_ap_hir-ide", version = "0.0.372" }
 syntax = { package = "ra_ap_syntax", version = "0.0.372" }

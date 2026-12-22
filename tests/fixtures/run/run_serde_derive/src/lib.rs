@@ -17,3 +17,79 @@ pub fn test_struct() {
     let parsed: Point = serde_json::from_str(r#"{"y":4,"x":3}"#).unwrap();
     assert!(parsed == Point { x: 3, y: 4 });
 }
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Package {
+    display_name: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(rename = "kind")]
+    package_kind: Kind,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub enum Kind {
+    Tool,
+    #[serde(rename = "lib")]
+    Library,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_attributes() {
+    let package = Package {
+        display_name: "A".to_string(),
+        tags: vec!["x".to_string()],
+        url: None,
+        package_kind: Kind::Library,
+    };
+    let json = serde_json::to_string(&package).unwrap();
+    assert!(json == r#"{"displayName":"A","tags":["x"],"kind":"lib"}"#);
+    let parsed: Package =
+        serde_json::from_str(r#"{"displayName":"B","url":"u","kind":"Tool","extra":1}"#).unwrap();
+    assert!(
+        parsed
+            == Package {
+                display_name: "B".to_string(),
+                tags: vec![],
+                url: Some("u".to_string()),
+                package_kind: Kind::Tool,
+            }
+    );
+    assert!(serde_json::from_str::<Package>(r#"{"kind":"Tool"}"#).is_err());
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct WithRest {
+    name: String,
+    #[serde(flatten)]
+    rest: serde_json::Map<String, serde_json::Value>,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_flatten() {
+    let parsed: WithRest = serde_json::from_str(r#"{"name":"n","a":1,"b":[true]}"#).unwrap();
+    assert!(parsed.name == "n");
+    assert!(parsed.rest.len() == 2);
+    assert!(parsed.rest["a"] == serde_json::json!(1));
+    let json = serde_json::to_string(&parsed).unwrap();
+    assert!(json == r#"{"name":"n","a":1,"b":[true]}"#);
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum StringOrList {
+    One(String),
+    Many(Vec<String>),
+}
+
+#[cfg_attr(test, test)]
+pub fn test_untagged() {
+    let one: StringOrList = serde_json::from_str(r#""a""#).unwrap();
+    assert!(one == StringOrList::One("a".to_string()));
+    let many: StringOrList = serde_json::from_str(r#"["a","b"]"#).unwrap();
+    assert!(many == StringOrList::Many(vec!["a".to_string(), "b".to_string()]));
+    assert!(serde_json::to_string(&many).unwrap() == r#"["a","b"]"#);
+}

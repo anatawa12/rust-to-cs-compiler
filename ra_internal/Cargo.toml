@@ -6,6 +6,8 @@ edition = "2024"
 [dependencies]
 hir.workspace = true
 hir_def.workspace = true
+hir_expand.workspace = true
+syntax.workspace = true
 hir_ty.workspace = true
 base_db.workspace = true
 

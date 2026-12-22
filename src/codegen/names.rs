@@ -160,11 +160,24 @@ impl CodeGenerator<'_> {
                     }
                     base_name
                 }
-            } else if let ModuleSource::BlockExpr(block) = module.definition_source(self.db).value {
-                format!(
-                    "block_{}",
-                    block.syntax().ancestors().map(|x| x.index()).join("_")
-                )
+            } else if let source = module.definition_source(self.db)
+                && let ModuleSource::BlockExpr(block) = source.value
+            {
+                // the indices of the ancestors, through the macro calls that the block is expanded
+                // from (with their discriminators: the expansions of the derives of an item have
+                // the same shape)
+                let mut parts = vec![];
+                let mut file = source.file_id;
+                for node in hir::InFile::new(source.file_id, block.syntax().clone())
+                    .ancestors_with_macros(self.db)
+                {
+                    if node.file_id != file {
+                        parts.extend(ra_internal::macro_call_discriminator(self.db, file));
+                        file = node.file_id;
+                    }
+                    parts.push(node.value.index().to_string());
+                }
+                format!("block_{}", parts.join("_"))
             } else {
                 let id = "r2cs_unsupported_unnamed_module";
                 super::diagnostics::error(

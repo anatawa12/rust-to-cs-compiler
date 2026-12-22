@@ -622,11 +622,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     .map(|l| format!("{}: ", self.label_name(&l.lifetime().unwrap())))
                     .unwrap_or_default();
                 let temp_name = format!("__temp_{}", self.inc_match_index());
+                let mut iterable_cs = self.emit_expr_str_ast(iterable);
+                // `for x in &mut iter`: `foreach` disposes the enumerator, which ends the iterator
+                // that is still used after the loop (left with `return` in serde's `FlatMapAccess`)
+                if let Some(ty) = self.eir_sem.type_of_expr_opt(iterable)
+                    && let Some((inner, hir::Mutability::Mut)) = ty.adjusted().as_reference()
+                    && (self.lang_items.Iterator())
+                        .is_some_and(|iterator| inner.impls_trait(self.db, iterator, &[]))
+                {
+                    iterable_cs = code!("IterHelper.Borrowed(", iterable_cs, ")");
+                }
                 out.w(label_str)
                     .w("foreach (var ")
                     .w(&temp_name)
                     .w(" in ")
-                    .w(self.emit_expr_str_ast(iterable))
+                    .w(iterable_cs)
                     .wln(") {");
                 out.indent();
                 self.emit_let_stmt(out, pat, code!(&temp_name), Self::emit_unreachable);

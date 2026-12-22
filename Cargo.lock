@@ -1415,6 +1415,8 @@ dependencies = [
  "ra_ap_hir",
  "ra_ap_hir-ide",
  "ra_ap_hir_def",
+ "ra_ap_hir_expand",
+ "ra_ap_syntax",
  "salsa",
  "salsa-macros",
  "tracing",
