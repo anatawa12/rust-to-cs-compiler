@@ -73,14 +73,13 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 ## vrc-get submodule
 
-`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
+`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork-on-master` ブランチを指している (master に取り込める形のフォーク。移行が済んだら `vpai-fork` を置き換える)。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
 
 - vrc-get の変更は原則避け、トランスパイラ側か手書き実装で対応する。
-- どうしても必要な場合は変更してよいが、`vpai-fork` 以外には push しない。push できない場合は `git format-patch` でパッチにして `vrc-get-patches/` に置き、必要な変更内容をユーザーに伝える。
-  - `run-test.sh` が submodule の working tree に当てる (コミットはしないので、submodule の参照先は `vpai-fork` のまま)。当て済みのパッチは飛ばす。
+- どうしても必要な場合は変更してよいが、このセッションからは push しない。`git format-patch` でパッチにして `vrc-get-patches/` に置き、ユーザーに push を頼む (worker に貼れるテキストで渡す)。
+  - `run-test.sh` が submodule の working tree に当てる (コミットはしないので、submodule の参照先は変わらない)。当て済みのパッチは飛ばす。
   - submodule の参照先を、push されていないコミットに変えてコミットしない。
-  - `vpai-fork` に取り込まれたら、submodule を更新してパッチを消す。
-- master に取り込める形のフォーク `vpai-fork-on-master` へ移行中。そのブランチ向けのパッチは `vrc-get-patches/on-master/` に置き (`run-test.sh` は当てない)、push はユーザーに頼む。移行したら `vpai-fork-on-master` が `vpai-fork` を置き換える。
+  - ブランチに取り込まれたら、submodule を更新してパッチを消す。
 
 ## r2cs 属性
 
