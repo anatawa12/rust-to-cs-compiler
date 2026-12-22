@@ -1,0 +1,14 @@
+# The workspace that vrc-get-vpm is transpiled in (run-test.sh): its features are resolved as for
+# vrc-get-vpm alone, not unified with the other members of vrc-get's workspace (vrc-get-gui turns on
+# vrc-get-litedb and the others). run-test.sh copies vrc-get's Cargo.lock here, to resolve the same
+# versions.
+[package]
+name = "vrc-get-ws"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vrc-get-vpm = { path = "../vrc-get/vrc-get-vpm", default-features = false }
+
+[workspace]

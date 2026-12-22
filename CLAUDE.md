@@ -27,6 +27,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
 - `dotnet/PostProcess/`: ビルドした DLL を Mono.Cecil で書き換えるツール。`Vpai.csproj` がコンパイル直後に実行し、`Anatawa12.VpmPackageAutoInstaller` 名前空間以外の public 型を internal にする (Unity プロジェクトの他のアセンブリから見えず、衝突もしないように)。
 - `dotnet/r2CsRuntime.Tests/`: ランタイムのテスト。`dotnet/r2CsNative.Tests/`: `dotnet/r2CsNative/` の手書き実装 (IO、HTTP など) のテストと、変換した vrc-get-vpm でパッケージをインストールする E2E テスト (`InstallFlowTest` はローカルの HTTP サーバ、`RealRepositoryTest` は vpm.anatawa12.com を使う)。ビルドに `Out.cs` が必要。ネットワークなしでは `--filter Category!=Network` で実行する。
+- `vrc-get-ws/`: vrc-get-vpm (と本物の serde) を変換するときに読み込む workspace。vrc-get-vpm を path で参照する空の crate で、vrc-get の workspace の他のメンバー (vrc-get-gui など) と feature が統合されないようにする (vrc-get-vpm は `default-features = false`)。`run-test.sh` が `vrc-get/Cargo.lock` をコピーしてから変換するので、依存のバージョンは vrc-get と同じになる。ルートの workspace の外 (`exclude`)。
 - `test_ra_analyze_only/`: rust-analyzer の解析だけを試す別ツール。変換処理には関与しない。
 - `tests/`: トランスパイラのテスト (`cargo test`)。テスト用の crate は `tests/fixtures/<種類>/<crate 名>/` に置く。ディレクトリ名を crate 名にし、`Cargo.toml` に空の `[workspace]` を書く。1 crate の変換に数秒かかるので、ケースは crate 内の関数やモジュールで分ける。
   - `tests/fixtures/ui/`: 変換できないコードのエラーのテスト (`tests/ui.rs`)。報告されるエラーの (行, ID) が、ソースの `//~ ERROR <ID>` 注釈と一致することを確かめる。

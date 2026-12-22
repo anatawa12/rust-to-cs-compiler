@@ -5,3 +5,7 @@
 # lock files and builds of the test fixture crates
 /tests/fixtures/**/Cargo.lock
 /tests/fixtures/**/target
+
+# copied from vrc-get by run-test.sh
+/vrc-get-ws/Cargo.lock
+/vrc-get-ws/target

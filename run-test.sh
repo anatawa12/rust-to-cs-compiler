@@ -35,9 +35,11 @@ transpile exstd/exstd exstd dotnet/r2CsRuntime/Std/Generated.cs
 transpile exstd/exequivalent exequivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
 transpile exstd/exindexmap exindexmap dotnet/r2CsRuntime/Indexmap/Generated.cs
 transpile exstd/exserde_core exserde_core dotnet/r2CsRuntime/SerdeCore/Generated.cs
+# vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
+cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
-transpile ./vrc-get/vrc-get-vpm/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
+transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
 
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated
@@ -53,7 +55,7 @@ for fixture in tests/fixtures/run/*/; do
     || { cat "dotnet/r2CsFixture.Tests/Generated/$name.log"; exit 1; }
 done
 
-transpile ./vrc-get/vrc-get-vpm/Cargo.toml vrc_get_vpm dotnet/r2CsNative/Out.cs
+transpile ./vrc-get-ws/Cargo.toml vrc_get_vpm dotnet/r2CsNative/Out.cs
 
 # the changes from the last ./copy.sh (not a failure)
 git diff --no-index -R dotnet/r2CsNative/Out.cs dotnet/r2CsNative/Out.bak.cs -U10 || true
