@@ -4,6 +4,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 目標は vrc-get-vpm (submodule `vrc-get/vrc-get-vpm`) を C# に変換して VPMPackageAutoInstaller で使うこと。
 
 - `design/design-v1.md` は古い。方針の参考程度にとどめ、現在の実装 (`src/`) と最近のコミットを優先すること。
+- Rust との互換はある程度のもので、bit exact は求めない。ライブラリのバージョンで変わり得る範囲 (浮動小数点数の表記の桁や指数の書き方など) を揃えるのは、ex crate の脱 ex 化などの大きな作業より優先度が低い (禁止ではない)。
 - 変換対象は自分たちの Rust コードのみで、unsafe は使わない。Rust の事情が大きいコードは `#[cfg(not(r2cs))]` で外し、C# の手書き実装に任せてよい。
 
 ## 構成

@@ -178,6 +178,24 @@ impl<K: Clone, V: Clone> Clone for HashMap<K, V> {
     }
 }
 
+// the order of the entries does not matter, as std's
+impl<K, V> excore::cmp::PartialEq for HashMap<K, V>
+where
+    K: Eq + Hash,
+    V: excore::cmp::PartialEq,
+{
+    fn eq(&self, other: &HashMap<K, V>) -> bool {
+        excore::cmp::PartialEq::eq(&self.map, &other.map)
+    }
+}
+
+impl<K, V> excore::cmp::Eq for HashMap<K, V>
+where
+    K: Eq + Hash,
+    V: excore::cmp::Eq,
+{
+}
+
 pub enum Entry<'a, K, V> {
     Occupied(OccupiedEntry<'a, K, V>),
     Vacant(VacantEntry<'a, K, V>),

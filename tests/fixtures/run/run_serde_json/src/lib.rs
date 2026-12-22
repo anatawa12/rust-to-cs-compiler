@@ -1,0 +1,354 @@
+//! The behavior of serde_json and serde_path_to_error that vrc-get-vpm relies on: in C#, these are
+//! the ex crates (`exstd/exserde_json`, `exstd/exserde_path_to_error`), not the real ones.
+
+use serde::{Deserialize, Serialize};
+use serde_json::error::Category;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::io;
+
+// parse
+
+#[cfg_attr(test, test)]
+pub fn test_parse_value() {
+    let value: Value = serde_json::from_str(
+        r#" { "null": null, "true": true, "false": false, "int": -12, "float": 1.5,
+              "array": [1, "two", [], {}], "object": { "nested": "x" } } "#,
+    )
+    .unwrap();
+    let object = value.as_object().unwrap();
+    assert!(object.len() == 7);
+    assert!(object.get("null") == Some(&Value::Null));
+    assert!(object.get("true") == Some(&Value::Bool(true)));
+    assert!(object.get("false").and_then(|x| x.as_bool()) == Some(false));
+    assert!(object.get("int").and_then(|x| x.as_i64()) == Some(-12));
+    assert!(object.get("int").and_then(|x| x.as_u64()) == None);
+    assert!(object.get("float").and_then(|x| x.as_f64()) == Some(1.5));
+    let array = object.get("array").and_then(|x| x.as_array()).unwrap();
+    assert!(array.len() == 4);
+    assert!(array[1].as_str() == Some("two"));
+    assert!(array[2].as_array().is_some_and(|x| x.is_empty()));
+    assert!(array[3].as_object().is_some_and(|x| x.is_empty()));
+    let nested = object.get("object").and_then(|x| x.get("nested"));
+    assert!(nested.and_then(|x| x.as_str()) == Some("x"));
+    assert!(object.get("missing").is_none());
+}
+
+#[cfg_attr(test, test)]
+pub fn test_parse_order() {
+    // preserve_order: the keys are in the order of the source
+    let value: Value = serde_json::from_str(r#"{"b": 1, "a": 2, "c": 3}"#).unwrap();
+    let keys = value.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert!(keys == vec!["b", "a", "c"]);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_parse_strings() {
+    let value: Value = serde_json::from_str(
+        r#"["a\"b\\c\/d", "\n\r\t\b\f", "\u00e9\u3042", "\ud83d\ude00", "é😀"]"#,
+    )
+    .unwrap();
+    let strings = (value.as_array().unwrap().iter())
+        .map(|x| x.as_str().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert!(strings[0] == "a\"b\\c/d");
+    assert!(strings[1] == "\n\r\t\u{8}\u{c}");
+    assert!(strings[2] == "éあ");
+    assert!(strings[3] == "😀");
+    assert!(strings[4] == "é😀");
+}
+
+#[cfg_attr(test, test)]
+pub fn test_parse_numbers() {
+    let value: Value = serde_json::from_str(
+        "[0, -0, 18446744073709551615, -9223372036854775808, 1e3, 2.5E-1, -0.0]",
+    )
+    .unwrap();
+    let numbers = value.as_array().unwrap();
+    assert!(numbers[0].as_u64() == Some(0));
+    // `-0` is a float
+    assert!(numbers[1].as_i64().is_none());
+    assert!(numbers[1].as_f64() == Some(0.0));
+    assert!(numbers[2].as_u64() == Some(u64::MAX));
+    assert!(numbers[3].as_i64() == Some(i64::MIN));
+    assert!(numbers[4].as_f64() == Some(1000.0));
+    assert!(numbers[4].as_u64().is_none());
+    assert!(numbers[5].as_f64() == Some(0.25));
+    assert!(numbers[6].as_f64() == Some(0.0));
+}
+
+#[cfg_attr(test, test)]
+pub fn test_from_slice() {
+    let value: Value = serde_json::from_slice(br#"{"key": "value"}"#).unwrap();
+    assert!(value.get("key").and_then(|x| x.as_str()) == Some("value"));
+    // invalid UTF-8 in a string
+    let error = serde_json::from_slice::<Value>(b"\"\xff\"").unwrap_err();
+    assert!(error.classify() == Category::Syntax);
+}
+
+// errors
+
+fn category(json: &str) -> Category {
+    serde_json::from_str::<Value>(json).unwrap_err().classify()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_error_categories() {
+    assert!(category("") == Category::Eof);
+    assert!(category("{\"a\": ") == Category::Eof);
+    assert!(category("[1, 2") == Category::Eof);
+    assert!(category("{\"a\" 1}") == Category::Syntax);
+    assert!(category("[1,]") == Category::Syntax);
+    assert!(category("tru") == Category::Eof);
+    assert!(category("nul!") == Category::Syntax);
+    assert!(category("1 2") == Category::Syntax);
+    let error = serde_json::from_str::<u8>("300").unwrap_err();
+    assert!(error.classify() == Category::Data);
+    let error = serde_json::from_str::<String>("1").unwrap_err();
+    assert!(error.is_data());
+}
+
+#[cfg_attr(test, test)]
+pub fn test_error_messages() {
+    let error = serde_json::from_str::<Value>("{\n  \"a\": 1,\n  \"b\" 2\n}").unwrap_err();
+    assert!(error.line() == 3);
+    assert!(error.column() == 7);
+    assert!(error.to_string() == "expected `:` at line 3 column 7");
+    let error = serde_json::from_str::<Value>("[1] x").unwrap_err();
+    assert!(error.to_string() == "trailing characters at line 1 column 5");
+    let error = serde_json::from_str::<Value>("[1").unwrap_err();
+    assert!(error.to_string() == "EOF while parsing a list at line 1 column 2");
+    let error = serde_json::from_str::<bool>("\"yes\"").unwrap_err();
+    assert!(error.to_string() == "invalid type: string \"yes\", expected a boolean at line 1 column 5");
+}
+
+#[cfg_attr(test, test)]
+pub fn test_error_into_io() {
+    let error = serde_json::from_str::<Value>("[").unwrap_err();
+    let io_error: io::Error = error.into();
+    assert!(io_error.kind() == io::ErrorKind::UnexpectedEof);
+    let error = serde_json::from_str::<Value>("]").unwrap_err();
+    let io_error: io::Error = error.into();
+    assert!(io_error.kind() == io::ErrorKind::InvalidData);
+}
+
+// serialize
+
+#[cfg_attr(test, test)]
+pub fn test_to_string() {
+    let value: Value = serde_json::from_str(
+        r#"{"s": "a\"b\n\u0001é", "n": [1, -2, 1.5, null, true], "o": {}, "a": []}"#,
+    )
+    .unwrap();
+    let json = serde_json::to_string(&value).unwrap();
+    assert!(json == r#"{"s":"a\"b\n\u0001é","n":[1,-2,1.5,null,true],"o":{},"a":[]}"#);
+}
+
+#[cfg_attr(test, test)]
+pub fn test_to_string_pretty() {
+    let value: Value = serde_json::from_str(r#"{"a": [1, {"b": null}], "c": {}, "d": []}"#).unwrap();
+    let json = serde_json::to_string_pretty(&value).unwrap();
+    let expected = "{\n  \"a\": [\n    1,\n    {\n      \"b\": null\n    }\n  ],\n  \"c\": {},\n  \"d\": []\n}";
+    assert!(json == expected);
+    let bytes = serde_json::to_vec_pretty(&value).unwrap();
+    assert!(bytes == expected.as_bytes());
+}
+
+// the text of floats is not the same as serde_json's for every value (`1e16` is `1e+16` in
+// serde_json), but the value is
+#[cfg_attr(test, test)]
+pub fn test_floats() {
+    let json = serde_json::to_string(&vec![0.5, 100.0, 0.1, -2.25, 1.25e-7, f64::NAN]).unwrap();
+    assert!(json == "[0.5,100.0,0.1,-2.25,1.25e-7,null]");
+    // (without `float_roundtrip`, serde_json may read extreme values 1 ULP off)
+    let values = vec![0.0, 1e16, 1e-5, 123456.789, 1e100, 2.5e-50];
+    let json = serde_json::to_string(&values).unwrap();
+    assert!(serde_json::from_str::<Vec<f64>>(&json).unwrap() == values);
+    let value: Value = serde_json::from_str("[1e16, 0.00001, 2.5]").unwrap();
+    let round_trip: Value = serde_json::from_str(&value.to_string()).unwrap();
+    assert!(round_trip == value);
+}
+
+// a formatter writing CRLF, as vrc-get-vpm's (`utils/crlf_json_formatter.rs`)
+struct CrlfFormatter {
+    indent: usize,
+    has_value: bool,
+}
+
+impl CrlfFormatter {
+    fn indent<W: ?Sized + io::Write>(&self, writer: &mut W) -> io::Result<()> {
+        writer.write_all(b"\r\n")?;
+        for _ in 0..self.indent {
+            writer.write_all(b"  ")?;
+        }
+        Ok(())
+    }
+}
+
+impl serde_json::ser::Formatter for CrlfFormatter {
+    fn begin_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.indent += 1;
+        self.has_value = false;
+        writer.write_all(b"[")
+    }
+
+    fn end_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.indent -= 1;
+        if self.has_value {
+            self.indent(writer)?;
+        }
+        writer.write_all(b"]")
+    }
+
+    fn begin_array_value<W: ?Sized + io::Write>(&mut self, writer: &mut W, first: bool) -> io::Result<()> {
+        if !first {
+            writer.write_all(b",")?;
+        }
+        self.indent(writer)
+    }
+
+    fn end_array_value<W: ?Sized + io::Write>(&mut self, _writer: &mut W) -> io::Result<()> {
+        self.has_value = true;
+        Ok(())
+    }
+
+    fn begin_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.indent += 1;
+        self.has_value = false;
+        writer.write_all(b"{")
+    }
+
+    fn end_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        self.indent -= 1;
+        if self.has_value {
+            self.indent(writer)?;
+        }
+        writer.write_all(b"}")
+    }
+
+    fn begin_object_key<W: ?Sized + io::Write>(&mut self, writer: &mut W, first: bool) -> io::Result<()> {
+        if !first {
+            writer.write_all(b",")?;
+        }
+        self.indent(writer)
+    }
+
+    fn begin_object_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
+        writer.write_all(b": ")
+    }
+
+    fn end_object_value<W: ?Sized + io::Write>(&mut self, _writer: &mut W) -> io::Result<()> {
+        self.has_value = true;
+        Ok(())
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_formatter() {
+    let value: Value = serde_json::from_str(r#"{"a": [1, 2], "b": {}}"#).unwrap();
+    let mut out = Vec::new();
+    let formatter = CrlfFormatter {
+        indent: 0,
+        has_value: false,
+    };
+    let mut serializer = serde_json::Serializer::with_formatter(&mut out, formatter);
+    value.serialize(&mut serializer).unwrap();
+    let json = String::from_utf8(out).unwrap();
+    assert!(json == "{\r\n  \"a\": [\r\n    1,\r\n    2\r\n  ],\r\n  \"b\": {}\r\n}");
+}
+
+// typed
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+struct Manifest {
+    name: String,
+    display_name: Option<String>,
+    version: String,
+    #[serde(default)]
+    dependencies: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    keywords: Vec<String>,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_typed() {
+    let manifest: Manifest = serde_json::from_str(
+        r#"{"name": "com.example", "version": "1.0.0", "dependencies": {"com.dep": "2.0.0"},
+            "unknown": [1, 2]}"#,
+    )
+    .unwrap();
+    assert!(manifest.name == "com.example");
+    assert!(manifest.display_name.is_none());
+    assert!(manifest.dependencies.get("com.dep").map(|x| x.as_str()) == Some("2.0.0"));
+    assert!(manifest.keywords.is_empty());
+    let mut manifest = manifest;
+    manifest.dependencies.clear();
+    let json = serde_json::to_string(&manifest).unwrap();
+    assert!(json == r#"{"name":"com.example","displayName":null,"version":"1.0.0","dependencies":{}}"#);
+    let error = serde_json::from_str::<Manifest>(r#"{"name": "x"}"#).unwrap_err();
+    assert!(error.to_string() == "missing field `version` at line 1 column 13");
+}
+
+#[cfg_attr(test, test)]
+pub fn test_value_conversions() {
+    let value: Value = serde_json::from_str(r#"{"name": "a", "version": "1", "keywords": ["k"]}"#).unwrap();
+    let manifest: Manifest = serde_json::from_value(value).unwrap();
+    assert!(manifest.keywords == vec!["k"]);
+    let value = serde_json::to_value(&manifest).unwrap();
+    assert!(value.get("displayName") == Some(&Value::Null));
+    assert!(value.get("keywords").and_then(|x| x.as_array()).map(|x| x.len()) == Some(1));
+    let error = serde_json::from_value::<Manifest>(Value::Bool(true)).unwrap_err();
+    assert!(error.to_string() == "invalid type: boolean `true`, expected struct Manifest");
+}
+
+// Value
+
+#[cfg_attr(test, test)]
+pub fn test_value_edit() {
+    let mut value: Value = serde_json::from_str(r#"{"dependencies": {"a": "1", "b": "2"}}"#).unwrap();
+    let dependencies = value.get_mut("dependencies").and_then(|x| x.as_object_mut()).unwrap();
+    dependencies.insert("c".to_string(), Value::String("3".to_string()));
+    // `insert` of an existing key keeps its place
+    dependencies.insert("a".to_string(), Value::String("4".to_string()));
+    assert!(dependencies.remove("b") == Some(Value::String("2".to_string())));
+    assert!(serde_json::to_string(&value).unwrap() == r#"{"dependencies":{"a":"4","c":"3"}}"#);
+
+    let mut map = Map::new();
+    map.insert("x".to_string(), Value::from(1));
+    map.insert("y".to_string(), Value::from("s"));
+    map.insert("z".to_string(), Value::from(vec![Value::from(true)]));
+    let value = Value::Object(map);
+    assert!(value.to_string() == r#"{"x":1,"y":"s","z":[true]}"#);
+    assert!(value == serde_json::from_str::<Value>(r#"{"z": [true], "y": "s", "x": 1}"#).unwrap());
+}
+
+// serde_path_to_error
+
+#[derive(Deserialize, Debug)]
+#[allow(dead_code)]
+struct Project {
+    packages: Vec<Package>,
+}
+
+#[derive(Deserialize, Debug)]
+#[allow(dead_code)]
+struct Package {
+    name: String,
+    version: u32,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_path_to_error() {
+    let json = br#"{"packages": [{"name": "a", "version": 1}, {"name": "b", "version": "x"}]}"#;
+    let mut deserializer = serde_json::Deserializer::from_slice(json);
+    let error = serde_path_to_error::deserialize::<_, Project>(&mut deserializer).unwrap_err();
+    assert!(error.path().to_string() == "packages[1].version");
+    assert!(error.inner().classify() == Category::Data);
+    assert!(error.to_string() == "packages[1].version: invalid type: string \"x\", expected u32 at line 1 column 71");
+
+    let value: Value = serde_json::from_slice(json).unwrap();
+    let error = serde_path_to_error::deserialize::<_, Project>(&value).unwrap_err();
+    assert!(error.path().to_string() == "packages[1].version");
+    assert!(error.into_inner().to_string() == "invalid type: string \"x\", expected u32");
+}

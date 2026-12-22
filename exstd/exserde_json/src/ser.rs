@@ -1554,9 +1554,10 @@ where
     Ok(())
 }
 
-// TODO: serde_json formats floats with zmij: the shortest representation that round-trips, with
-//  an exponent for large and small values. Debug of f64 is close to it, but not the same for
-//  every value (e.g. `1e16`).
+// serde_json formats floats with zmij: the shortest representation that round-trips, with an
+// exponent for large and small values. Debug of f64 is close to it, but not the same for every
+// value (`1e16` is `1e+16` in serde_json): the value is the same. Making it bit-exact is of low
+// priority.
 pub(crate) fn format_float(value: f64) -> String {
     format!("{:?}", value)
 }
