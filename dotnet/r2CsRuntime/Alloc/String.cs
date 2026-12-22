@@ -45,7 +45,7 @@ public static partial class crt_Alloc
         }
 
         // `impl PartialEq<&str> for Cow<'_, str>`: `Cow<str>` is `str` in C#
-        public struct Impl_Core_Cmp_PartialEq_Ref_str_for_Cow : crt_Core.mod_Cmp.t_PartialEq<RustStr, RustStr>
+        public struct Impl_Core_Cmp_PartialEq_Ref_str_for_Cow_str : crt_Core.mod_Cmp.t_PartialEq<RustStr, RustStr>
         {
             public bool m_Eq(RustStr self, RustStr other) => self == other;
             public bool m_Ne(RustStr self, RustStr other) => self != other;

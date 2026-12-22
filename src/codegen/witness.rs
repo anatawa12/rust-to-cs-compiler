@@ -560,9 +560,10 @@ impl<'db> CodeGenerator<'db> {
             join("Tuple", ty.tuple_fields(db).iter().map(|x| self.mangle_type(x)).collect())
         } else if let Some((adt, args)) = ty.as_adt_with_args() {
             let params = generic_types(&hir::GenericDef::from(adt).params0(db)).collect::<Vec<_>>();
-            let args = (args.iter().zip(params))
+            // the holes of the arguments are lifetimes and consts (`ArrayInPlaceVisitor<'a, A>`)
+            let args = (args.iter().flatten().zip(params))
                 .filter(|(_, param)| !param.is_ignored(db))
-                .filter_map(|(arg, _)| arg.as_ref().map(|x| self.mangle_type(x)))
+                .map(|(arg, _)| self.mangle_type(arg))
                 .collect();
             join(adt.name(db).as_str(), args)
         } else if let Some(trait_) = ty.as_dyn_trait() {
