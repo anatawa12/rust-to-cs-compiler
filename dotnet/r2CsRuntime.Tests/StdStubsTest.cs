@@ -61,14 +61,16 @@ public class StdStubsTest
     public void InstantAndDurationDebug()
     {
         var start = Time.s_Instant.m_Now();
-        Assert.True((Time.s_Instant.m_Now() - start).Span >= TimeSpan.Zero);
-        Assert.True(start.m_Elapsed().Span >= TimeSpan.Zero);
+        System.Threading.Thread.Sleep(20);
+        var elapsed = start.m_Elapsed();
+        Assert.True(elapsed.m_AsSecs() > 0 || elapsed.m_SubsecNanos() >= 10_000_000);
         static string Debug(crt_Core.mod_Time.s_Duration d) =>
             FmtHelper.Debug<crt_Core.mod_Time.s_Duration, crt_Core.mod_Time.Impl_Core_Fmt_Debug_for_Duration>(d);
-        Assert.Equal("1.5s", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromMilliseconds(1500))));
-        Assert.Equal("12.3ms", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(123_000))));
-        Assert.Equal("250µs", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(2_500))));
-        Assert.Equal("100ns", Debug(new crt_Core.mod_Time.s_Duration(TimeSpan.FromTicks(1))));
+        Assert.Equal("1.5s", Debug(crt_Core.mod_Time.s_Duration.m_New(1, 500_000_000)));
+        Assert.Equal("12.3ms", Debug(crt_Core.mod_Time.s_Duration.m_New(0, 12_300_000)));
+        Assert.Equal("250µs", Debug(crt_Core.mod_Time.s_Duration.m_New(0, 250_000)));
+        Assert.Equal("100ns", Debug(crt_Core.mod_Time.s_Duration.m_New(0, 100)));
+        Assert.Equal("2s", Debug(crt_Core.mod_Time.s_Duration.m_New(1, 1_000_000_000)));
     }
 }
 
