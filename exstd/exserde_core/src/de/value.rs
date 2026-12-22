@@ -598,8 +598,8 @@ impl<'de, E> Debug for BorrowedBytesDeserializer<'de, E> {
 /// A deserializer that iterates over a sequence.
 // Unlike serde, the struct has `I: Iterator`, as `MapDeserializer` does: `I` is erased to
 // `IEnumerator` in C#, which the inherent impl with `I: Iterator` (`end`) needs, as a method of the
-// class. `Clone` and `Debug` are not transpiled, as those of `MapDeserializer`.
-#[cfg_attr(not(r2cs), derive(Clone))]
+// class.
+#[derive(Clone)]
 pub struct SeqDeserializer<I, E>
 where
     I: Iterator,
@@ -683,12 +683,10 @@ where
     }
 }
 
-// `T` of serde is `Item` here: the C# type parameter `P_T` would collide with that of the default
-// method `next_element<T>` (TODO: rename the colliding type parameters in the transpiler)
-impl<'de, I, Item, E> de::SeqAccess<'de> for SeqDeserializer<I, E>
+impl<'de, I, T, E> de::SeqAccess<'de> for SeqDeserializer<I, E>
 where
-    I: Iterator<Item = Item>,
-    Item: IntoDeserializer<'de, E>,
+    I: Iterator<Item = T>,
+    T: IntoDeserializer<'de, E>,
     E: de::Error,
 {
     type Error = E;
@@ -723,7 +721,6 @@ impl Expected for ExpectedInSeq {
     }
 }
 
-#[cfg(not(r2cs))]
 impl<I, E> Debug for SeqDeserializer<I, E>
 where
     I: Iterator + Debug,
@@ -999,11 +996,7 @@ where
     }
 }
 
-// TODO: these two impls are not transpiled: `I` is erased to `IEnumerator` by `I: Iterator`, and a
-// type parameter erased so cannot have other bounds (`I: Clone`, `I: Debug`) yet
-
 // Cannot #[derive(Clone)] because of the bound `Second<I::Item>: Clone`.
-#[cfg(not(r2cs))]
 impl<'de, I, E> Clone for MapDeserializer<'de, I, E>
 where
     I: Iterator + Clone,
@@ -1021,7 +1014,6 @@ where
     }
 }
 
-#[cfg(not(r2cs))]
 impl<'de, I, E> Debug for MapDeserializer<'de, I, E>
 where
     I: Iterator + Debug,

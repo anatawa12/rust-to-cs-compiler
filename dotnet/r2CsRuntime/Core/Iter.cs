@@ -55,6 +55,14 @@ public static class IteratorExt
             while (inner.MoveNext()) yield return inner.Current;
         }
 
+        // takes no more than `n` from the iterator, as the rest may be used by `by_ref`
+        public IEnumerator<T> m_Take(nuint n)
+        {
+            using var inner = self;
+            for (nuint i = 0; i < n && inner.MoveNext(); i++)
+                yield return inner.Current;
+        }
+
         // `try_fold` for `R: Try<Output = B>` (`Try` is unstable, without a witness): `Option` and
         // `Result`
         public crt_Core.mod_Option.s_Option<B> m_TryFold<B>(B init, Func<B, T, crt_Core.mod_Option.s_Option<B>> f)

@@ -361,7 +361,7 @@ impl<'db> CodeGenerator<'db> {
     fn type_param_cs_name(&self, param: hir::TypeParam) -> String {
         let db = self.db;
         if let Some(name) = self.param_cs_names.borrow().get(&param) {
-            return name.clone();
+            return names::generic_param(name);
         }
         let name = param.name(db).as_str().to_string();
         if name == "Self" {
@@ -373,12 +373,44 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
+    /// The name a type parameter is given in place of its own (see `param_cs_names`), without the
+    /// prefix: `T_1` for `P_T_1` and `W_T_1_Clone`.
+    pub fn type_param_name_override(&self, param: hir::TypeParam) -> Option<String> {
+        self.param_cs_names.borrow().get(&param).cloned()
+    }
+
+    /// The name of a type parameter in the C# names (`P_T`, `W_T_Clone`), without the prefix.
+    pub fn type_param_base_name(&self, param: hir::TypeParam) -> String {
+        let db = self.db;
+        self.type_param_name_override(param).unwrap_or_else(|| {
+            if param.is_implicit(db) && param.name(db) != sym::Self_ {
+                self.impl_ty_param_id.id_name(&param)
+            } else {
+                param.name(db).as_str().to_string()
+            }
+        })
+    }
+
+    /// Runs `f` with the type parameters named as given (see `param_cs_names`), as they were
+    /// named before afterwards.
+    pub fn with_type_param_names<R>(&self, names: Vec<(hir::TypeParam, String)>, f: impl FnOnce() -> R) -> R {
+        let previous = (names.iter())
+            .map(|(param, name)| (*param, self.param_cs_names.borrow_mut().insert(*param, name.clone())))
+            .collect::<Vec<_>>();
+        let result = f();
+        for (param, name) in previous {
+            match name {
+                Some(name) => self.param_cs_names.borrow_mut().insert(param, name),
+                None => self.param_cs_names.borrow_mut().remove(&param),
+            };
+        }
+        result
+    }
+
     /// Names the type parameters of an inherent impl as the C# class names those of the type,
     /// for its methods in the class: `U` of `impl<U> Foo<U>` is `P_T` of `class s_Foo<P_T>`, and
     /// `T` of `impl<I, T> Values<I> where I: Iterator<Item = T>` is `P_I_Item` of the class
     /// (`struct Values<I: Iterator>`).
-    // TODO: a method's own type parameter of the same name as one of the class (`fn f<T>` in
-    //  `impl<U> Foo<U>`) is not renamed, and collides
     pub fn register_inherent_impl_param_names(&self, impl_: hir::Impl) {
         let db = self.db;
         if impl_.trait_(db).is_some() {
@@ -394,7 +426,7 @@ impl<'db> CodeGenerator<'db> {
             if let Some(param) = arg.as_type_param(db)
                 && impl_params.contains(&param)
             {
-                names.entry(param).or_insert_with(|| self.type_param_cs_name(adt_param));
+                names.entry(param).or_insert_with(|| self.type_param_base_name(adt_param));
             }
         }
         // the parameters that are associated types of the others (`I::Item == T`)
@@ -418,6 +450,26 @@ impl<'db> CodeGenerator<'db> {
             });
             if let Some(name) = name {
                 names.insert(param, name);
+            }
+        }
+        // the type parameters of the methods with the name of one of the class (`fn f<T>` in
+        // `impl<U> Foo<U>`, where `U` is `P_T`) are renamed (`P_T_1`)
+        let class_names = (impl_params.iter())
+            .map(|param| names.get(param).cloned().unwrap_or_else(|| self.type_param_base_name(*param)))
+            .collect::<std::collections::HashSet<_>>();
+        for item in impl_.items(db) {
+            let Some(f) = item.as_function() else { continue };
+            let fn_params = generic_types(&hir::GenericDef::from(f).params0(db)).collect::<Vec<_>>();
+            let mut taken = (class_names.iter().cloned())
+                .chain(fn_params.iter().map(|&param| self.type_param_base_name(param)))
+                .collect::<std::collections::HashSet<_>>();
+            for param in fn_params {
+                let name = self.type_param_base_name(param);
+                if class_names.contains(&name) {
+                    let renamed = (1..).map(|i| format!("{name}_{i}")).find(|n| !taken.contains(n)).unwrap();
+                    taken.insert(renamed.clone());
+                    names.insert(param, renamed);
+                }
             }
         }
         self.param_cs_names.borrow_mut().extend(names);
@@ -613,11 +665,20 @@ impl<'db> CodeGenerator<'db> {
             return SpecialImplBounds::None;
         };
 
-        if let bounds = bounds
+        let mut bounds = bounds
             .into_iter()
             .filter(|&(t, _)| !ignored_trait(t, db))
-            .collect::<Vec<_>>()
-            && let &[(trait_, ref args)] = bounds.as_slice()
+            .collect::<Vec<_>>();
+        // an iterator with bounds of witness traits too (`I: Iterator + Clone`) is erased as well:
+        // the witnesses are of its C# type (`t_Clone<IEnumerator<P_I_Item>>`)
+        // TODO: the same for `Fn*` and `Future`
+        if bounds.len() > 1
+            && bounds.iter().any(|&(t, _)| Some(t) == lang_items.Iterator())
+            && bounds.iter().all(|&(t, _)| Some(t) == lang_items.Iterator() || self.is_witness_trait(t))
+        {
+            bounds.retain(|&(t, _)| Some(t) == lang_items.Iterator());
+        }
+        if let &[(trait_, ref args)] = bounds.as_slice()
         {
             if Some(trait_) == lang_items.Fn()
                 || Some(trait_) == lang_items.FnMut()

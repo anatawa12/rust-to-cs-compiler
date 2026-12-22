@@ -1,9 +1,34 @@
-//! The `TryFrom` impls between the integers that exserde_json uses (`i128` / `u128` to the
-//! narrower integers). The range checks are hand-written (`Core/UnsignedInt.cs`).
+//! The lossless `From` impls between the numbers, as the real core's, and the `TryFrom` impls
+//! between the integers that exserde_json uses (`i128` / `u128` to the narrower integers). The
+//! range checks are hand-written (`Core/UnsignedInt.cs`).
 
-use super::TryFrom;
+use super::{From, TryFrom};
 use crate::num::error::TryFromIntError;
 use crate::result::Result::{self, Err, Ok};
+
+macro_rules! from_impls {
+    ($($from:ident => $($to:ident)*;)*) => {
+        $($(
+            impl From<$from> for $to {
+                fn from(value: $from) -> $to {
+                    value as $to
+                }
+            }
+        )*)*
+    };
+}
+
+from_impls! {
+    u8 => u16 u32 u64 u128 usize i16 i32 i64 i128 isize f32 f64;
+    u16 => u32 u64 u128 usize i32 i64 i128 f32 f64;
+    u32 => u64 u128 i64 i128 f64;
+    u64 => u128 i128;
+    i8 => i16 i32 i64 i128 isize f32 f64;
+    i16 => i32 i64 i128 isize f32 f64;
+    i32 => i64 i128 f64;
+    i64 => i128;
+    f32 => f64;
+}
 
 macro_rules! try_from_i128_impls {
     ($($t:ident)*) => {

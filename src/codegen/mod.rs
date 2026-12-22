@@ -468,7 +468,28 @@ impl<'db> CodeGenerator<'db> {
                     || !f.is_unstable(db)
             })
         {
-            self.emit_wrapper_fn(out, &trait_ref, f, impl_, &defaults, CsFunctionType::Witness);
+            // the type parameters of the method with the name of one of the impl (`next<T>` in
+            // `impl<T> Source for Counter<T>`) are renamed (`P_T_1`): they are in the same scope
+            // in C#
+            let impl_names = (generic_types(&hir::GenericDef::from(impl_).params0(db)))
+                .map(|param| self.type_param_base_name(param))
+                .collect::<HashSet<_>>();
+            let fn_params = generic_types(&hir::GenericDef::from(f).params0(db)).collect::<Vec<_>>();
+            let mut taken = (impl_names.iter().cloned())
+                .chain(fn_params.iter().map(|&param| self.type_param_base_name(param)))
+                .collect::<HashSet<_>>();
+            let mut renames = vec![];
+            for &param in &fn_params {
+                let name = self.type_param_base_name(param);
+                if impl_names.contains(&name) {
+                    let renamed = (1..).map(|i| format!("{name}_{i}")).find(|n| !taken.contains(n)).unwrap();
+                    taken.insert(renamed.clone());
+                    renames.push((param, renamed));
+                }
+            }
+            self.with_type_param_names(renames, || {
+                self.emit_wrapper_fn(out, &trait_ref, f, impl_, &defaults, CsFunctionType::Witness)
+            });
         }
 
         out.close_brace();

@@ -565,11 +565,7 @@ impl<'db> CodeGenerator<'db> {
         } else if let Some(trait_) = ty.as_dyn_trait() {
             join("Dyn", vec![trait_.name(db).as_str().to_string()])
         } else if let Some(param) = ty.as_type_param(db) {
-            if param.is_implicit(db) && param.name(db) != hir::sym::Self_ {
-                self.impl_ty_param_id.id_name(&param)
-            } else {
-                param.name(db).as_str().to_string()
-            }
+            self.type_param_base_name(param)
         } else if let Some((param, aliases)) = ty.as_assoc_of_type_param(db) {
             let base = self.mangle_type(&param.ty(db));
             join(&base, aliases.iter().map(|(alias, _)| alias.name(db).as_str().to_string()).collect())

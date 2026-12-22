@@ -169,3 +169,74 @@ pub fn test_inherent_impl_param_name() {
     let cell = Cell { value: "x".to_string() };
     assert!(cell.get() == "x");
 }
+
+// A method's type parameter of the same name as one of the class (`P_T` of `Cell<U>`)
+impl<U: Clone> Cell<U> {
+    pub fn pair<T: Clone>(&self, other: &T) -> (U, T) {
+        (self.value.clone(), other.clone())
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_method_param_name() {
+    let cell = Cell { value: 1u8 };
+    let (a, b) = cell.pair(&"b".to_string());
+    assert!(a == 1);
+    assert!(b == "b");
+}
+
+// A default method's type parameter of the same name as one of the impl: in one scope in C#
+pub trait Source {
+    fn next_raw(&mut self) -> i32;
+    fn next<T: From<i32>>(&mut self) -> T {
+        T::from(self.next_raw())
+    }
+}
+
+pub struct Counter<T> {
+    n: i32,
+    marker: PhantomData<T>,
+}
+
+impl<T> Source for Counter<T> {
+    fn next_raw(&mut self) -> i32 {
+        self.n += 1;
+        self.n
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_default_method_param_name() {
+    let mut counter = Counter::<u8> {
+        n: 0,
+        marker: PhantomData,
+    };
+    let a: i64 = counter.next();
+    let b: i64 = counter.next();
+    assert!(a + b == 3);
+}
+
+// An iterator with bounds of witness traits too (`I: Iterator + Clone`) is erased to
+// `IEnumerator`, with the witnesses of that C# type (only declared: no witness clones an
+// `IEnumerator`)
+#[derive(Clone, Debug)]
+pub struct Batches<I: Iterator> {
+    iter: I,
+    size: usize,
+}
+
+impl<I: Iterator> Batches<I> {
+    pub fn next_batch(&mut self) -> Vec<I::Item> {
+        self.iter.by_ref().take(self.size).collect()
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_erased_iterator_with_bounds() {
+    let mut batches = Batches {
+        iter: vec![1, 2, 3].into_iter(),
+        size: 2,
+    };
+    assert!(batches.next_batch() == vec![1, 2]);
+    assert!(batches.next_batch() == vec![3]);
+}
