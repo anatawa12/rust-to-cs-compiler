@@ -108,6 +108,21 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 parse_rest_as_format_args_with_prefix(self, macro_call, parser, prefix)
             };
             panic_expr(macro_expr, message)
+        } else if let Some(text) = [
+            (self.eir_sem.lang_items.unimplemented(), "not implemented"),
+            (self.eir_sem.lang_items.todo(), "not yet implemented"),
+        ]
+        .into_iter()
+        .find_map(|(m, text)| (m.is_some() && m == Some(macro_)).then_some(text))
+        {
+            // as `unreachable!`, with the messages of Rust std
+            let parser = &mut MacroParser::new(self.eir_sem, &tt);
+            let message = if parser.is_end() {
+                format_args_of_str(self, macro_call, text)
+            } else {
+                parse_rest_as_format_args_with_prefix(self, macro_call, parser, &format!("{text}: "))
+            };
+            panic_expr(macro_expr, message)
         } else if Some(macro_) == self.eir_sem.lang_items.panic() {
             let parser = &mut MacroParser::new(self.eir_sem, &tt);
             let message = if parser.is_end() {
@@ -311,7 +326,11 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 })),
                 node_info: eir::NodeInfo::Ast(macro_expr.into()),
             }))
-        } else if macro_.kind(self.eir_sem.db) == hir::MacroKind::Declarative {
+        } else if macro_.kind(self.eir_sem.db) == hir::MacroKind::Declarative
+            // the built-in macros that ra expands to a literal
+            || (macro_.kind(self.eir_sem.db) == hir::MacroKind::DeclarativeBuiltIn
+                && matches!(macro_.name(self.eir_sem.db).as_str(), "concat" | "stringify"))
+        {
             // the other declarative macros are expanded, after the macros lowered above (`vec!`,
             // `format!`, ...), whose expansions use the internals of std
             self.inline_expr_macro(macro_expr, macro_call)

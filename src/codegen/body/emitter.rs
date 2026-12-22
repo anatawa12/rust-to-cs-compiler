@@ -2409,6 +2409,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             .unwrap()
         };
         let Some(adjusted) = receiver_type.adjusted.clone() else { return code };
+        // `!` (`panic!()`, `unimplemented!()`) is coerced to any type: the C# throws
+        if receiver_type.original.is_never() {
+            return code;
+        }
         let target = ref_removed(adjusted.clone());
         let target_cs = self.cg.rust_type_to_cs(&target);
         let original = ref_removed(receiver_type.original.clone());

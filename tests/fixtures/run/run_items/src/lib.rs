@@ -354,3 +354,73 @@ pub fn test_injected_attrs() {
     let _ = injected_attrs::Skipped;
     assert!(injected_attrs::renamed() == 42);
 }
+
+// `concat!` and `stringify!`, also in the expansion of a macro (as serde_core's `expecting`)
+macro_rules! describe {
+    ($ty:ident, $len:expr) => {
+        concat!("a ", stringify!($ty), " of length ", $len)
+    };
+}
+
+#[cfg_attr(test, test)]
+pub fn test_builtin_literal_macros() {
+    assert!(concat!("a", 1, 'b', true) == "a1btrue");
+    // (the spaces around punctuation are ra's: `stringify!(Vec<u8>)` is "Vec < u8 >" in C#)
+    assert!(stringify!(u8) == "u8");
+    assert!(describe!(array, 3) == "a array of length 3");
+}
+
+// the value of `!` where a value is expected (serde_core's `private::doc::Error`)
+pub struct Never;
+
+impl std::fmt::Display for Never {
+    fn fmt(&self, _: &mut std::fmt::Formatter) -> std::fmt::Result {
+        unimplemented!()
+    }
+}
+
+fn never_or(value: Option<i32>) -> i32 {
+    match value {
+        Some(v) => v,
+        None => panic!("none"),
+    }
+}
+
+fn never_message() -> &'static str {
+    unimplemented!()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_never_value() {
+    assert!(never_or(Some(1)) == 1);
+    let _ = never_message as fn() -> &'static str;
+}
+
+// impls for the arrays of each length (as serde_core's `[T; 0]` .. `[T; 32]`): the witnesses are
+// named with the length
+pub trait Describe {
+    fn describe(&self) -> String;
+}
+
+impl<T> Describe for [T; 0] {
+    fn describe(&self) -> String {
+        "empty".to_string()
+    }
+}
+
+impl<T: std::fmt::Debug> Describe for [T; 2] {
+    fn describe(&self) -> String {
+        format!("pair {:?} {:?}", self[0], self[1])
+    }
+}
+
+fn describe_it<D: Describe>(value: &D) -> String {
+    value.describe()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_array_impls_by_length() {
+    let empty: [i32; 0] = [];
+    assert!(describe_it(&empty) == "empty");
+    assert!(describe_it(&[1, 2]) == "pair 1 2");
+}

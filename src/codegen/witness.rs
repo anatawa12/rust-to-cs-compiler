@@ -551,6 +551,9 @@ impl<'db> CodeGenerator<'db> {
             join("Ptr", vec![self.mangle_type(&inner)])
         } else if let Some(inner) = ty.as_slice() {
             join("Slice", vec![self.mangle_type(&inner)])
+        } else if let Some((inner, len)) = ty.as_array(db) {
+            // the impls for each length (`[T; 0]`, `[T; 1]`, ...) are of the same C# type
+            join(&format!("Array_{len}"), vec![self.mangle_type(&inner)])
         } else if let Some(inner) = ty.as_array_unsized(db) {
             join("Array", vec![self.mangle_type(&inner)])
         } else if ty.is_tuple() {

@@ -144,6 +144,8 @@ our_lang_items! {
     pin = core::pin::pin as Macro;
     Pin = core::pin::Pin as Struct;
     unreachable = core::unreachable as Macro;
+    unimplemented = core::unimplemented as Macro;
+    todo = core::todo as Macro;
     matches = core::matches as Macro;
     write = core::write as Macro;
     format_args = core::format_args as Macro;
