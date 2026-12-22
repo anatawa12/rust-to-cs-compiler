@@ -1236,6 +1236,40 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let value = self.emit_expr_str_ast(value);
                     return code!(target, ".replace(", value, ")");
                 }
+                // `mem::take(r)`: `replace` with the `Default` of the type
+                if let eir::Expr::PathExpr(path_expr) = &callee
+                    && let Some(PathResolution::Def(ModuleDef::Function(f))) =
+                        self.eir_sem.resolve_path(path_expr.path())
+                    && Some(f) == self.cg.lang_items.mem_take()
+                    && let [target] = args.clone().collect::<Vec<_>>()[..]
+                    && !matches!(target, eir::Expr::RefExpr(_))
+                    && let Some(target_ty) = self.eir_sem.type_of_expr_opt(target)
+                    && let Some((pointee, _)) = target_ty.original.as_reference()
+                    && self.is_replaceable_in_place(&pointee)
+                    && let Some(default) = self.cg.lang_items.Default()
+                {
+                    let witness = self.cg.witness_cs(&WitnessGoal::new(default, vec![pointee]));
+                    let target = self.emit_expr_str_ast(target);
+                    return code!(target, ".replace(default(", witness, ").m_Default())");
+                }
+                // `mem::swap(a, b)`: `a` takes the contents of `b`, and `b` the old ones of `a`
+                if let eir::Expr::PathExpr(path_expr) = &callee
+                    && let Some(PathResolution::Def(ModuleDef::Function(f))) =
+                        self.eir_sem.resolve_path(path_expr.path())
+                    && Some(f) == self.cg.lang_items.mem_swap()
+                    && let [a, b] = args.clone().collect::<Vec<_>>()[..]
+                    && !matches!(a, eir::Expr::RefExpr(_))
+                    && !matches!(b, eir::Expr::RefExpr(_))
+                    && let Some(a_ty) = self.eir_sem.type_of_expr_opt(a)
+                    && let Some((pointee, _)) = a_ty.original.as_reference()
+                    && self.is_replaceable_in_place(&pointee)
+                    && matches!(a, eir::Expr::PathExpr(_))
+                {
+                    // `a` is a variable: evaluated twice
+                    let a = self.emit_expr_str_ast(a);
+                    let b = self.emit_expr_str_ast(b);
+                    return code!(a, ".set(", b, ".replace(", a.clone(), "))");
+                }
                 let place_args = match &callee {
                     eir::Expr::PathExpr(path_expr) => match self
                         .eir_sem
