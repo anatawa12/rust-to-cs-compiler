@@ -652,3 +652,46 @@ pub fn test_slice_rest_pattern() {
     assert!(last_of(&[]) == -1);
     assert!(first_of(&[7, 8]) == 7);
 }
+
+// `VecDeque` (a ring buffer in exalloc): growing while wrapped around, both ends, retain
+#[cfg_attr(test, test)]
+pub fn test_vec_deque() {
+    use std::collections::VecDeque;
+
+    let mut deque = VecDeque::new();
+    // (the runtime iterates ranges of `usize` only)
+    for i in 0..3usize {
+        deque.push_back(i as i32);
+    }
+    assert!(deque.pop_front() == Some(0));
+    // wraps around the 4 slots, then grows
+    for i in 3..10usize {
+        deque.push_back(i as i32);
+    }
+    deque.push_front(1);
+    deque.push_front(0);
+    let all: Vec<i32> = deque.iter().copied().collect();
+    assert!(all == vec![0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert!(deque.len() == 11);
+    assert!(deque.pop_back() == Some(9));
+
+    deque.retain(|x| x % 2 == 0);
+    let even: Vec<i32> = deque.iter().copied().collect();
+    assert!(even == vec![0, 2, 4, 6, 8]);
+
+    // `for x in &deque` does not consume it (the C# `GetEnumerator` is the by-value `into_iter`)
+    let mut sum = 0;
+    for x in &deque {
+        sum += *x;
+    }
+    assert!(sum == 20);
+    assert!(deque.len() == 5);
+
+    let mut collected: VecDeque<&str> = ["a", "b"].iter().copied().collect();
+    collected.extend(["c"].iter());
+    assert!(collected.pop_front() == Some("a"));
+    assert!(collected.pop_back() == Some("c"));
+    assert!(collected.pop_back() == Some("b"));
+    assert!(collected.pop_back().is_none());
+    assert!(collected.is_empty());
+}

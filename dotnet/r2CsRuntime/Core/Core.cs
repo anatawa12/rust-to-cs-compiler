@@ -31,17 +31,6 @@ public static partial class crt_Core
     {
         public sealed partial class s_Option<P_T> : IEnumerable<P_T>
         {
-            // `self` is the place: move the contents out to a new wrapper and leave None
-            public s_Option<P_T> m_Take()
-            {
-                if (this.inner is v_Some some)
-                {
-                    set(v_None.instance);
-                    return some;
-                }
-                return v_None.instance;
-            }
-            
             public P_T m_GetOrInsertWith(Func<P_T> inner)
             {
                 switch (this)

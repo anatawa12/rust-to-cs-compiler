@@ -39,6 +39,10 @@ impl<T> Option<T> {
 }
 
 impl<T> Option<T> {
+    pub fn take(&mut self) -> Option<T> {
+        core::mem::replace(self, Option::None)
+    }
+
     pub fn is_none(&self) -> bool {
         matches!(self, Option::None)
     }

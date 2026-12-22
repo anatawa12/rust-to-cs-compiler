@@ -624,6 +624,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         .is_some_and(|iterator| inner.impls_trait(self.db, iterator, &[]))
                 {
                     iterable_cs = code!("IterHelper.Borrowed(", iterable_cs, ")");
+                } else if let Some(ty) = self.eir_sem.type_of_expr_opt(iterable)
+                    && let Some((inner, mutability)) = ty.adjusted().as_reference()
+                    && inner.as_adt().is_some()
+                    && (self.lang_items.IntoIterator())
+                        .is_some_and(|into_iterator| inner.impls_trait(self.db, into_iterator, &[]))
+                {
+                    // `for x in &v` where `v` has its own `IntoIterator`: the C# `GetEnumerator`
+                    // of the class is the by-value `into_iter`, which may consume it (see
+                    // `ref_into_iter_method`)
+                    let method = match mutability {
+                        hir::Mutability::Shared => "m_Iter",
+                        hir::Mutability::Mut => "m_IterMut",
+                    };
+                    iterable_cs = code!("(", iterable_cs, ").", method, "()");
                 }
                 out.w(label_str)
                     .w("foreach (var ")

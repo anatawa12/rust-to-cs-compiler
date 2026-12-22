@@ -58,6 +58,8 @@ public static partial class crt_Alloc
 
             public IEnumerator<P_T> m_Iter() => new SliceIter<P_T>(body, 0, length);
             public IEnumerator<P_T> m_IntoIter() => m_Iter();
+            // `&mut T` is the object itself in C#
+            public IEnumerator<P_T> m_IterMut() => m_Iter();
             IEnumerator<P_T> IEnumerable<P_T>.GetEnumerator() => m_Iter();
             IEnumerator IEnumerable.GetEnumerator() => m_Iter();
             
