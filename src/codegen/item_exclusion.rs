@@ -4,6 +4,7 @@ use cfg::CfgExpr;
 use hir::db::HirDatabase;
 use hir::{HasAttrs, HasContainer, HasCrate, ModuleSource};
 use std::collections::VecDeque;
+use crate::codegen::injected_attrs::{ItemKey, injected_attrs, parse_attr};
 
 pub trait RustPath: Copy {
     fn rust_path(self, db: &dyn HirDatabase) -> Option<String>;
@@ -81,36 +82,13 @@ impl RustPath for hir::Module {
 }
 
 pub fn should_emit(
-    adt: impl RustPath + HasAttrs + HasCrate + std::fmt::Debug,
+    adt: impl RustPath + HasAttrs + HasCrate + R2csHasAttr + std::fmt::Debug,
     db: &dyn HirDatabase,
 ) -> bool {
-    let path = adt.rust_path(db);
-    //eprintln!("path: {path:?} for {adt:?}");
-    !matches!(
-        path.as_deref(),
-        Some(
-            "_____dummy_for_format"
-                | "serde_core::de::value::SeqAccessDeserializer"
-                | "serde_core::de::value::MapAccessDeserializer"
-                | "serde_core::de::value::EnumAccessDeserializer"
-                | "serde_core::de::value::PairDeserializer"
-                | "serde_core::de::value::PairVisitor"
-                | "<serde_core::de::value::BorrowedStrDeserializer as serde_core::de::EnumAccess>"
-                | "<serde_core::de::value::StringDeserializer as serde_core::de::EnumAccess>"
-                | "<serde_core::de::value::CowStrDeserializer as serde_core::de::EnumAccess>"
-                | "<serde_core::de::value::StrDeserializer as serde_core::de::EnumAccess>"
-                | "<serde_core::de::value::U32Deserializer as serde_core::de::EnumAccess>"
-                | "<serde_core::de::value::Error as serde_core::ser::Error>"
-                | "<serde_core::de::value::MapDeserializer as serde_core::de::SeqAccess>"
-                | "serde_core::de::value::private::unit_only"
-                | "serde_core::de::value::private::UnitOnly"
-                | "serde_core::de::value::private::map_as_enum"
-                | "serde_core::de::value::private::MapAsEnum"
-                | "serde_core::de::impls::ArrayVisitor"
-                | "serde_core::de::impls::ArrayInPlaceVisitor"
-                | "serde_core::ser::impossible"
-        )
-    ) && !cfg_disabled(adt.attrs(db), adt.krate(db), db)
+    if has_attr(adt, "r2cs_skip", db) {
+        return false;
+    }
+    !cfg_disabled(HasAttrs::attrs(adt, db), adt.krate(db), db)
 }
 
 fn cfg_disabled(attrs: hir::AttrsWithOwner, krate: hir::Crate, db: &dyn HirDatabase) -> bool {
@@ -123,14 +101,38 @@ fn cfg_disabled(attrs: hir::AttrsWithOwner, krate: hir::Crate, db: &dyn HirDatab
 pub trait R2csHasAttr: Copy {
     fn krate0(self, db: &dyn HirDatabase) -> hir::Crate;
     fn attrs(self, db: &dyn HirDatabase) -> Option<impl Iterator<Item = syntax::ast::Attr>>;
+    /// The item that `r2cs-attrs.toml` can add attributes to.
+    fn item_key(self, db: &dyn HirDatabase) -> ItemKey;
 }
-trait R2csHasAttrBlanket {}
+trait R2csHasAttrBlanket {
+    fn key(self) -> ItemKey;
+}
 
-impl R2csHasAttrBlanket for hir::Function {}
-impl R2csHasAttrBlanket for hir::Adt {}
-impl R2csHasAttrBlanket for hir::Trait {}
-impl R2csHasAttrBlanket for hir::Macro {}
-impl R2csHasAttrBlanket for hir::Impl {}
+impl R2csHasAttrBlanket for hir::Function {
+    fn key(self) -> ItemKey {
+        ItemKey::Function(self)
+    }
+}
+impl R2csHasAttrBlanket for hir::Adt {
+    fn key(self) -> ItemKey {
+        ItemKey::Adt(self)
+    }
+}
+impl R2csHasAttrBlanket for hir::Trait {
+    fn key(self) -> ItemKey {
+        ItemKey::Trait(self)
+    }
+}
+impl R2csHasAttrBlanket for hir::Macro {
+    fn key(self) -> ItemKey {
+        ItemKey::Macro(self)
+    }
+}
+impl R2csHasAttrBlanket for hir::Impl {
+    fn key(self) -> ItemKey {
+        ItemKey::Impl(self)
+    }
+}
 
 impl<T> R2csHasAttr for T
 where
@@ -139,6 +141,10 @@ where
 {
     fn krate0(self, db: &dyn HirDatabase) -> hir::Crate {
         self.krate(db)
+    }
+
+    fn item_key(self, _: &dyn HirDatabase) -> ItemKey {
+        self.key()
     }
 
     fn attrs(self, db: &dyn HirDatabase) -> Option<impl Iterator<Item = syntax::ast::Attr>> {
@@ -150,6 +156,10 @@ where
 impl R2csHasAttr for hir::Module {
     fn krate0(self, db: &dyn HirDatabase) -> hir::Crate {
         self.krate(db)
+    }
+
+    fn item_key(self, _: &dyn HirDatabase) -> ItemKey {
+        ItemKey::Module(self)
     }
 
     fn attrs(self, db: &dyn HirDatabase) -> Option<impl Iterator<Item = syntax::ast::Attr>> {
@@ -171,6 +181,10 @@ impl R2csHasAttr for hir::Crate {
         self
     }
 
+    fn item_key(self, db: &dyn HirDatabase) -> ItemKey {
+        ItemKey::Module(self.root_module(db))
+    }
+
     fn attrs(self, db: &dyn HirDatabase) -> Option<impl Iterator<Item = syntax::ast::Attr>> {
         R2csHasAttr::attrs(self.root_module(db), db)
     }
@@ -190,6 +204,10 @@ where
     let mut result = vec![];
 
     let mut queue = attrs.map(|x| x.meta().unwrap()).collect::<VecDeque<_>>();
+    // the attributes from r2cs-attrs.toml (checked when it is loaded)
+    for attr in injected_attrs(f.item_key(db)) {
+        queue.push_back(parse_attr(attr).unwrap());
+    }
 
     while let Some(meta) = queue.pop_front() {
         match meta {

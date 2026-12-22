@@ -1,0 +1,35 @@
+# The r2cs attributes added to the items of the crates whose source this repository does not
+# change (the dependencies from the registry), by the crate name and the path of the item from the
+# crate root. See src/codegen/injected_attrs.rs for how the paths are written.
+
+# The iterators that are classes even if they implement `Iterator` (their `len` and `next_back`
+# are called). The ex crates of indexmap and serde_json have the attribute in their source.
+
+[indexmap]
+"map::iter::Iter" = ["r2cs_no_trait_first"]
+"map::iter::IterMut" = ["r2cs_no_trait_first"]
+"map::iter::IntoIter" = ["r2cs_no_trait_first"]
+"map::iter::Keys" = ["r2cs_no_trait_first"]
+"map::iter::IntoKeys" = ["r2cs_no_trait_first"]
+"map::iter::Values" = ["r2cs_no_trait_first"]
+"map::iter::ValuesMut" = ["r2cs_no_trait_first"]
+"map::iter::IntoValues" = ["r2cs_no_trait_first"]
+
+[serde_json]
+"map::Iter" = ["r2cs_no_trait_first"]
+"map::IterMut" = ["r2cs_no_trait_first"]
+"map::IntoIter" = ["r2cs_no_trait_first"]
+"map::Keys" = ["r2cs_no_trait_first"]
+"map::Values" = ["r2cs_no_trait_first"]
+"map::ValuesMut" = ["r2cs_no_trait_first"]
+"map::IntoValues" = ["r2cs_no_trait_first"]
+
+# `next_back` and `len` are called by its `Display` of `Path`
+[serde_path_to_error]
+"path::Segments" = ["r2cs_no_trait_first"]
+
+# the fixture of the attributes from this file (tests/fixtures/run/run_items)
+[run_items]
+"injected_attrs::{impl Skipped}" = ["r2cs_skip"]
+"injected_attrs::skipped" = ["r2cs_skip"]
+"injected_attrs::renamed" = ['r2cs_name_override = "m_RenamedByAttrs"']

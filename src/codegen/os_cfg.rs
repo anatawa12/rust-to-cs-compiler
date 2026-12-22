@@ -175,16 +175,23 @@ pub fn cfg_select_mentions_os(tt: &ast::TokenTree) -> bool {
 impl<'db> CodeGenerator<'db> {
     /// Reports the `#[cfg(..)]` and `#[cfg_attr(..)]` on the OS in the source of the module (its
     /// items, the bodies of its fns included), but not in the items that are not transpiled:
-    /// those disabled by a cfg (`#[cfg(not(r2cs))]`) and the `r2cs_native` ones.
+    /// those disabled by a cfg (`#[cfg(not(r2cs))]`) and the `r2cs_native` ones (in the source,
+    /// or from r2cs-attrs.toml, which can also make them `r2cs_skip`).
     pub fn check_os_cfg_attrs(&self, module: hir::Module) {
         let Some(root) = self.eir_sem.module_items_root(module) else {
             return;
         };
         let options = module.krate(self.db).cfg(self.db);
+        let file = module.definition_source(self.db).file_id;
         let mut preorder = root.preorder();
         while let Some(event) = preorder.next() {
             let WalkEvent::Enter(node) = event else { continue };
             if node == root {
+                continue;
+            }
+            // the items that r2cs-attrs.toml makes `r2cs_skip` or `r2cs_native`
+            if crate::codegen::injected_attrs::is_not_transpiled_source(file, node.text_range()) {
+                preorder.skip_subtree();
                 continue;
             }
             if ast::MacroRules::can_cast(node.kind()) || ast::MacroDef::can_cast(node.kind()) {

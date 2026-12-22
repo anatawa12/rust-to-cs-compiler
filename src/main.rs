@@ -81,6 +81,9 @@ struct Args {
     /// Instead of transpiling, list the impls of the trait at this path (e.g.
     /// `core::clone::Clone`) with their modules, for writing the ex crates of std.
     dump_impls: Option<String>,
+    /// The r2cs attributes to add to the items of the crates (`r2cs-attrs.toml` of this repository
+    /// by default; see `codegen::injected_attrs`).
+    attrs: Option<String>,
 }
 
 fn parse_args() -> Result<Args, lexopt::Error> {
@@ -89,6 +92,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut manifest_path = None;
     let mut crate_name = None;
     let mut dump_impls = None;
+    let mut attrs = None;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -101,6 +105,9 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             }
             Long("dump-impls") => {
                 dump_impls = Some(parser.value()?.parse()?);
+            }
+            Long("attrs") => {
+                attrs = Some(parser.value()?.parse()?);
             }
             Long("help") => {
                 println!(
@@ -117,6 +124,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         manifest_path: manifest_path.ok_or("missing argument --manifest-path")?,
         crate_name: crate_name.ok_or("missing argument --crate-name")?,
         dump_impls,
+        attrs,
     })
 }
 
@@ -149,6 +157,15 @@ fn main() {
         &FxHashMap::default(),
     );
     let db: &dyn HirDatabase = &db;
+
+    let attrs_path = (args.attrs.clone()).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs.toml").into());
+    let attrs_text = std::fs::read_to_string(&attrs_path).unwrap_or_else(|e| panic!("{attrs_path}: {e}"));
+    if let Err(errors) = hir::attach_db(db, || codegen::injected_attrs::load(db, &attrs_text)) {
+        for error in errors {
+            eprintln!("error: {error}");
+        }
+        std::process::exit(2);
+    }
 
     if let Some(path) = &args.dump_impls {
         hir::attach_db(db, || dump_impls(db, &vfs, path));

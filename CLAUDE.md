@@ -19,7 +19,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - できれば本物の crate の変換に戻したい ex crate と、戻すのに要るもの:
     - `exserde_core` (`serde_core`): 使われる item だけを変換する仕組み、変換できない item (`deserialize_in_place`、`impl Display for dyn Expected`、`from_utf8_unchecked` の unsafe) を外す仕組み、impl の対象の std の型 (net、`CString`、`Duration`、`BTreeMap`、`Rc` / `Arc`、`[T; N]` など) か、それらの impl を外す仕組み。
     - `exserde_json` (`serde_json`): unsafe (`read.rs`、`ser.rs`、`value/mod.rs`、`raw.rs`)、数値の整形の `itoa` / `zmij` と文字探しの `memchr` (どれも unsafe があるので、置き換えるか外す仕組み)、扱えない機能 (`from_reader`、`RawValue`、`arbitrary_precision`、`StreamDeserializer`) を外す仕組み、registry の crate を変換して出力する流れ。
-  - TODO (検討): 外す仕組みの候補として、`r2cs_native` や `cfg(not(r2cs))` などの r2cs 属性を、crate のソースを変えずにこのリポジトリ側から item に差し込む仕組み (item のパスと属性の一覧など)。本物の crate のまま変換できる範囲が広がり、上の ex crate を戻しやすくなる。
+  - 本物の crate の item には、`r2cs-attrs.toml` で r2cs 属性を外から挿せる (下の「r2cs 属性」)。上の ex crate を戻すときに、変換できない item を `r2cs_skip` で外すのに使う。
 - `dotnet/r2CsRuntime/`: C# ランタイム。`dotnet/r2CsNative/`: vrc-get-vpm の変換結果 (`Out.cs`) をビルドするプロジェクト。HTTP クライアントは C# の interface `IHttpClient` で表し、`t_HttpClient` の witness `HttpClientWitness` がそれに転送する (`Http.cs`)。
 - `dotnet/Vpai/`: VPMPackageAutoInstaller の C# 実装 (`Assets/InstallerSource/` の .cs と、Unity API のスタブ `UnityStubs/`) の複製。VPAI はこのリポジトリで上書きする。`Vpai.csproj` が VPAI、r2CsRuntime、r2CsNative (`Out.cs` を含む) を 1 つの DLL にビルドする。スタブは Unity の実アセンブリに解決されるよう別アセンブリ。インストールの流れは Unity に依存しない `Installer.cs` (変換した vrc-get-vpm を使う) にあり、`VPMPackageAutoInstaller.cs` は Unity とつなぐ部分だけ。VrcGetCs、semver.net、SimpleJson は含めていない (SimpleJson はランタイムのものを使う)。
 - `dotnet/Vpai.Tests/`: `Installer` のテスト (ローカルの HTTP サーバを使う)。ビルドに `Out.cs` が必要。
@@ -91,12 +91,15 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 OS の cfg (`windows`、`unix`、`target_os`、`target_family`) は、変換を走らせるホストでは決めない (C# の出力はどの OS でも動くため。`src/codegen/os_cfg.rs`)。`cfg!(..)` は実行時の判定 (`Cfg.IsWindows()` など、`r2CsRuntime/Cfg.cs`) になり、OS 以外の atom は crate の cfg で決まる。`#[cfg(..)]`、`#[cfg_attr(..)]`、`cfg_select!` で OS によって変わるものは `r2cs_unsupported_os_cfg` で報告するので、`if cfg!(..)` で書くか `r2cs_native` にする。`#[cfg(all(windows, not(r2cs)))]` のように、変換時にどの OS でも同じ値になるものは報告しない。
 
 - `#[cfg(not(r2cs))]`: 変換対象から外す。
+- `r2cs_skip`: item を出力しない (OS の cfg も報告しない)。`cfg(not(r2cs))` と違い ra からは見えるので、それを使うコードは Rust では通り、C# のビルドで失敗する。主に `r2cs-attrs.toml` で使う。
 - `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。witness trait の impl に付けると、その witness の struct を出力しない。
 - `r2cs_inline`: マクロに付けると、専用の変換より先に、呼び出し箇所で展開して変換する。宣言マクロは付けなくても、専用の変換 (`vec!`、`format!`、log など、`src/codegen/body/eir/macro_expansion.rs`) がなければ展開する。
 - `r2cs_name_override = "Name"`: 関数や crate の C# 名を指定する。
 - `r2cs_trait_first`: trait に付けると、それを実装する型を C# 上でその trait (interface) 型として表す。`Future` と `Iterator` は常に trait first。
-- `r2cs_no_trait_first`: 型に付けると、trait first の対象から外す。本物の crate を読み込んだ側からは ex crate の属性が見えないので、ex crate の型は代わりに `src/codegen/ty.rs` の `NO_TRAIT_FIRST_TYPES` に C# 名で書く (indexmap と serde_json の map のイテレータ)。
+- `r2cs_no_trait_first`: 型に付けると、trait first の対象から外す。本物の crate を読み込んだ側からは ex crate の属性が見えないので、ex crate の型 (indexmap と serde_json の map のイテレータ) は ex crate のソースと `r2cs-attrs.toml` (本物の crate の item) の両方に書く。
 - `r2cs_disposable`: trait に付けると、その interface が `IDisposable` を継承し、それを実装する型 (型パラメータや関連型、`impl Trait` を含む) の値を Rust が drop する位置で `Dispose` する。`futures::io::AsyncRead` は常に disposable (interface は手書きの `FuturesIo.cs`)。
+
+`r2cs-attrs.toml` (リポジトリの直下。`--attrs` で別のファイルも指定できる) で、ソースを変えない crate (registry の依存) の item に r2cs 属性を挿せる (`src/codegen/injected_attrs.rs`)。crate 名のテーブルに、定義のパス (re-export ではない) と属性の文字列の配列を書く (`"format::Buf" = ["r2cs_skip"]`、`'r2cs_name_override = "Name"'`)。impl は `{impl Trait for Type}` (inherent impl は `{impl Type}`) と書き、ra が表示する名前で、lifetime と impl の型パラメータの宣言を除いて比べる。名前は定義のパスの後ろの部分で書いてもよい (`{impl Serialize for ffi::OsStr}`。同じモジュールで名前が被るときに使う)。impl や trait のメソッドは後ろに続ける (`..::{impl Visitor for V}::visit_str`)。どの item にも当たらない、または複数に当たるパスはエラー (終了コード 2) で、そのモジュールの impl を書き方の形で一覧する。ワークスペースにない crate のテーブルは無視する。
 
 ## 作業ループ
 

@@ -12,6 +12,7 @@ mod drop;
 mod dyn_compatibility;
 mod function_resolution;
 mod id_map;
+pub mod injected_attrs;
 pub mod item_exclusion;
 pub mod names;
 pub(crate) mod os_cfg;

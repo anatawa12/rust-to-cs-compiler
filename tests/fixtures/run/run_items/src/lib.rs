@@ -325,3 +325,32 @@ pub fn test_erased_in_impl() {
     assert!(seq.next_item() == Some(1));
     assert!(seq.end() == Err(Remaining(2)));
 }
+
+// items that r2cs-attrs.toml (of this repository) gives r2cs attributes to
+pub mod injected_attrs {
+    pub struct Skipped;
+
+    // `r2cs_skip`: a cfg on the OS is not reported in an item that is not transpiled
+    #[cfg(any(unix, windows))]
+    impl Skipped {
+        pub fn on_this_os() -> bool {
+            true
+        }
+    }
+
+    // `r2cs_skip`: not transpiled (assigning through `&mut String` is not supported)
+    pub fn skipped(s: &mut String) {
+        *s = String::new();
+    }
+
+    // `r2cs_name_override`
+    pub fn renamed() -> i32 {
+        42
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_injected_attrs() {
+    let _ = injected_attrs::Skipped;
+    assert!(injected_attrs::renamed() == 42);
+}

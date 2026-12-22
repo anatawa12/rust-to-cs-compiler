@@ -1,0 +1,377 @@
+//! r2cs attributes given from outside the crates, in `r2cs-attrs.toml`, for the crates whose
+//! source we do not change (the dependencies from the registry).
+//!
+//! The file has a table for each crate, by its name (`serde_core`), with the paths of the items
+//! in it and the attributes to add to each:
+//!
+//! ```toml
+//! [serde_core]
+//! "format::Buf" = ["r2cs_skip"]
+//! "ser::impls::{impl Serialize for OsStr}" = ["r2cs_skip"]
+//! "de::Deserialize::deserialize_in_place" = ["r2cs_native"]
+//! ```
+//!
+//! A path is that of the definition (not a re-export), from the crate root. An impl is
+//! `{impl Trait for Type}` (or `{impl Type}`), compared by the names of the types as ra shows
+//! them, without the lifetimes and the parameters of the impl. A name in it can be given with its
+//! path (`ffi::os_str::OsStr`), which must be the end of the path of the item. The items of an impl
+//! or a trait follow it (`..::{impl Visitor for V}::visit_str`).
+//!
+//! A path that names no item, or more than one, is an error: the transpiler lists the impls of
+//! the module, as they are written here.
+
+use crate::codegen::item_exclusion::RustPath;
+use hir::db::HirDatabase;
+use hir::{HasSource, HirFileId};
+use ra_internal::DebugDisplay;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+use syntax::{AstNode, TextRange};
+
+/// An item that attributes can be added to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ItemKey {
+    Module(hir::Module),
+    Adt(hir::Adt),
+    Trait(hir::Trait),
+    Function(hir::Function),
+    Macro(hir::Macro),
+    Impl(hir::Impl),
+}
+
+#[derive(Default)]
+struct Injected {
+    attrs: HashMap<ItemKey, Vec<String>>,
+    /// The sources of the items that are not transpiled (`r2cs_skip`, `r2cs_native`), whose
+    /// cfgs on the OS are not reported.
+    not_transpiled: HashSet<(HirFileId, TextRange)>,
+}
+
+static INJECTED: OnceLock<Injected> = OnceLock::new();
+
+/// The attributes added to the item, as written in the file (`r2cs_name_override = "Name"`).
+pub fn injected_attrs(key: ItemKey) -> &'static [String] {
+    (INJECTED.get())
+        .and_then(|injected| injected.attrs.get(&key))
+        .map_or(&[], |attrs| attrs.as_slice())
+}
+
+/// Whether the node is the source of an item that is not transpiled by an added attribute.
+pub fn is_not_transpiled_source(file: HirFileId, range: TextRange) -> bool {
+    (INJECTED.get()).is_some_and(|injected| injected.not_transpiled.contains(&(file, range)))
+}
+
+/// Reads the file and finds the items in the crates of the workspace. The paths of the crates
+/// that are not in the workspace are not looked at.
+pub fn load(db: &dyn HirDatabase, text: &str) -> Result<(), Vec<String>> {
+    let table: toml::Table = text.parse().map_err(|e| vec![format!("r2cs-attrs.toml: {e}")])?;
+    let mut injected = Injected::default();
+    let mut errors = vec![];
+    for (crate_name, items) in &table {
+        let Some(items) = items.as_table() else {
+            errors.push(format!("r2cs-attrs.toml: `{crate_name}` is not a table"));
+            continue;
+        };
+        let crates = (hir::Crate::all(db).into_iter())
+            .filter(|k| k.display_name(db).is_some_and(|n| n.crate_name().as_str() == crate_name))
+            .collect::<Vec<_>>();
+        if crates.is_empty() {
+            continue;
+        }
+        for (path, attrs) in items {
+            let Some(attrs) = attrs.as_array().and_then(|a| a.iter().map(|v| v.as_str()).collect::<Option<Vec<_>>>())
+            else {
+                errors.push(format!("r2cs-attrs.toml: the attributes of `{crate_name}::{path}` are not strings"));
+                continue;
+            };
+            for attr in &attrs {
+                if let Err(e) = parse_attr(attr) {
+                    errors.push(format!("r2cs-attrs.toml: `{crate_name}::{path}`: {e}"));
+                }
+            }
+            // the item in one of the crates of the name (there are several versions of some)
+            let mut found = vec![];
+            let mut messages = vec![];
+            for &krate in &crates {
+                match resolve(db, krate.root_module(db), path) {
+                    Ok(key) => found.push(key),
+                    Err(message) => messages.push(message),
+                }
+            }
+            if found.is_empty() {
+                errors.push(format!("r2cs-attrs.toml: `{crate_name}::{path}`: {}", messages.join("\n")));
+                continue;
+            }
+            let not_transpiled = attrs.iter().any(|a| matches!(*a, "r2cs_skip" | "r2cs_native"));
+            for key in found {
+                if not_transpiled && let Some(source) = source_of(db, key) {
+                    injected.not_transpiled.insert(source);
+                }
+                let entry = injected.attrs.entry(key).or_default();
+                entry.extend(attrs.iter().map(|a| a.to_string()));
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    INJECTED.set(injected).map_err(|_| vec!["r2cs-attrs.toml is loaded twice".to_string()])
+}
+
+/// The attribute as the meta of an attribute in source (`r2cs_name_override = "Name"`).
+pub fn parse_attr(attr: &str) -> Result<syntax::ast::Meta, String> {
+    let file = syntax::SourceFile::parse(&format!("#[{attr}] fn f() {{}}"), syntax::Edition::CURRENT);
+    if !file.errors().is_empty() {
+        return Err(format!("`{attr}` is not an attribute"));
+    }
+    let meta = (file.tree().syntax().descendants())
+        .find_map(syntax::ast::Attr::cast)
+        .and_then(|attr| attr.meta())
+        .ok_or_else(|| format!("`{attr}` is not an attribute"))?;
+    if meta.path().is_none_or(|p| !p.syntax().text().to_string().starts_with("r2cs_")) {
+        return Err(format!("`{attr}` is not an r2cs attribute"));
+    }
+    Ok(meta)
+}
+
+fn source_of(db: &dyn HirDatabase, key: ItemKey) -> Option<(HirFileId, TextRange)> {
+    fn of<N: AstNode>(source: hir::InFile<N>) -> (HirFileId, TextRange) {
+        (source.file_id, source.value.syntax().text_range())
+    }
+    Some(match key {
+        ItemKey::Module(m) => {
+            let source = m.declaration_source(db)?;
+            of(source)
+        }
+        ItemKey::Adt(hir::Adt::Struct(s)) => of(s.source(db)?),
+        ItemKey::Adt(hir::Adt::Enum(e)) => of(e.source(db)?),
+        ItemKey::Adt(hir::Adt::Union(u)) => of(u.source(db)?),
+        ItemKey::Trait(t) => of(t.source(db)?),
+        ItemKey::Function(f) => of(f.source(db)?),
+        ItemKey::Macro(m) => of(m.source(db)?),
+        ItemKey::Impl(i) => of(i.source(db)?),
+    })
+}
+
+/// The segments of the path, split at the `::` outside `{..}`.
+fn split_path(path: &str) -> Vec<&str> {
+    let mut segments = vec![];
+    let mut depth = 0;
+    let mut start = 0;
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            b':' if depth == 0 && bytes.get(i + 1) == Some(&b':') => {
+                segments.push(&path[start..i]);
+                i += 2;
+                start = i;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    segments.push(&path[start..]);
+    segments
+}
+
+enum Scope {
+    Module(hir::Module),
+    Impl(hir::Impl),
+    Trait(hir::Trait),
+}
+
+fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKey, String> {
+    let mut scope = Scope::Module(root);
+    let mut key = ItemKey::Module(root);
+    for segment in split_path(path) {
+        let segment = segment.trim();
+        key = match scope {
+            Scope::Module(module) => {
+                if let Some(header) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                    ItemKey::Impl(resolve_impl(db, module, header)?)
+                } else {
+                    resolve_in_module(db, module, segment)?
+                }
+            }
+            Scope::Impl(impl_) => resolve_assoc(db, impl_.items(db), segment)?,
+            Scope::Trait(trait_) => resolve_assoc(db, trait_.items(db), segment)?,
+        };
+        scope = match key {
+            ItemKey::Module(m) => Scope::Module(m),
+            ItemKey::Impl(i) => Scope::Impl(i),
+            ItemKey::Trait(t) => Scope::Trait(t),
+            _ => Scope::Module(root), // nothing is in the others: the next segment is not found
+        };
+    }
+    Ok(key)
+}
+
+fn resolve_in_module(db: &dyn HirDatabase, module: hir::Module, name: &str) -> Result<ItemKey, String> {
+    let mut found = (module.declarations(db).into_iter())
+        .filter(|def| def.name(db).is_some_and(|n| n.as_str() == name))
+        .filter_map(|def| match def {
+            hir::ModuleDef::Module(m) => Some(ItemKey::Module(m)),
+            hir::ModuleDef::Adt(a) => Some(ItemKey::Adt(a)),
+            hir::ModuleDef::Trait(t) => Some(ItemKey::Trait(t)),
+            hir::ModuleDef::Function(f) => Some(ItemKey::Function(f)),
+            hir::ModuleDef::Macro(m) => Some(ItemKey::Macro(m)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    found.dedup();
+    match found.as_slice() {
+        [key] => Ok(*key),
+        [] => Err(format!("no `{name}` in `{}`", module_path(db, module))),
+        _ => Err(format!("more than one `{name}` in `{}`", module_path(db, module))),
+    }
+}
+
+fn resolve_assoc(db: &dyn HirDatabase, items: Vec<hir::AssocItem>, name: &str) -> Result<ItemKey, String> {
+    (items.into_iter())
+        .find_map(|item| match item {
+            hir::AssocItem::Function(f) if f.name(db).as_str() == name => Some(ItemKey::Function(f)),
+            _ => None,
+        })
+        .ok_or_else(|| format!("no fn `{name}` in the impl or trait"))
+}
+
+fn module_path(db: &dyn HirDatabase, module: hir::Module) -> String {
+    module.rust_path(db).unwrap_or_else(|| "?".to_string())
+}
+
+fn resolve_impl(db: &dyn HirDatabase, module: hir::Module, header: &str) -> Result<hir::Impl, String> {
+    let Some(written) = header.strip_prefix("impl ") else {
+        return Err(format!("`{{{header}}}` is not `{{impl ..}}`"));
+    };
+    let written = tokens(&normalize(written));
+    let impls = module.impl_defs(db);
+    let found = (impls.iter().copied())
+        .filter(|&impl_| matches_tokens(&written, &tokens(&normalize(&impl_header(db, impl_, true)))))
+        .collect::<Vec<_>>();
+    match found.as_slice() {
+        [impl_] => Ok(*impl_),
+        found => {
+            let what = if found.is_empty() { "no impl" } else { "more than one impl" };
+            let candidates = (if found.is_empty() { &impls } else { found }).iter();
+            let candidates = candidates.map(|&impl_| format!("    {{impl {}}}", impl_header(db, impl_, false)));
+            Err(format!(
+                "{what} `{{{header}}}` in `{}`; the impls there:\n{}",
+                module_path(db, module),
+                candidates.collect::<Vec<_>>().join("\n")
+            ))
+        }
+    }
+}
+
+/// `Trait<Args> for Type` (or `Type`), with the paths of the items if `paths`.
+fn impl_header(db: &dyn HirDatabase, impl_: hir::Impl, paths: bool) -> String {
+    let root = impl_.module(db).krate(db).root_module(db);
+    let show = |ty: &hir::Type<'_>| {
+        (paths.then(|| ra_internal::display_source_code_in(ty, db, root)).flatten())
+            .unwrap_or_else(|| ty.debug_display(db).to_string())
+    };
+    let self_ty = show(&impl_.self_ty(db));
+    let Some(trait_ref) = impl_.trait_ref(db) else {
+        return self_ty;
+    };
+    let trait_ = trait_ref.trait_();
+    let name = if paths {
+        trait_.rust_path(db).unwrap_or_else(|| trait_.name(db).as_str().to_string())
+    } else {
+        trait_.name(db).as_str().to_string()
+    };
+    let args = (1..).map_while(|i| trait_ref.get_type_argument(i)).map(|ty| show(&ty)).collect::<Vec<_>>();
+    if args.is_empty() {
+        format!("{name} for {self_ty}")
+    } else {
+        format!("{name}<{}> for {self_ty}", args.join(", "))
+    }
+}
+
+/// Without the lifetimes (`Visitor<'de>` is `Visitor`, `&'a T` is `&T`).
+fn normalize(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            while chars.peek().is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+                chars.next();
+            }
+            // the comma after the lifetime, if any
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+            if chars.peek() == Some(&',') {
+                chars.next();
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[derive(Debug, PartialEq)]
+enum Token {
+    Path(Vec<String>),
+    Punct(char),
+}
+
+fn tokens(text: &str) -> Vec<Token> {
+    let mut tokens = vec![];
+    let mut chars = text.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_alphanumeric() || c == '_' {
+            let mut segments = vec![];
+            loop {
+                let mut segment = String::new();
+                while chars.peek().is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+                    segment.push(chars.next().unwrap());
+                }
+                segments.push(segment);
+                let mut lookahead = chars.clone();
+                if lookahead.next() == Some(':') && lookahead.next() == Some(':') {
+                    chars.next();
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            tokens.push(Token::Path(segments));
+        } else {
+            if !c.is_whitespace() {
+                tokens.push(Token::Punct(c));
+            }
+            chars.next();
+        }
+    }
+    // what is left of the lists of lifetimes: `<>`, and the comma before `>`
+    let mut cleaned: Vec<Token> = vec![];
+    for token in tokens {
+        if token == Token::Punct('>') {
+            if cleaned.last() == Some(&Token::Punct(',')) {
+                cleaned.pop();
+            }
+            if cleaned.last() == Some(&Token::Punct('<')) {
+                cleaned.pop();
+                continue;
+            }
+        }
+        cleaned.push(token);
+    }
+    cleaned
+}
+
+/// Whether the written header is the impl's: the same tokens, where each written path is the end
+/// of the impl's (`OsStr` and `ffi::OsStr` are `std::ffi::OsStr`).
+fn matches_tokens(written: &[Token], actual: &[Token]) -> bool {
+    written.len() == actual.len()
+        && written.iter().zip(actual).all(|(w, a)| match (w, a) {
+            (Token::Path(w), Token::Path(a)) => a.ends_with(w),
+            (w, a) => w == a,
+        })
+}

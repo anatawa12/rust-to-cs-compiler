@@ -64,3 +64,10 @@ impl<T: Display> Display for DisplayAsDebug<T> {
         self.0.fmt(f)
     }
 }
+
+/// The type as it is written in source code in `module`, with the paths to its items as found from
+/// there (`std::ffi::OsStr`); `None` if it cannot be written (closures and such).
+pub fn display_source_code_in(ty: &hir::Type<'_>, db: &dyn HirDatabase, module: hir::Module) -> Option<String> {
+    let module: hir_def::ModuleId = module.into();
+    ty.display_source_code(db, module, true).ok()
+}
