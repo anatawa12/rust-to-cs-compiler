@@ -147,6 +147,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         crate::codegen::body::transformer::transform(self.cg, &mut expr);
         self.emit_expr_str_ast(&expr)
     }
+
+    /// Emits the expression as statements, for the items in it (collected in `deferred`).
+    pub fn emit_expr_as_stmt(&self, out: &mut Code, mut expr: eir::Expr) {
+        crate::codegen::body::transformer::transform(self.cg, &mut expr);
+        self.emit_expr_as_stmt_ast(out, &expr, ExprGenOption::default());
+    }
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
@@ -906,6 +912,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 eir::Stmt::Item(ast::Item::Use(_)) => {
                     out.wln("// use ****");
+                }
+                // resolved by HIR (`extern crate serde as _serde;` of serde_derive's expansions)
+                eir::Stmt::Item(ast::Item::ExternCrate(_)) => {
+                    out.wln("// extern crate");
                 }
                 eir::Stmt::Item(ast::Item::MacroDef(_)) => {
                     out.wln("// macro ");
@@ -2556,6 +2566,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 // a constant pattern takes the type of the value: no cast
                 eir::LiteralKind::Byte(_) => self.emit_literal_ast(literal_pat.literal()),
+                // a list pattern of the bytes, as a `[u8]` is not a constant in C#
+                eir::LiteralKind::ByteString(bytes) => {
+                    let value = bytes.value().unwrap();
+                    code!(
+                        "[",
+                        join(value.iter().map(|b| format!("{b}")), ", "),
+                        "] /*b\"",
+                        value.escape_ascii().to_string(),
+                        "\"*/"
+                    )
+                }
                 _ => self.emit_expr_str_ast(&eir::Expr::Literal(literal_pat.literal().clone())),
             },
             eir::Pat::OrPat(or_pat) => {

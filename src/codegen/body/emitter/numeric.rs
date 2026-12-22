@@ -63,6 +63,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if from.as_builtin().is_some_and(|b| b.is_char()) && ty.is_int_or_uint() {
             return code!("(", self.rust_type_to_cs(ty), ") (", code, ").Value");
         }
+        // C# does not cast `bool` to integers (`false as usize + 1` counts the fields in
+        // serde_derive's expansions)
+        if from.as_builtin().is_some_and(|b| b.is_bool()) && ty.is_int_or_uint() {
+            return code!("(", self.rust_type_to_cs(ty), ") ((", code, ") ? 1 : 0)");
+        }
         if ty.as_builtin().is_some_and(|b| b.is_char()) && from.is_int_or_uint() {
             // only `u8` can be cast to `char`
             return code!("new Rune { Value = ", code, " }");

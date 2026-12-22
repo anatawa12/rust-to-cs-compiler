@@ -37,6 +37,7 @@ use crate::codegen::body::EirSemantics;
 use crate::codegen::constructable::ConstructableDef;
 use crate::codegen::decl::CsFunctionType;
 use crate::codegen::id_map::IdMap;
+use crate::codegen::body::ItemInBody;
 use crate::codegen::item_exclusion::{is_r2cs_native, should_emit};
 use crate::codegen::ty::generic_types;
 use hir::{
@@ -70,6 +71,10 @@ pub struct CodeGenerator<'db> {
     /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
     /// their class (see `is_concrete_self_impl`).
     extension_methods: RefCell<BTreeMap<String, Code>>,
+    /// The items in the bodies of the methods of the type being emitted (a witness struct or an
+    /// ADT class), emitted after the type in its module (see `hoist_locals`), with the modules they
+    /// are under. `None` outside a type.
+    hoisted_locals: RefCell<Option<Vec<(Vec<ItemInBody>, hir::Module)>>>,
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -115,6 +120,7 @@ impl<'db> CodeGenerator<'db> {
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             extension_methods: RefCell::new(BTreeMap::new()),
+            hoisted_locals: RefCell::new(None),
         }
     }
 }
@@ -300,6 +306,23 @@ impl<'db> CodeGenerator<'db> {
         impl_self = %impl_.self_ty(self.db).debug_display(self.db),
     ))]
     fn emit_witness_impl(&self, out: &mut Code, impl_: Impl) {
+        self.hoist_locals(out, |out| self.emit_witness_impl_inner(out, impl_))
+    }
+
+    /// Emits the items in the bodies of the methods that `emit` emits after it, not in the type it
+    /// emits: their C# names are those of their modules (`block_..` classes in the class of the
+    /// module), which do not have the type.
+    fn hoist_locals<R>(&self, out: &mut Code, emit: impl FnOnce(&mut Code) -> R) -> R {
+        let outer = self.hoisted_locals.replace(Some(vec![]));
+        let result = emit(out);
+        let hoisted = self.hoisted_locals.replace(outer).unwrap();
+        for (items, module) in hoisted {
+            self.deferred(out, &items, module);
+        }
+        result
+    }
+
+    fn emit_witness_impl_inner(&self, out: &mut Code, impl_: Impl) {
         let db = self.db;
         if !should_emit(impl_, db) {
             return;
@@ -410,6 +433,10 @@ impl<'db> CodeGenerator<'db> {
 
     #[tracing::instrument(skip(self, out), fields(adt = ?adt.debug_display(self.db)))]
     fn emit_adt_with_impls(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
+        self.hoist_locals(out, |out| self.emit_adt_with_impls_inner(out, adt, impls))
+    }
+
+    fn emit_adt_with_impls_inner(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
         let db = self.db;
         // the impls of the comparison traits without type parameters: the C# operators and
         // `Equals` / `CompareTo` call their witnesses (see `emit_cmp_operators`)

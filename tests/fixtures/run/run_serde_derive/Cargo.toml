@@ -1,0 +1,16 @@
+[package]
+name = "run_serde_derive"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# the version vrc-get-vpm uses, whose serde is transpiled to dotnet/r2CsRuntime/Serde/Generated.cs
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# not part of the transpiler workspace
+[workspace]

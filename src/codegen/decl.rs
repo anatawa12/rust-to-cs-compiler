@@ -424,7 +424,7 @@ impl<'db> CodeGenerator<'db> {
             }
             out.close_brace();
 
-            self.deferred(out, emitter.deferred(), f.module(self.db));
+            self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         } else {
             self.emit_function_signature(
                 out,
@@ -442,7 +442,7 @@ impl<'db> CodeGenerator<'db> {
             emitter.emit_function_body(eir_fn, out);
             out.close_brace();
 
-            self.deferred(out, emitter.deferred(), f.module(self.db));
+            self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         }
         out.blank_line();
     }
@@ -492,7 +492,22 @@ impl<'db> CodeGenerator<'db> {
         out.dedent();
     }
 
-    fn deferred(&self, out: &mut Code, deferred: &[ItemInBody], parent: hir::Module) {
+    /// The items in the body of a function: emitted after the type if it is in one (see
+    /// `hoist_locals`).
+    fn deferred_of_function(&self, out: &mut Code, deferred: &[ItemInBody], parent: hir::Module) {
+        match &mut *self.hoisted_locals.borrow_mut() {
+            Some(hoisted) => {
+                if !deferred.is_empty() {
+                    hoisted.push((deferred.to_vec(), parent));
+                }
+                return;
+            }
+            None => {}
+        }
+        self.deferred(out, deferred, parent);
+    }
+
+    pub(super) fn deferred(&self, out: &mut Code, deferred: &[ItemInBody], parent: hir::Module) {
         struct BlockModule {
             module: hir::Module,
             children: Vec<BlockModule>,
@@ -715,11 +730,16 @@ impl<'db> CodeGenerator<'db> {
 
         let source = self.eir_sem.source(c).unwrap();
 
-        let ty = self.rust_type_to_cs(&c.ty(db));
         let Some(name) = c.name(db) else {
-            out.wln("// unnamed const skipped");
+            // `const _: () = { .. };`: only the items in the block (the impls of serde_derive's
+            // expansions), as nothing reads the value
+            let eir_fn = self.eir_sem.lower(source.value.body().unwrap());
+            let mut emitter = EirEmitter::new(self, false, CsFunctionType::Normal);
+            emitter.emit_expr_as_stmt(&mut Code::new(), eir_fn);
+            self.deferred(out, emitter.deferred(), c.module(self.db));
             return;
         };
+        let ty = self.rust_type_to_cs(&c.ty(db));
         let name = names::const_name(name.as_str());
 
         let eir_fn = self.eir_sem.lower(source.value.body().unwrap());
