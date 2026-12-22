@@ -1,0 +1,6 @@
+# the attributes of the items of `injected_attrs` (read with the r2cs-attrs.toml of the repository)
+[run_items]
+"injected_attrs::{impl Skipped}" = ["r2cs_skip"]
+"injected_attrs::skipped" = ["r2cs_skip"]
+"injected_attrs::renamed" = ['r2cs_name_override = "m_RenamedByAttrs"']
+

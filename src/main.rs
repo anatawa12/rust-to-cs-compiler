@@ -82,7 +82,8 @@ struct Args {
     /// `core::clone::Clone`) with their modules, for writing the ex crates of std.
     dump_impls: Option<String>,
     /// The r2cs attributes to add to the items of the crates (`r2cs-attrs.toml` of this repository
-    /// by default; see `codegen::injected_attrs`).
+    /// by default; see `codegen::injected_attrs`). `r2cs-attrs.toml` next to the manifest is read
+    /// too.
     attrs: Option<String>,
 }
 
@@ -158,9 +159,23 @@ fn main() {
     );
     let db: &dyn HirDatabase = &db;
 
+    // the attributes for the registry crates (this repository's), and the ones of the transpiled
+    // workspace (`r2cs-attrs.toml` next to the manifest; the fixtures have them for their items)
     let attrs_path = (args.attrs.clone()).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs.toml").into());
-    let attrs_text = std::fs::read_to_string(&attrs_path).unwrap_or_else(|e| panic!("{attrs_path}: {e}"));
-    if let Err(errors) = hir::attach_db(db, || codegen::injected_attrs::load(db, &attrs_text)) {
+    let mut attrs_files = vec![attrs_path.clone()];
+    let manifest_dir = if manifest_path.is_dir() { manifest_path.as_path() } else { manifest_path.parent().unwrap() };
+    let local = manifest_dir.join("r2cs-attrs.toml");
+    let canonical = |p: &str| std::path::Path::new(p).canonicalize().ok();
+    if local.exists() && canonical(&local.to_string_lossy()) != canonical(&attrs_path) {
+        attrs_files.push(local.to_string_lossy().into_owned());
+    }
+    let attrs_files = (attrs_files.into_iter())
+        .map(|path| {
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+            (path, text)
+        })
+        .collect::<Vec<_>>();
+    if let Err(errors) = hir::attach_db(db, || codegen::injected_attrs::load(db, &attrs_files, &args.crate_name)) {
         for error in errors {
             eprintln!("error: {error}");
         }

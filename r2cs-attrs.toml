@@ -1,6 +1,8 @@
 # The r2cs attributes added to the items of the crates whose source this repository does not
 # change (the dependencies from the registry), by the crate name and the path of the item from the
-# crate root. See src/codegen/injected_attrs.rs for how the paths are written.
+# crate root. See src/codegen/injected_attrs.rs for how the paths are written. A path that names no
+# item is an error only when its crate is transpiled (the features of the other workspaces may
+# leave the item out). The fixtures have their own r2cs-attrs.toml, next to their Cargo.toml.
 
 # The iterators that are classes even if they implement `Iterator` (their `len` and `next_back`
 # are called). The ex crates of indexmap and serde_json have the attribute in their source.
@@ -27,12 +29,6 @@
 # `next_back` and `len` are called by its `Display` of `Path`
 [serde_path_to_error]
 "path::Segments" = ["r2cs_no_trait_first"]
-
-# the fixture of the attributes from this file (tests/fixtures/run/run_items)
-[run_items]
-"injected_attrs::{impl Skipped}" = ["r2cs_skip"]
-"injected_attrs::skipped" = ["r2cs_skip"]
-"injected_attrs::renamed" = ['r2cs_name_override = "m_RenamedByAttrs"']
 
 [serde_core]
 # not written in Rust (the ex crate threw too): hand-written in SerdeCore/Deserialize.cs
@@ -113,7 +109,15 @@
 "ser::impls::{impl Serialize for SocketAddrV4}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for SocketAddrV6}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for SocketAddrV6}" = ["r2cs_skip"]
-# the cells
+# `rc` / `sync` (behind serde's `rc` feature) and the cells
+"de::impls::{impl Deserialize for Rc<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for Rc<T>}" = ["r2cs_skip"]
+"de::impls::{impl Deserialize for Arc<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for Arc<T>}" = ["r2cs_skip"]
+"de::impls::{impl Deserialize for rc::Weak<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for rc::Weak<T>}" = ["r2cs_skip"]
+"de::impls::{impl Deserialize for sync::Weak<T>}" = ["r2cs_skip"]
+"ser::impls::{impl Serialize for sync::Weak<T>}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for RefCell<T>}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for RefCell<T>}" = ["r2cs_skip"]
 # `SystemTime`, the ranges and `Bound`

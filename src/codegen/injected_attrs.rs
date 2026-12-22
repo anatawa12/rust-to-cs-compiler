@@ -61,15 +61,44 @@ pub fn is_not_transpiled_source(file: HirFileId, range: TextRange) -> bool {
     (INJECTED.get()).is_some_and(|injected| injected.not_transpiled.contains(&(file, range)))
 }
 
-/// Reads the file and finds the items in the crates of the workspace. The paths of the crates
-/// that are not in the workspace are not looked at.
-pub fn load(db: &dyn HirDatabase, text: &str) -> Result<(), Vec<String>> {
-    let table: toml::Table = text.parse().map_err(|e| vec![format!("r2cs-attrs.toml: {e}")])?;
+/// Reads the files (named for the errors) and finds the items in the crates of the workspace. The
+/// paths of the crates that are not in the workspace are not looked at.
+///
+/// A path that names no item, or more than one, is an error only in the table of the crate that is
+/// transpiled (`transpiled`). The other crates are only dependencies, of the features of their
+/// workspace: `serde_core`'s impls for `Rc` are behind its `rc` feature, which the workspaces of
+/// exstd and of the fixtures do not enable. The paths are checked when `run-test.sh` transpiles
+/// the crate itself.
+pub fn load(db: &dyn HirDatabase, files: &[(String, String)], transpiled: &str) -> Result<(), Vec<String>> {
     let mut injected = Injected::default();
     let mut errors = vec![];
-    for (crate_name, items) in &table {
+    for (file, text) in files {
+        let table: toml::Table = match text.parse() {
+            Ok(table) => table,
+            Err(e) => {
+                errors.push(format!("{file}: {e}"));
+                continue;
+            }
+        };
+        load_table(db, file, &table, transpiled, &mut injected, &mut errors);
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    INJECTED.set(injected).map_err(|_| vec!["r2cs-attrs.toml is loaded twice".to_string()])
+}
+
+fn load_table(
+    db: &dyn HirDatabase,
+    file: &str,
+    table: &toml::Table,
+    transpiled: &str,
+    injected: &mut Injected,
+    errors: &mut Vec<String>,
+) {
+    for (crate_name, items) in table {
         let Some(items) = items.as_table() else {
-            errors.push(format!("r2cs-attrs.toml: `{crate_name}` is not a table"));
+            errors.push(format!("{file}: `{crate_name}` is not a table"));
             continue;
         };
         let crates = (hir::Crate::all(db).into_iter())
@@ -81,12 +110,12 @@ pub fn load(db: &dyn HirDatabase, text: &str) -> Result<(), Vec<String>> {
         for (path, attrs) in items {
             let Some(attrs) = attrs.as_array().and_then(|a| a.iter().map(|v| v.as_str()).collect::<Option<Vec<_>>>())
             else {
-                errors.push(format!("r2cs-attrs.toml: the attributes of `{crate_name}::{path}` are not strings"));
+                errors.push(format!("{file}: the attributes of `{crate_name}::{path}` are not strings"));
                 continue;
             };
             for attr in &attrs {
                 if let Err(e) = parse_attr(attr) {
-                    errors.push(format!("r2cs-attrs.toml: `{crate_name}::{path}`: {e}"));
+                    errors.push(format!("{file}: `{crate_name}::{path}`: {e}"));
                 }
             }
             // the item in one of the crates of the name (there are several versions of some)
@@ -99,7 +128,9 @@ pub fn load(db: &dyn HirDatabase, text: &str) -> Result<(), Vec<String>> {
                 }
             }
             if found.is_empty() {
-                errors.push(format!("r2cs-attrs.toml: `{crate_name}::{path}`: {}", messages.join("\n")));
+                if crate_name == transpiled {
+                    errors.push(format!("{file}: `{crate_name}::{path}`: {}", messages.join("\n")));
+                }
                 continue;
             }
             let not_transpiled = attrs.iter().any(|a| matches!(*a, "r2cs_skip" | "r2cs_native"));
@@ -112,10 +143,6 @@ pub fn load(db: &dyn HirDatabase, text: &str) -> Result<(), Vec<String>> {
             }
         }
     }
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    INJECTED.set(injected).map_err(|_| vec!["r2cs-attrs.toml is loaded twice".to_string()])
 }
 
 /// The attribute as the meta of an attribute in source (`r2cs_name_override = "Name"`).

@@ -326,7 +326,7 @@ pub fn test_erased_in_impl() {
     assert!(seq.end() == Err(Remaining(2)));
 }
 
-// items that r2cs-attrs.toml (of this repository) gives r2cs attributes to
+// items that r2cs-attrs.toml (of this fixture, next to Cargo.toml) gives r2cs attributes to
 pub mod injected_attrs {
     pub struct Skipped;
 
