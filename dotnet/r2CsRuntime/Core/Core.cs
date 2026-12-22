@@ -118,17 +118,6 @@ public static partial class crt_Core
                 }
             }
 
-            public class s_AtomicBool
-            {
-                private bool m_value;
-                private s_AtomicBool(bool value) => m_value = value;
-
-                public static s_AtomicBool m_New(bool value) => new s_AtomicBool(value);
-
-                public bool m_Load(s_Ordering ordering) => Volatile.Read(ref m_value);
-                public void m_Store(bool value, s_Ordering ordering) => Volatile.Write(ref m_value, value);
-            }
-
             [Union]
             public class s_Ordering
             {
@@ -139,40 +128,6 @@ public static partial class crt_Core
                 public sealed class v_Relaxed
                 {
                     public static s_Ordering instance = new v_Relaxed();
-                }
-            }
-        }
-    }
-
-    // TODO: this is async internal. remove them
-    public static class mod_Task
-    {
-        public static class mod_Wake
-        {
-            public class s_Context
-            {
-            }
-        }
-
-        public static class mod_Poll
-        {
-            [Union]
-            public class s_Poll<T>
-            {
-                private object _value;
-                public object Value => _value;
-
-                public s_Poll(v_Ready value) => _value = value;
-                public class v_Ready
-                {
-                    public required T f_0;
-                    public static s_Poll<T> ctor(T f_0) => new v_Ready { f_0 = f_0 };
-                }
-
-                public s_Poll(v_Pending value) => _value = value;
-                public class v_Pending
-                {
-                    public readonly static s_Poll<T> instance = new v_Pending {};
                 }
             }
         }
@@ -241,24 +196,3 @@ public static class ArrayExt
     }
 }
 
-public static class StringExt
-{
-    private static UTF8Encoding UTF8 = new UTF8Encoding(false);
-
-    extension(string self)
-    {
-        public static string m_From(string _) => _;
-        public static string m_From(RustStr str) => str.ToString();
-        public static string m_New(RustStr str) => str.ToString();
-        public static string m_WithCapacity(nuint cap) => "";
-        public string m_AsOsStr() => self;
-
-
-        public nuint m_Len() => (nuint)UTF8.GetByteCount(self);
-        public RustStr m_ToStringLossy() => ((crt_Alloc.mod_String.s_String)self).m_AsStr(); // Since Cow is mapped to str
-        public string m_ToString() => self;
-        public string m_Clone() => self;
-        public bool m_EndsWith(RustStr other) => self.EndsWith(other.ToString(), StringComparison.Ordinal);
-        public bool m_StartsWith(RustStr other) => self.StartsWith(other.ToString(), StringComparison.Ordinal);
-    }
-}
