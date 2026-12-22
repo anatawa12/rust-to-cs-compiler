@@ -180,3 +180,27 @@ impl<T, V: crate::iter::traits::collect::FromIterator<T>>
         Option::None
     }
 }
+
+// `None` is less than `Some`, as the derive of the real `Option` (whose variants are in that order).
+// The traits of the real core, as the derives of `PartialEq` and `Eq` above implement
+impl<T: core::cmp::PartialOrd> core::cmp::PartialOrd for Option<T> {
+    fn partial_cmp(&self, other: &Option<T>) -> core::option::Option<core::cmp::Ordering> {
+        match (self, other) {
+            (Option::Some(a), Option::Some(b)) => core::cmp::PartialOrd::partial_cmp(a, b),
+            (Option::Some(_), Option::None) => core::option::Option::Some(core::cmp::Ordering::Greater),
+            (Option::None, Option::Some(_)) => core::option::Option::Some(core::cmp::Ordering::Less),
+            (Option::None, Option::None) => core::option::Option::Some(core::cmp::Ordering::Equal),
+        }
+    }
+}
+
+impl<T: core::cmp::Ord> core::cmp::Ord for Option<T> {
+    fn cmp(&self, other: &Option<T>) -> core::cmp::Ordering {
+        match (self, other) {
+            (Option::Some(a), Option::Some(b)) => core::cmp::Ord::cmp(a, b),
+            (Option::Some(_), Option::None) => core::cmp::Ordering::Greater,
+            (Option::None, Option::Some(_)) => core::cmp::Ordering::Less,
+            (Option::None, Option::None) => core::cmp::Ordering::Equal,
+        }
+    }
+}

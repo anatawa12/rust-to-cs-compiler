@@ -2,6 +2,7 @@
 //! used by the transpiled crates.
 
 use crate::ser::{Error, Serialize, Serializer};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 macro_rules! primitive_impl {
@@ -95,7 +96,34 @@ impl Serialize for () {
     }
 }
 
-// TODO: HashMap, as in de/impls.rs
+// `map_impl!` of serde. `HashMap` has no hasher parameter, as in de/impls.rs
+impl<K, V> Serialize for BTreeMap<K, V>
+where
+    K: Serialize,
+    V: Serialize,
+{
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_map(self)
+    }
+}
+
+impl<K, V> Serialize for HashMap<K, V>
+where
+    K: Serialize,
+    V: Serialize,
+{
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_map(self)
+    }
+}
 
 impl<'a, T> Serialize for &'a T
 where

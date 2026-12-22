@@ -99,6 +99,9 @@ public static class IteratorExt
             while (inner.MoveNext()) yield return map(inner.Current);
         }
 
+        // the C# enumerators keep returning `false` from `MoveNext` at the end
+        public IEnumerator<T> m_Fuse() => self;
+
         public IEnumerator<(nuint, T)> m_Enumerate()
         {
             nuint index = 0;

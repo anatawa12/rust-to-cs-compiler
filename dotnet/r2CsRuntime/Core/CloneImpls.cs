@@ -20,6 +20,16 @@ public static partial class crt_Core
         }
     }
 
+    public static partial class mod_Marker
+    {
+        // `impl<T: ?Sized> Clone for PhantomData<T>` (`PhantomData` is hand-written)
+        public struct Impl_Core_Clone_Clone_for_PhantomData_T<P_T> : crt_Core.mod_Clone.t_Clone<s_PhantomData<P_T>>
+        {
+            public s_PhantomData<P_T> m_Clone(s_PhantomData<P_T> self) => self;
+            public void m_CloneFrom(s_PhantomData<P_T> self, s_PhantomData<P_T> source) { }
+        }
+    }
+
     public static partial class mod_Num
     {
         public static partial class mod_Nonzero

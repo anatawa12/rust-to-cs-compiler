@@ -104,7 +104,8 @@ impl<'db> TypeExt<'db> for Type<'db> {
         let mut aliases = vec![];
 
         while let Some((self_ty, generics, alias)) = cur.as_associated_type() {
-            aliases.push((alias, generics));
+            // the arguments of the trait, without `Self` (`self_ty`)
+            aliases.push((alias, generics.into_iter().skip(1).collect()));
             cur = self_ty;
         }
 
@@ -195,93 +196,6 @@ impl TypeParamExt for hir::TypeParam {
                         }
                         Either::Right(t) => {
                             return Either::Right(t);
-                        }
-                    }
-                }
-
-                // In cae of ADTs, there are some cases all impls (except for few 'wrapper' impls)
-                // use same bounds for the type. We add them
-                // TODO: decide whether to remove this inference. It gives the classes type
-                // parameters of associated types that their fields do not use
-                // (`s_MapKeyVisitor<P_T, P_T_Value>`), which the callers cannot name. To try
-                // without it, set `R2CS_NO_ADT_INFER` (temporary).
-                if let GenericDef::Adt(adt) = self.parent(db)
-                    && std::env::var_os("R2CS_NO_ADT_INFER").is_none()
-                {
-                    let _scop = tracing::info_span!("adt", adt = %adt.debug_display(db)).entered();
-
-                    let mut impl_bounds = vec![];
-                    let adt_as_def = self.parent(db);
-                    let mut bounds_set = None;
-
-                    let lang_items = LangItems::new(db, adt.krate(db));
-                    for &impl_ in adt.impls(db) {
-                        if let Some((impl_adt, impl_self_args)) =
-                            impl_.self_ty(db).as_adt_with_args()
-                            && !impl_.is_builtin_derive()
-                            && impl_adt == adt
-                            && impl_.trait_(db).is_none_or(|trait_| {
-                                Some(trait_) != lang_items.Debug()
-                                    && Some(trait_) != lang_items.Clone()
-                                    && Some(trait_) != lang_items.Default()
-                            })
-                            && adt_as_def.params0(db).len() == impl_self_args.len()
-                            && let Some(impl_args_maps_adt) =
-                                adt.map_generics_to_impl_generics(impl_, &impl_self_args, db)
-                            && let Some(type_param) = impl_self_args[self.param_index(db)]
-                                .as_ref()
-                                .unwrap()
-                                .as_type_param(db)
-                        {
-                            let t_as_impl = t.instantiate(db, impl_self_args.into_iter().flatten());
-
-                            match type_param.trait_bounds_of_nested_type_with_args(&t_as_impl, db) {
-                                Either::Right(projection) => {
-                                    impl_bounds.push(Either::Right(projection));
-                                }
-                                Either::Left(mut this_impl_bounds) => {
-                                    if !this_impl_bounds.is_empty() {
-                                        // impl types.
-                                        let impl_args_maps_adt = impl_args_maps_adt
-                                            .into_iter()
-                                            .flatten()
-                                            .collect::<Vec<_>>();
-                                        for (_, args) in &mut this_impl_bounds {
-                                            for ty in args {
-                                                *ty = ty.instantiate(db, &impl_args_maps_adt);
-                                            }
-                                        }
-                                    }
-                                    let bounds_set = bounds_set.get_or_insert_with(|| {
-                                        traits
-                                            .iter()
-                                            .map(|&(t, ref types)| (t, TyEq::wrap(types)))
-                                            .collect::<HashSet<_>>()
-                                    });
-                                    this_impl_bounds.retain(|&(t, ref types)| {
-                                        !bounds_set.contains(&(t, TyEq::wrap(types)))
-                                    });
-                                    if !this_impl_bounds.is_empty()
-                                        && !(this_impl_bounds.iter())
-                                            .all(|&(t, _)| Some(t) == lang_items.Default())
-                                    {
-                                        impl_bounds.push(Either::Left(this_impl_bounds));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if !impl_bounds.is_empty() && impl_bounds.iter().all(|x| x.is_left()) {
-                        let first = (impl_bounds[0].as_ref().unwrap_left().iter())
-                            .map(|&(t, ref types)| (t, TyEq::wrap(types)))
-                            .collect::<HashSet<_>>();
-                        if impl_bounds.iter().skip(1).all(|bound| {
-                            let as_set = (bound.as_ref().unwrap_left().iter())
-                                .map(|&(t, ref types)| (t, TyEq::wrap(types)))
-                                .collect::<HashSet<_>>();
-                            as_set == first
-                        }) {
-                            traits.extend(impl_bounds.swap_remove(0).unwrap_left())
                         }
                     }
                 }

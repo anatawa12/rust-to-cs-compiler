@@ -25,6 +25,12 @@ pub trait TypeExt<'db> {
     fn with_owner(&self, owner: impl Into<hir::GenericDef>) -> Self;
     /// The type with the owner of `other`, whose type parameters it refers to.
     fn with_owner_of(&self, other: &Self) -> Self;
+    /// Whether the type parameters of `self` and `other` are of the same generic definition (or
+    /// either has none), so that they can be put in one type.
+    fn owner_unifies_with(&self, other: &Self) -> bool;
+    /// The number of the type parameters of the generic definition of the type parameters of
+    /// `self`, with those of its parents (0 if it has none).
+    fn owner_type_param_count(&self, db: &'db dyn HirDatabase) -> usize;
 
     /// `hir::Type::normalize_trait_assoc_type`, keeping the owner of `self`: hir gives the result
     /// the owner of the alias, so the type parameters of `self` in it are read as the parameters of
@@ -96,6 +102,31 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
 
     fn with_owner_of(&self, other: &Self) -> Self {
         Self::from_ty_owner(self.ns_ty(), other.owner_id())
+    }
+
+    fn owner_type_param_count(&self, db: &'db dyn HirDatabase) -> usize {
+        let TypeOwnerId::GenericDefId(def) = self.owner_id() else {
+            return 0;
+        };
+        let interner = DbInterner::new_no_crate(db);
+        let mut count = 0;
+        GenericArgs::for_item(interner, def.into(), |_, id, _, _| {
+            if let GenericParamId::TypeParamId(_) = id {
+                count += 1;
+            }
+            GenericArg::error_from_id(interner, id)
+        });
+        count
+    }
+
+    fn owner_unifies_with(&self, other: &Self) -> bool {
+        use crate::internal::TypeOwnerId;
+        match (self.owner_id(), other.owner_id()) {
+            (TypeOwnerId::NoParams(_), _) | (_, TypeOwnerId::NoParams(_)) => true,
+            (TypeOwnerId::GenericDefId(a), TypeOwnerId::GenericDefId(b)) => a == b,
+            (TypeOwnerId::BuiltinDeriveImplId(a), TypeOwnerId::BuiltinDeriveImplId(b)) => a == b,
+            _ => false,
+        }
     }
 
     fn normalize_assoc(

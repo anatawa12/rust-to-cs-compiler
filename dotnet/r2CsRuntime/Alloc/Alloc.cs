@@ -4,9 +4,9 @@ namespace VrcGetVpm;
 
 public static partial class crt_Alloc
 {
-    public static class mod_Collections
+    public static partial class mod_Collections
     {
-        public static class mod_VecDeque
+        public static partial class mod_VecDeque
         {
             public partial struct Impl_Core_Iter_Traits_Collect_FromIterator_T_for_VecDeque_T<P_T>
                 : crt_Core.mod_Iter.mod_Traits.mod_Collect.t_FromIterator<s_VecDeque<P_T>, P_T>

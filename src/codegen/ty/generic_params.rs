@@ -415,8 +415,24 @@ pub fn resolve_cs_type_param_source<'db>(
                 ref generics,
             } in aliases
             {
+                // the arguments of the trait (`E` of `T: IntoDeserializer<'de, E>`) are in the
+                // generics of the declaration: instantiate them as the type parameter is. Those of
+                // the bounds of a method of the impl have the owner of the method, which has more
+                // type parameters; the parameters of the impl in them are the same as those of
+                // the type parameter
+                let generics = (generics.iter())
+                    .map(|generic| {
+                        if generic.owner_unifies_with(&ty) {
+                            generic.clone()
+                        } else if generic.owner_type_param_count(db) == generic_types.len() {
+                            generic.instantiate(db, generic_types)
+                        } else {
+                            generic.with_owner_of(&ty)
+                        }
+                    })
+                    .collect::<Vec<_>>();
                 ty = ty
-                    .normalize_assoc(db, generics, alias)
+                    .normalize_assoc(db, &generics, alias)
                     .unwrap_or_else(|| {
                         panic!(
                             "Unable to resolve {}::{} of {} with {:?}",

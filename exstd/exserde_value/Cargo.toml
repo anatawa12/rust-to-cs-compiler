@@ -1,0 +1,8 @@
+[package]
+name = "exserde_value"
+version = "0.1.0"
+edition = "2018"
+
+[dependencies]
+# exserde_core, not the real serde_core: `SeqDeserializer` differs from the real one (see its comment)
+serde_core = { package = "exserde_core", path = "../exserde_core" }
