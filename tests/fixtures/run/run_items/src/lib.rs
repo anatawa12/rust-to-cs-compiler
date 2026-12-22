@@ -331,7 +331,7 @@ pub mod injected_attrs {
     pub struct Skipped;
 
     // `r2cs_skip`: a cfg on the OS is not reported in an item that is not transpiled
-    #[cfg(any(unix, windows))]
+    #[cfg_attr(windows, allow(dead_code))]
     impl Skipped {
         pub fn on_this_os() -> bool {
             true

@@ -51,30 +51,34 @@ pub fn mentions_os(expr: &CfgExpr) -> bool {
     }
 }
 
-fn collect_os_atoms<'a>(expr: &'a CfgExpr, atoms: &mut Vec<&'a CfgAtom>) {
-    match expr {
-        CfgExpr::Invalid => {}
-        CfgExpr::Atom(atom) => {
-            if is_os_atom(atom) && !atoms.contains(&atom) {
-                atoms.push(atom);
-            }
-        }
-        CfgExpr::All(exprs) | CfgExpr::Any(exprs) => exprs.iter().for_each(|x| collect_os_atoms(x, atoms)),
-        CfgExpr::Not(expr) => collect_os_atoms(expr, atoms),
+/// The OSes that the C# output runs on: `(unix, target_os)`. `target_family` is `unix` or
+/// `windows`, as the flags.
+const OSES: &[(bool, &str)] = &[(false, "windows"), (true, "linux"), (true, "macos")];
+
+/// The value of the atom on the OS (`unix`, `target_os`), or `None` if it is not an atom on the OS.
+fn os_atom_value(atom: &CfgAtom, (unix, os): (bool, &str)) -> Option<bool> {
+    let family = if unix { "unix" } else { "windows" };
+    match atom {
+        CfgAtom::Flag(flag) => match flag.as_str() {
+            "unix" => Some(unix),
+            "windows" => Some(!unix),
+            _ => None,
+        },
+        CfgAtom::KeyValue { key, value } => match key.as_str() {
+            "target_os" => Some(value.as_str() == os),
+            "target_family" => Some(value.as_str() == family),
+            _ => None,
+        },
     }
 }
 
-/// The value of the predicate on every OS: the same whatever its atoms on the OS are
-/// (`all(windows, not(r2cs))` is false when transpiling), or `None` if it depends on them.
+/// The value of the predicate on every OS that the C# output runs on (Windows, Linux and macOS):
+/// the same on all of them (`any(unix, windows)` is true, and `all(windows, not(r2cs))` false when
+/// transpiling), or `None` if it depends on the OS.
 pub fn value_on_every_os(expr: &CfgExpr, options: &CfgOptions) -> Option<bool> {
-    let mut atoms = vec![];
-    collect_os_atoms(expr, &mut atoms);
     let mut value = None;
-    for bits in 0..(1u32 << atoms.len()) {
-        let result = expr.fold(&|atom| match atoms.iter().position(|x| *x == atom) {
-            Some(index) => bits & (1 << index) != 0,
-            None => options.check_atom(atom),
-        })?;
+    for &os in OSES {
+        let result = expr.fold(&|atom| os_atom_value(atom, os).unwrap_or_else(|| options.check_atom(atom)))?;
         match value {
             None => value = Some(result),
             Some(v) if v != result => return None,

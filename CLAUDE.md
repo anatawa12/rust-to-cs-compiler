@@ -88,7 +88,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 変換時は `cfg(r2cs)` が有効になる。変換の挙動を制御する属性は `#[cfg_attr(r2cs, ...)]` で付ける。属性を追加・変更したらこの一覧も更新すること。
 
-OS の cfg (`windows`、`unix`、`target_os`、`target_family`) は、変換を走らせるホストでは決めない (C# の出力はどの OS でも動くため。`src/codegen/os_cfg.rs`)。`cfg!(..)` は実行時の判定 (`Cfg.IsWindows()` など、`r2CsRuntime/Cfg.cs`) になり、OS 以外の atom は crate の cfg で決まる。`#[cfg(..)]`、`#[cfg_attr(..)]`、`cfg_select!` で OS によって変わるものは `r2cs_unsupported_os_cfg` で報告するので、`if cfg!(..)` で書くか `r2cs_native` にする。`#[cfg(all(windows, not(r2cs)))]` のように、変換時にどの OS でも同じ値になるものは報告しない。
+OS の cfg (`windows`、`unix`、`target_os`、`target_family`) は、変換を走らせるホストでは決めない (C# の出力はどの OS でも動くため。`src/codegen/os_cfg.rs`)。`cfg!(..)` は実行時の判定 (`Cfg.IsWindows()` など、`r2CsRuntime/Cfg.cs`) になり、OS 以外の atom は crate の cfg で決まる。`#[cfg(..)]`、`#[cfg_attr(..)]`、`cfg_select!` で OS によって変わるものは `r2cs_unsupported_os_cfg` で報告するので、`if cfg!(..)` で書くか `r2cs_native` にする。C# の出力が動く OS (Windows、Linux、macOS) のどれでも同じ値になるもの (`#[cfg(all(windows, not(r2cs)))]` や `#[cfg(any(unix, windows))]`) は報告しない。
 
 - `#[cfg(not(r2cs))]`: 変換対象から外す。
 - `r2cs_skip`: item を出力しない (OS の cfg も報告しない)。`cfg(not(r2cs))` と違い ra からは見えるので、それを使うコードは Rust では通り、C# のビルドで失敗する。主に `r2cs-attrs.toml` で使う。

@@ -87,3 +87,10 @@ pub fn hand_written() -> &'static str {
 // not reported: false when transpiling, on every OS
 #[cfg(all(windows, not(r2cs)))]
 pub const WINDOWS_ONLY: u32 = 1;
+
+// not reported: the C# output runs on Windows, Linux and macOS, which are all one of these
+#[cfg(any(unix, windows))]
+pub const ON_EVERY_OS: u32 = 1;
+
+#[cfg(target_os = "linux")] //~ ERROR r2cs_unsupported_os_cfg
+pub const LINUX_ONLY: u32 = 1;
