@@ -180,6 +180,17 @@ public partial struct Slice<T> : IEnumerable<T>
             (nuint)(subslice._offset - this._offset), (nuint)(subsliceEnd - this._offset)));
     }
 
+    // TODO: `T: PartialEq` of `<[T]>::contains` is not passed as a witness, as the witnesses of the
+    // methods of the built-in types (hand-written) are not; compared by `Equals` as `m_StartsWith`
+    public bool m_Contains(T x)
+    {
+        for (var i = 0; i < Length; i++)
+        {
+            if (Equals(x, At(i))) return true;
+        }
+        return false;
+    }
+
     public bool m_StartsWith(Slice<T> slice)
     {
         if (slice.Length > Length) return false;

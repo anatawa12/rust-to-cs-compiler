@@ -1,7 +1,7 @@
 //! `Error` and the deserializers that serde_json and the real serde (the facade) use: of `u64`
 //! (`primitive_deserializer!` of serde for `u64` only), strings (`StrDeserializer`,
-//! `StringDeserializer`, `CowStrDeserializer`) and bytes (`BytesDeserializer`,
-//! `BorrowedBytesDeserializer`). The others of serde (`MapDeserializer`, ...) are not used yet.
+//! `StringDeserializer`, `CowStrDeserializer`), bytes (`BytesDeserializer`,
+//! `BorrowedBytesDeserializer`) and `SeqAccess` (`SeqAccessDeserializer`). The others of serde (`MapDeserializer`, ...) are not used yet.
 use crate::de;
 use crate::ser;
 use std::error;
@@ -591,6 +591,52 @@ impl<'de, E> Debug for BorrowedBytesDeserializer<'de, E> {
     }
 }
 
+
+/// A deserializer holding a `SeqAccess`.
+#[derive(Clone, Debug)]
+pub struct SeqAccessDeserializer<A> {
+    seq: A,
+}
+
+impl<A> SeqAccessDeserializer<A> {
+    /// Construct a new `SeqAccessDeserializer<A>`.
+    pub fn new(seq: A) -> Self {
+        SeqAccessDeserializer { seq }
+    }
+}
+
+impl<'de, A> de::Deserializer<'de> for SeqAccessDeserializer<A>
+where
+    A: de::SeqAccess<'de>,
+{
+    type Error = A::Error;
+
+    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    where
+        V: de::Visitor<'de>,
+    {
+        visitor.visit_seq(self.seq)
+    }
+
+    forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf option unit unit_struct newtype_struct seq tuple
+        tuple_struct map struct enum identifier ignored_any
+    }
+}
+
+impl<'de, A> IntoDeserializer<'de, A::Error> for SeqAccessDeserializer<A>
+where
+    A: de::SeqAccess<'de>,
+{
+    type Deserializer = Self;
+
+    fn into_deserializer(self) -> Self {
+        self
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
 
 mod private {
     use std::marker::PhantomData;

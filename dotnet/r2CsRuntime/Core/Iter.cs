@@ -33,6 +33,16 @@ public static class IteratorExt
             ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(self.Current)
             : crt_Core.mod_Option.s_Option<T>.v_None.instance;
 
+        // the iterator itself, as an `IEnumerator` is a reference
+        public IEnumerator<T> m_ByRef() => self;
+
+        public nuint m_Count()
+        {
+            nuint count = 0;
+            while (self.MoveNext()) count++;
+            return count;
+        }
+
         // adapters
 
         public IEnumerator<T> m_Skip(nuint n)

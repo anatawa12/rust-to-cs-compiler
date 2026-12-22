@@ -115,6 +115,16 @@ mod partial_eq {
     }
 }
 
+impl<T: Clone> From<&[T]> for Vec<T> {
+    fn from(s: &[T]) -> Vec<T> {
+        let mut vec = Vec::<T>::new();
+        for value in s.iter() {
+            vec.push(value.clone());
+        }
+        vec
+    }
+}
+
 impl<T> FromIterator<T> for Vec<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Vec<T> {
         let mut result = Vec::<T>::new();
