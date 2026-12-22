@@ -5,3 +5,4 @@ pub mod ffi;
 pub mod fs;
 pub mod hash;
 pub mod path;
+pub mod process;
