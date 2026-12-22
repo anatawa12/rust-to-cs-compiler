@@ -1498,11 +1498,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             {
                                 let outer_type = self.eir_sem.type_of_expr(expr);
                                 let inner_type = self.eir_sem.type_of_expr(prefix_expr.expr());
+                                // the type of `*x` itself: its own adjustment (a coercion
+                                // where it is used) is applied by the use
                                 hir::TypeInfo {
-                                    adjusted: Some(
-                                        outer_type.adjusted.unwrap_or(outer_type.original),
-                                    )
-                                    .take_if(|adjusted| adjusted != &inner_type.original),
+                                    adjusted: Some(outer_type.original)
+                                        .take_if(|adjusted| adjusted != &inner_type.original),
                                     original: inner_type.original,
                                 }
                             },

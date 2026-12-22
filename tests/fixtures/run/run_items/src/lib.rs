@@ -746,3 +746,14 @@ pub fn test_vec_eq_array() {
     let names = vec!["a".to_string()];
     assert!(names == ["a"]);
 }
+
+// `*x` coerced where it is used (`&&[i32; 2]` deref to `&[i32; 2]`, then unsized to `&[i32]`)
+fn first_through_ref(values: &&[i32; 2]) -> i32 {
+    let slice: &[i32] = *values;
+    slice[0]
+}
+
+#[cfg_attr(test, test)]
+pub fn test_deref_then_coerce() {
+    assert!(first_through_ref(&&[4, 5]) == 4);
+}
