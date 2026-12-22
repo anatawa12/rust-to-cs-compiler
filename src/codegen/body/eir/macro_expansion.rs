@@ -1,6 +1,6 @@
 use crate::codegen::body::eir::LowerToEirCtx;
 use crate::codegen::body::{EirSemantics, SyntheticInfo, SyntheticResolution, eir};
-use crate::codegen::item_exclusion;
+use crate::codegen::{item_exclusion, os_cfg};
 use ide_db::FxHashMap;
 use itertools::{Either, Itertools};
 use std::iter;
@@ -92,7 +92,11 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
         };
         let tt = macro_call.token_tree().unwrap();
 
-        if self.should_inline_macro(macro_call) {
+        if Some(macro_) == self.eir_sem.lang_items.cfg_select() && os_cfg::cfg_select_mentions_os(&tt) {
+            // expanded to the arm of the OS of the machine that transpiles, for the types
+            os_cfg::report("`cfg_select!`", self.eir_sem.location(macro_call));
+            self.inline_expr_macro(macro_expr, macro_call)
+        } else if self.should_inline_macro(macro_call) {
             self.inline_expr_macro(macro_expr, macro_call)
         } else if Some(macro_) == self.eir_sem.lang_items.unreachable() {
             // the messages are the ones of Rust std
@@ -223,19 +227,21 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
                 node_info: eir::NodeInfo::Ast(macro_expr.into()),
             }))
         } else if Some(macro_) == self.eir_sem.lang_items.cfg() {
-            let tt_as_str = tt.syntax().to_string();
-            if tt_as_str == "(windows)" {
-                From::from(new_eir_node!(eir::CallExpr {
-                    expr: raw_code_expr!("Cfg.IsWindows"),
-                    arg_list: new_eir_node!(eir::ArgList {
-                        args: eir_children![],
-                        node_info: eir::NodeInfo::None,
-                    }),
-                    node_info: eir::NodeInfo::Ast(macro_expr.into()),
-                }))
-            } else {
-                panic!("Unsupported cfg expression: {}", tt_as_str);
-            }
+            // the atoms on the OS at run time, the others of the crate (see `os_cfg`)
+            let krate = (self.eir_sem.krate_of(macro_call.syntax()))
+                .unwrap_or_else(|| panic!("no crate of cfg! at {}", self.eir_sem.location(macro_call)));
+            let expr = os_cfg::parse_cfg_macro_arg(&tt);
+            let cs = os_cfg::runtime_cs(&expr, krate.cfg(self.eir_sem.db))
+                .unwrap_or_else(|| panic!("Unsupported cfg expression: {} at {}", tt.syntax(), self.eir_sem.location(macro_call)));
+            // a call, for the type of the expression (of `cfg!(..)`)
+            From::from(new_eir_node!(eir::CallExpr {
+                expr: raw_code_expr!("Cfg.Of"),
+                arg_list: new_eir_node!(eir::ArgList {
+                    args: eir_children![raw_code_expr!("{}", cs)],
+                    node_info: eir::NodeInfo::None,
+                }),
+                node_info: eir::NodeInfo::Ast(macro_expr.into()),
+            }))
         } else if Some(macro_) == self.eir_sem.lang_items.lazy_static() {
             // TODO? consider generating static initializer pattern?
             let parser = &mut MacroParser::new(self.eir_sem, &tt);

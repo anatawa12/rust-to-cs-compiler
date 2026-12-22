@@ -454,9 +454,10 @@ fn first_over(values: &[u32], limit: u32) -> Option<u32> {
     }
 }
 
+// expanded with the cfg of the crate (one on the OS is reported: see ui_unsupported)
 fn line_end() -> &'static str {
     cfg_select! {
-        windows => { "\r\n" }
+        feature = "crlf" => { "\r\n" }
         _ => { "\n" }
     }
 }
@@ -465,5 +466,21 @@ fn line_end() -> &'static str {
 pub fn test_loop_value_and_cfg_select() {
     assert!(first_over(&[1, 5, 3, 9], 4) == Some(5));
     assert!(first_over(&[1, 2], 4).is_none());
-    assert!(line_end().len() >= 1);
+    assert!(line_end() == "\n");
+}
+
+// `cfg!` on the OS is checked at run time; the other atoms are those of the crate
+#[cfg_attr(test, test)]
+pub fn test_cfg_macro() {
+    let eol = if cfg!(windows) { "\r\n" } else { "\n" };
+    assert!(eol.ends_with('\n'));
+    assert!(cfg!(windows) != cfg!(unix));
+    assert!(cfg!(any(windows, unix)));
+    assert!(cfg!(all(unix, not(windows))) == cfg!(unix));
+    assert!(cfg!(target_family = "windows") == cfg!(windows));
+    assert!(!(cfg!(target_os = "macos") && cfg!(target_os = "linux")));
+    if cfg!(any(target_os = "macos", target_os = "linux")) {
+        assert!(cfg!(unix));
+    }
+    assert!(!cfg!(feature = "crlf"));
 }

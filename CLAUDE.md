@@ -85,6 +85,8 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 変換時は `cfg(r2cs)` が有効になる。変換の挙動を制御する属性は `#[cfg_attr(r2cs, ...)]` で付ける。属性を追加・変更したらこの一覧も更新すること。
 
+OS の cfg (`windows`、`unix`、`target_os`、`target_family`) は、変換を走らせるホストでは決めない (C# の出力はどの OS でも動くため。`src/codegen/os_cfg.rs`)。`cfg!(..)` は実行時の判定 (`Cfg.IsWindows()` など、`r2CsRuntime/Cfg.cs`) になり、OS 以外の atom は crate の cfg で決まる。`#[cfg(..)]`、`#[cfg_attr(..)]`、`cfg_select!` で OS によって変わるものは `r2cs_unsupported_os_cfg` で報告するので、`if cfg!(..)` で書くか `r2cs_native` にする。`#[cfg(all(windows, not(r2cs)))]` のように、変換時にどの OS でも同じ値になるものは報告しない。
+
 - `#[cfg(not(r2cs))]`: 変換対象から外す。
 - `r2cs_native`: 中身を変換せず、`dotnet/r2CsNative/` などに手書きする (型は空の `partial class` だけ出力される)。witness trait の impl に付けると、その witness の struct を出力しない。
 - `r2cs_inline`: マクロに付けると、専用の変換より先に、呼び出し箇所で展開して変換する。宣言マクロは付けなくても、専用の変換 (`vec!`、`format!`、log など、`src/codegen/body/eir/macro_expansion.rs`) がなければ展開する。

@@ -9,3 +9,7 @@ path = "src/lib.rs"
 
 # not part of the transpiler workspace
 [workspace]
+
+[features]
+# never enabled: a cfg that is not on the OS
+crlf = []

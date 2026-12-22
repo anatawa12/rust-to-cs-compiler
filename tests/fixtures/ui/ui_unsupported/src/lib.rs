@@ -34,3 +34,47 @@ pub fn continue_in_expression(values: &[Option<i32>]) -> i32 {
     }
     sum
 }
+
+// cfgs on the OS are of the machine that transpiles, but the C# output runs on every OS
+pub fn line_end() -> &'static str {
+    cfg_select! { //~ ERROR r2cs_unsupported_os_cfg
+        windows => "\r\n",
+        _ => "\n",
+    }
+}
+
+#[cfg(windows)] //~ ERROR r2cs_unsupported_os_cfg
+pub fn windows_only() {}
+
+pub struct Flags {
+    #[cfg(unix)] //~ ERROR r2cs_unsupported_os_cfg
+    pub mode: u32,
+}
+
+pub fn statement() -> u32 {
+    let mut flags = 0;
+    #[cfg(target_os = "macos")] //~ ERROR r2cs_unsupported_os_cfg
+    {
+        flags = 1;
+    }
+    flags
+}
+
+// not reported: not transpiled
+#[cfg(not(r2cs))]
+pub fn native_only() {
+    #[cfg(windows)]
+    fn inner() {}
+}
+
+#[cfg_attr(r2cs, r2cs_native)]
+pub fn hand_written() -> &'static str {
+    cfg_select! {
+        windows => "\r\n",
+        _ => "\n",
+    }
+}
+
+// not reported: false when transpiling, on every OS
+#[cfg(all(windows, not(r2cs)))]
+pub const WINDOWS_ONLY: u32 = 1;

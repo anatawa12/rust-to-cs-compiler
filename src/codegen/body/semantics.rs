@@ -134,6 +134,28 @@ impl<'db> EirSemantics<'db> {
 
 /// EirSemantics Specific: We provide a way to show location of several nodes, including ast nodes.
 impl<'db> EirSemantics<'db> {
+    /// The syntax of the items of the module, from the tree of these semantics (for locations):
+    /// the file of a file module, the inline module (`mod m { .. }`), or none for a block.
+    pub fn module_items_root(&self, module: hir::Module) -> Option<syntax::SyntaxNode> {
+        use syntax::AstNode;
+        let source = module.definition_source(self.db);
+        let root = self.hir.parse_or_expand(source.file_id);
+        match source.value {
+            hir::ModuleSource::SourceFile(_) => Some(root),
+            hir::ModuleSource::Module(m) => {
+                let range = m.syntax().text_range();
+                (root.descendants())
+                    .find(|n| n.text_range() == range && syntax::ast::Module::can_cast(n.kind()))
+            }
+            hir::ModuleSource::BlockExpr(_) => None,
+        }
+    }
+
+    /// The crate of the code of the node.
+    pub fn krate_of(&self, node: &syntax::SyntaxNode) -> Option<hir::Crate> {
+        self.hir.scope(node).map(|scope| scope.krate())
+    }
+
     pub fn location<M>(&self, node: &impl NodeWithLocation<M>) -> String {
         if let Some(loc) = node.text_range(self) {
             let loc = self.hir.diagnostics_display_range_for_range(loc);

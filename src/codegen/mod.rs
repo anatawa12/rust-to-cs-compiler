@@ -14,6 +14,7 @@ mod function_resolution;
 mod id_map;
 pub mod item_exclusion;
 pub mod names;
+pub(crate) mod os_cfg;
 pub mod ty;
 mod witness;
 
@@ -138,6 +139,13 @@ impl<'db> CodeGenerator<'db> {
     pub fn emit_crate(&self, krate: Crate, out: &mut Code) {
         let db = self.db;
 
+        // the cfgs on the OS in the source (see `os_cfg`)
+        for module in krate.modules(db) {
+            if should_emit(module, db) && !is_r2cs_native(module, db) {
+                self.check_os_cfg_attrs(module);
+            }
+        }
+
         // Collect all impls keyed by ADT (by display name as a quick proxy)
         let mut adt_impls: HashMap<String, Vec<Impl>> = HashMap::new();
         let mut ref_into_iterators = vec![];
@@ -181,6 +189,10 @@ impl<'db> CodeGenerator<'db> {
         self.emit_foreign_locals(out);
         self.emit_extension_classes(out);
         self.emit_literals(out);
+        // the C# output names the error, for the build to fail
+        if os_cfg::take_reported() {
+            out.wln(format!("{};", os_cfg::ERROR_ID));
+        }
     }
 
     fn emit_module(&self, out: &mut Code, module: Module, adt_impls: &HashMap<String, Vec<Impl>>) {
