@@ -78,11 +78,6 @@ impl<'db> CodeGenerator<'db> {
         if ignored_trait(trait_, db) || self.is_value_interface_trait(trait_) {
             return false;
         }
-        // TODO: `impl<const N: usize> FromHex for [u8; N]`: a witness struct cannot hold N. It
-        // needs N as a type, e.g. a `ConstUsize` interface and a struct for each value.
-        if self.lang_items.FromHex() == Some(trait_) {
-            return false;
-        }
         // an extension trait of such a trait (e.g. `Itertools: Iterator`, `StreamExt: Stream`) is
         // implemented by a blanket impl over it, and its methods are hand-written on the interface
         if self.has_value_interface_super_trait(trait_, &mut HashSet::new()) {

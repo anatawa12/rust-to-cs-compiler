@@ -136,7 +136,6 @@ our_lang_items! {
         extern crate futures;
         extern crate either;
         extern crate url;
-        extern crate hex;
     }
 
     // core
@@ -215,9 +214,6 @@ our_lang_items! {
     AsyncWrite = futures::io::AsyncWrite as Trait;
     AsyncSeek = futures::io::AsyncSeek as Trait;
     AsyncBufRead = futures::io::AsyncBufRead as Trait;
-
-    // hex
-    FromHex = hex::FromHex as Trait;
 
 
     // either

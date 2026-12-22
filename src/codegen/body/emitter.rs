@@ -2231,20 +2231,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// The C# expression to access the static members (trait functions without `self`) of the
     /// type.
     ///
-    /// An array type `[T; N]` is `byte[]` in C#, which cannot be followed by `.`, and loses `N`:
-    /// its static members are the (extension) members of `r2CsRuntime.ArrayType<T>`, a struct
-    /// value holding `N`.
+    /// An array type is `T[]` in C#, which cannot be followed by `.`. The functions of the traits
+    /// over arrays are called on their witnesses (`Impl_.._for_Array_3_T`), so nothing comes here.
     fn static_access_cs(&self, ty: &Type<'db>) -> String {
-        if let Some((element, len)) = ty.as_array(self.db) {
-            let element = self.rust_type_to_cs(&element);
-            format!("new r2CsRuntime.ArrayType<{element}>({len})")
-        } else if ty.as_array_unsized(self.db).is_some() {
+        if ty.as_array(self.db).is_some() || ty.as_array_unsized(self.db).is_some() {
             diagnostics::error(
-                "r2cs_unsupported_array_type_without_length",
-                "static access to an array type without a known length",
+                "r2cs_unsupported_array_type_static_access",
+                "static access to an array type",
                 format_args!("{ty:?}"),
             );
-            "r2cs_unsupported_array_type_without_length".to_string()
+            "r2cs_unsupported_array_type_static_access".to_string()
         } else {
             self.rust_type_to_cs_options(ty, CsTypeOption::static_access())
         }

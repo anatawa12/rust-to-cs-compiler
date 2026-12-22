@@ -5,15 +5,25 @@ namespace r2CsRuntime.Tests;
 
 public class SmallCratesTest
 {
+    // the transpiled hex crate: `<[u8; N]>::from_hex` is the witness of each length
+    private static crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError> FromHex2(string hex) =>
+        default(crt_Hex.Impl_Hex_FromHex_for_Array_2_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str(hex));
+
     [Fact]
     public void FromHexChecksLength()
     {
-        var ok = new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aFf"));
-        Assert.True(ok.Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: [0x0a, 0xff] });
-        Assert.True(new ArrayType<byte>(3).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
-        Assert.True(new ArrayType<byte>(1).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
-        Assert.True(new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0afg")).m_IsErr());
-        Assert.True(new ArrayType<byte>(2).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0af")).m_IsErr());
+        Assert.True(FromHex2("0aFf").Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: [0x0a, 0xff] });
+        Assert.True(default(crt_Hex.Impl_Hex_FromHex_for_Array_3_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
+        Assert.True(default(crt_Hex.Impl_Hex_FromHex_for_Array_1_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
+        Assert.True(FromHex2("0afg").m_IsErr());
+        Assert.True(FromHex2("0af").m_IsErr());
+    }
+
+    [Fact]
+    public void HexEncodeIsLowercase()
+    {
+        var text = crt_Hex.m_Encode<byte[], crt_Core.mod_Array.Impl_Core_Convert_AsRef_Slice_T_for_Array_T<byte>>(new byte[] { 0x0a, 0xff, 0x10 });
+        Assert.Equal("0aff10", text.ToString());
     }
 
     [Fact]

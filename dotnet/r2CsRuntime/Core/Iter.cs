@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using r2CsRuntime;
 
 namespace VrcGetVpm;
 
@@ -62,6 +63,30 @@ public static class IteratorExt
                 if (!inner.MoveNext())
                     yield break;
             while (inner.MoveNext()) yield return inner.Current;
+        }
+
+        // the first item, then every `step`-th one
+        public IEnumerator<T> m_StepBy(nuint step)
+        {
+            if (step == 0) throw new PanicException("assertion failed: step != 0");
+            using var inner = self;
+            if (!inner.MoveNext()) yield break;
+            yield return inner.Current;
+            while (true)
+            {
+                for (nuint i = 0; i < step; i++)
+                    if (!inner.MoveNext())
+                        yield break;
+                yield return inner.Current;
+            }
+        }
+
+        public IEnumerator<(T, U)> m_Zip<U>(IEnumerator<U> other)
+        {
+            using var inner = self;
+            using var second = other;
+            while (inner.MoveNext() && second.MoveNext())
+                yield return (inner.Current, second.Current);
         }
 
         // takes no more than `n` from the iterator, as the rest may be used by `by_ref`

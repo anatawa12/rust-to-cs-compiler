@@ -28,6 +28,7 @@ artifacts/
 /r2CsRuntime/SerdePathToError/Generated.cs
 /r2CsRuntime/SerdeValue/Generated.cs
 /r2CsRuntime/Serde/Generated.cs
+/r2CsRuntime/Hex/Generated.cs
 
 # the output of run-test.sh for tests/fixtures/run/
 /r2CsFixture.Tests/Generated/

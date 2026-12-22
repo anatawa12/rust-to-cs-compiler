@@ -181,3 +181,7 @@
 "ser::impls::{impl Serialize for Atomic<u64>}" = ["r2cs_skip"]
 "de::impls::{impl Deserialize for Atomic<usize>}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for Atomic<usize>}" = ["r2cs_skip"]
+
+[hex]
+# writes the bytes through `iter_mut()` (`*byte = ..` of a `&mut u8`): hand-written in Hex/Hex.cs
+"decode_to_slice" = ["r2cs_native"]

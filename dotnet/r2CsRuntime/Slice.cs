@@ -155,6 +155,15 @@ public partial struct Slice<T> : IEnumerable<T>
         return ref Array[_offset + (int)index];
     }
     
+    // slices of `chunkSize`, the last one shorter
+    public IEnumerator<Slice<T>> m_Chunks(nuint chunkSize)
+    {
+        if (chunkSize == 0) throw new PanicException("chunk size must be non-zero");
+        var size = chunkSize > int.MaxValue ? int.MaxValue : (int)chunkSize;
+        for (int i = 0; i < _len; i += size)
+            yield return new (_base, _offset + i, Math.Min(size, _len - i));
+    }
+
     public IEnumerator<Slice<T>> m_Windows(nuint windowLen)
     {
         if (windowLen > int.MaxValue) throw new PanicException("Size Exceeds");

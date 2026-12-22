@@ -74,12 +74,13 @@ public partial class crt_VrcGetVpm
                     if (n == 0) return null;
                     read += n;
                 }
-                return crt_Hex.Decode(buffer, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash } ? hash : null;
+                return default(crt_Hex.Impl_Hex_FromHex_for_Array_32_u8).m_FromHex<Slice<byte>, crt_Core.mod_Convert.Impl_Core_Convert_AsRef_Slice_T_for_Slice_T<byte>>(buffer).Value
+                    is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash } ? hash : null;
             }
 
             private static byte[]? RepositoryHash(crt_Core.mod_Option.s_Option<RustStr> sha256) =>
                 sha256.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some { f_0: var hex }
-                && crt_Hex.Decode(hex.Inner, Sha256Size).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash }
+                && default(crt_Hex.Impl_Hex_FromHex_for_Array_32_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(hex).Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: var hash }
                     ? hash
                     : null;
 
@@ -107,7 +108,7 @@ public partial class crt_VrcGetVpm
                         cacheFile.AsStream().Seek(0, SeekOrigin.Begin);
 
                         // write sha file
-                        var shaContent = (crt_Alloc.mod_String.s_String)$"{crt_Hex.m_Encode(hash)} {l_zip_file_name_0}\n";
+                        var shaContent = (crt_Alloc.mod_String.s_String)$"{crt_Hex.m_Encode<byte[], crt_Core.mod_Array.Impl_Core_Convert_AsRef_Slice_T_for_Array_T<byte>>(hash)} {l_zip_file_name_0}\n";
                         IoTasks.Unwrap(await l_io_0.Tokio.m_Write(l_sha_path_0, shaContent.m_AsStr().m_AsBytes()));
 
                         return (cacheFile, hash);

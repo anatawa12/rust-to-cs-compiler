@@ -55,6 +55,8 @@ transpile ./vrc-get-ws/Cargo.toml serde_value dotnet/r2CsRuntime/SerdeValue/Gene
 # the real serde_path_to_error (itoa, which it uses, is hand-written: Itoa/Itoa.cs)
 mkdir -p dotnet/r2CsRuntime/SerdePathToError
 transpile ./vrc-get-ws/Cargo.toml serde_path_to_error dotnet/r2CsRuntime/SerdePathToError/Generated.cs
+# the real hex (`decode_to_slice` is hand-written: Hex/Hex.cs)
+transpile ./vrc-get-ws/Cargo.toml hex dotnet/r2CsRuntime/Hex/Generated.cs
 
 # the fixture crates run by dotnet/r2CsFixture.Tests (see tests/run.rs)
 mkdir -p dotnet/r2CsFixture.Tests/Generated
