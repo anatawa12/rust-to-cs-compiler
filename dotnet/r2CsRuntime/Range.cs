@@ -40,6 +40,27 @@ public struct Range<T>
     public static Range<T> NewRangeToInclusive(T end) => new (default, Bound.Unbounded, end, Bound.Inclusive);
 
     public static implicit operator Range<T>(RangeFull full) => new(default, Bound.Unbounded, default, Bound.Unbounded);
+
+    // `contains` of the ranges: `T: PartialOrd<U>`, `U: PartialOrd<T>` (with their `PartialEq`
+    // supertraits), and the `T: PartialOrd` of the inherent impl
+    public bool m_Contains<U, W_T_PartialOrd_U, W_T_PartialEq_U, W_U_PartialOrd_T, W_U_PartialEq_T, W_T_PartialOrd, W_T_PartialEq>(U item)
+        where W_T_PartialOrd_U : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<T, U>
+        where W_U_PartialOrd_T : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<U, T>
+    {
+        var lower = LowerBound switch
+        {
+            Bound.Inclusive => default(W_T_PartialOrd_U).m_Le(_lower!, item),
+            Bound.Exclusive => default(W_T_PartialOrd_U).m_Lt(_lower!, item),
+            _ => true,
+        };
+        var upper = UpperBound switch
+        {
+            Bound.Inclusive => default(W_U_PartialOrd_T).m_Le(item, _upper!),
+            Bound.Exclusive => default(W_U_PartialOrd_T).m_Lt(item, _upper!),
+            _ => true,
+        };
+        return lower && upper;
+    }
 }
 
 public struct RangeFull

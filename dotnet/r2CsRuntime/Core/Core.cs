@@ -180,82 +180,10 @@ public static partial class crt_Core
 
     public static partial class mod_Str
     {
-        public static class mod_Converts
+        public static partial class mod_Converts
         {
-            // the length of the longest valid UTF-8 prefix
-            internal static nuint ValidUpTo(Slice<byte> v)
-            {
-                var (bytes, offset, len) = v.AsArrayWithOffsets();
-                var i = 0;
-                while (i < len)
-                {
-                    var b = bytes[offset + i];
-                    int width;
-                    int min;
-                    if (b < 0x80) { i++; continue; }
-                    else if ((b & 0xE0) == 0xC0) { width = 2; min = 0x80; }
-                    else if ((b & 0xF0) == 0xE0) { width = 3; min = 0x800; }
-                    else if ((b & 0xF8) == 0xF0) { width = 4; min = 0x10000; }
-                    else break;
-                    if (i + width > len) break;
-                    var cp = b & (0x7F >> width);
-                    var ok = true;
-                    for (var j = 1; j < width; j++)
-                    {
-                        var c = bytes[offset + i + j];
-                        if ((c & 0xC0) != 0x80) { ok = false; break; }
-                        cp = (cp << 6) | (c & 0x3F);
-                    }
-                    if (!ok || cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) break;
-                    i += width;
-                }
-                return (nuint)i;
-            }
-
-            // core::str::from_utf8_unchecked (the caller has checked the bytes)
-            public static RustStr m_FromUtf8Unchecked(Slice<byte> v) => RustStr.FromUtf8Unsafe(v);
-
-            // core::str::from_utf8
-            public static crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v)
-            {
-                var validUpTo = ValidUpTo(v);
-                if (validUpTo != v.m_Len())
-                    return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Err.ctor(new mod_Error.s_Utf8Error(validUpTo));
-                return crt_Core.mod_Result.s_Result<RustStr, mod_Error.s_Utf8Error>.v_Ok.ctor(RustStr.FromUtf8Unsafe(v));
-            }
+            public static partial RustStr m_FromUtf8Unchecked(Slice<byte> l__v_0) => RustStr.FromUtf8Unsafe(l__v_0);
         }
-
-        public static class mod_Error
-        {
-            // core::str::Utf8Error. TODO: error_len
-            public sealed class s_Utf8Error
-            {
-                private readonly nuint _validUpTo;
-                public s_Utf8Error(nuint validUpTo) => _validUpTo = validUpTo;
-                public nuint m_ValidUpTo() => _validUpTo;
-            }
-
-            public struct Impl_Core_Fmt_Display_for_Utf8Error : crt_Core.mod_Fmt.t_Display<s_Utf8Error>
-            {
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_Utf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
-                    DebugHelper.Write(f, "invalid utf-8 sequence");
-            }
-
-            public struct Impl_Core_Fmt_Debug_for_Utf8Error : crt_Core.mod_Fmt.t_Debug<s_Utf8Error>
-            {
-                public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_Utf8Error self, crt_Core.mod_Fmt.s_Formatter f) =>
-                    DebugHelper.Write(f, "Utf8Error");
-            }
-
-            public struct Impl_Core_Error_Error_for_Utf8Error : crt_Core.mod_Error.t_Error<s_Utf8Error>
-            {
-                public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(s_Utf8Error self) =>
-                    crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
-                public RustStr m_Description(s_Utf8Error self) => r2CsRuntime.Helpers.Str("description() is deprecated; use Display");
-                public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(s_Utf8Error self) => m_Source(self);
-            }
-        }
-
     }
 
     public static class mod_Future

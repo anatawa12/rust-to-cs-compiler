@@ -20,7 +20,7 @@ public static partial class crt_Alloc
             public static s_String m_FromUtf8Unchecked(mod_Vec.s_Vec<byte> bytes) => new s_String { f_0 = bytes };
 
             public static partial RustStr m_FromUtf8Lossy(Slice<byte> v) =>
-                crt_Core.mod_Str.mod_Converts.ValidUpTo(v) == v.m_Len()
+                crt_Core.mod_Str.mod_Converts.m_FromUtf8(v).m_IsOk()
                     ? RustStr.FromUtf8Unsafe(v)
                     : new RustStr(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(v.ToArray())));
             public Slice<byte> m_AsBytes() => f_0.m_AsSlice();

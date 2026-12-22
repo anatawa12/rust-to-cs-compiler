@@ -796,3 +796,29 @@ pub fn test_from_fn_and_get_or_insert_with() {
     slot.get_or_insert_with(|| "second".to_string());
     assert!(slot.as_deref() == Some("first"));
 }
+
+// `str::from_utf8` and `Utf8Error` (written in Rust in excore), and `contains` of ranges
+#[cfg_attr(test, test)]
+pub fn test_from_utf8_errors() {
+    assert!(std::str::from_utf8(b"caf\xc3\xa9") == Ok("café"));
+
+    let invalid = std::str::from_utf8(b"ab\xffcd").unwrap_err();
+    assert!(invalid.valid_up_to() == 2);
+    assert!(invalid.error_len() == Some(1));
+    assert!(invalid.to_string() == "invalid utf-8 sequence of 1 bytes from index 2");
+    assert!(format!("{:?}", invalid) == "Utf8Error { valid_up_to: 2, error_len: Some(1) }");
+
+    // cut by the end: `error_len` is `None`
+    let incomplete = std::str::from_utf8(b"a\xe3\x81").unwrap_err();
+    assert!(incomplete.valid_up_to() == 1);
+    assert!(incomplete.error_len().is_none());
+    assert!(incomplete.to_string() == "incomplete utf-8 byte sequence from index 1");
+
+    // a surrogate (`\xed\xa0\x80`) and an overlong form (`\xe0\x80\x80`) are invalid
+    assert!(std::str::from_utf8(b"\xed\xa0\x80").unwrap_err().error_len() == Some(1));
+    assert!(std::str::from_utf8(b"\xe0\x80\x80").unwrap_err().error_len() == Some(1));
+    assert!(std::str::from_utf8(b"\xe3\x81\x41").unwrap_err().error_len() == Some(2));
+
+    assert!((1..=3u8).contains(&3));
+    assert!(!(1..3u8).contains(&3));
+}
