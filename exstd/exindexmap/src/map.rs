@@ -441,3 +441,19 @@ impl RawIndex {
     #[cfg_attr(r2cs, r2cs_native)]
     fn clear(&mut self) {}
 }
+
+impl<K: excore::fmt::Debug, V: excore::fmt::Debug> excore::fmt::Debug for IndexMap<K, V> {
+    // `debug_map` of the real one (without the `{:#?}` form)
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        f.write_str("{")?;
+        for (index, (key, value)) in self.iter().enumerate() {
+            if index != 0 {
+                f.write_str(", ")?;
+            }
+            excore::fmt::Debug::fmt(key, f)?;
+            f.write_str(": ")?;
+            excore::fmt::Debug::fmt(value, f)?;
+        }
+        f.write_str("}")
+    }
+}

@@ -9,14 +9,6 @@ public static partial class crt_Indexmap
 {
     public static partial class mod_Map
     {
-        public struct Impl_Core_Fmt_Debug_for_IndexMap_K_V<P_K, P_V, W_K_Debug, W_V_Debug> : crt_Core.mod_Fmt.t_Debug<s_IndexMap<P_K, P_V>>
-            where W_K_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_K>
-            where W_V_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_V>
-        {
-            public crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(s_IndexMap<P_K, P_V> self, crt_Core.mod_Fmt.s_Formatter f) =>
-                DebugHelper.Map<P_K, P_V, W_K_Debug, W_V_Debug>(f, self);
-        }
-
         /// hash -> indices of entries
         public partial class s_RawIndex
         {

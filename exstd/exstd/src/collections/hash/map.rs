@@ -292,3 +292,19 @@ impl<'a, K, V: Default> Entry<'a, K, V> {
         }
     }
 }
+
+impl<K: excore::fmt::Debug, V: excore::fmt::Debug> excore::fmt::Debug for HashMap<K, V> {
+    // `debug_map` of the real one (without the `{:#?}` form)
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        f.write_str("{")?;
+        for (index, (key, value)) in self.iter().enumerate() {
+            if index != 0 {
+                f.write_str(", ")?;
+            }
+            excore::fmt::Debug::fmt(key, f)?;
+            f.write_str(": ")?;
+            excore::fmt::Debug::fmt(value, f)?;
+        }
+        f.write_str("}")
+    }
+}

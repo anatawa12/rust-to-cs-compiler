@@ -132,3 +132,17 @@ impl<T: Clone> Clone for HashSet<T> {
         }
     }
 }
+
+impl<T: excore::fmt::Debug> excore::fmt::Debug for HashSet<T> {
+    // `debug_set` of the real one (without the `{:#?}` form)
+    fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
+        f.write_str("{")?;
+        for (index, item) in self.iter().enumerate() {
+            if index != 0 {
+                f.write_str(", ")?;
+            }
+            excore::fmt::Debug::fmt(item, f)?;
+        }
+        f.write_str("}")
+    }
+}
