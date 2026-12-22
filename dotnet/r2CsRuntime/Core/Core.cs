@@ -31,66 +31,12 @@ public static partial class crt_Core
     {
         public sealed partial class s_Option<P_T> : IEnumerable<P_T>
         {
-            public P_T m_GetOrInsertWith(Func<P_T> inner)
-            {
-                switch (this)
-                {
-                    case v_Some ok:
-                        return ok.f_0;
-                    case v_None _:
-                        var value = inner();
-                        set(v_Some.ctor(value));
-                        return value;
-                    case null:
-                        throw new NullReferenceException();
-                }
-            }
-
             public IEnumerator<P_T> GetEnumerator()
             {
                 if (this is v_Some some) yield return some.f_0;
             }
 
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-        }
-    }
-
-    public static partial class mod_Iter
-    {
-        public static partial class mod_Sources
-        {
-            public static partial class mod_FromFn
-            {
-                public static IEnumerator<T> m_FromFn<T>(Func<mod_Option.s_Option<T>> func)
-                {
-                    while (true)
-                    {
-                        if (func() is mod_Option.s_Option<T>.v_Some { f_0: var result })
-                            yield return result;
-                        else
-                            break;
-                    }
-                }
-            }
-        }
-    }
-
-    public static partial class mod_Result
-    {
-        public sealed partial class s_Result<P_T, P_E>
-        {
-            public P_T m_UnwrapOrElse(Func<P_T> fallback)
-            {
-                switch (this)
-                {
-                    case v_Ok ok:
-                        return ok.f_0;
-                    case v_Err _:
-                        return fallback();
-                    case null:
-                        throw new NullReferenceException();
-                }
-            }
         }
     }
 

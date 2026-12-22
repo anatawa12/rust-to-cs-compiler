@@ -779,3 +779,20 @@ pub fn test_integer_ranges() {
     }
     assert!(bytes.len() == 6);
 }
+
+// `iter::from_fn` and `Option::get_or_insert_with` (written in Rust in excore)
+#[cfg_attr(test, test)]
+pub fn test_from_fn_and_get_or_insert_with() {
+    let mut count = 0;
+    let values: Vec<i32> = std::iter::from_fn(|| {
+        count += 1;
+        if count <= 3 { Some(count) } else { None }
+    })
+    .collect();
+    assert!(values == vec![1, 2, 3]);
+
+    let mut slot: Option<String> = None;
+    slot.get_or_insert_with(|| "first".to_string());
+    slot.get_or_insert_with(|| "second".to_string());
+    assert!(slot.as_deref() == Some("first"));
+}

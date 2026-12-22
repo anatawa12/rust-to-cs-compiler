@@ -11,7 +11,7 @@ use hir_ty::next_solver::{
     AliasTy, Clause, ClauseKind, DbInterner, EarlyBinder, ErrorGuaranteed, GenericArg, GenericArgs,
     Region, TraitAssocTyId, TraitRef, Ty, TyKind, Unnormalized,
 };
-use rustc_type_ir::inherent::{BoundExistentialPredicates as _, GenericArg as _, IntoKind};
+use rustc_type_ir::inherent::{BoundExistentialPredicates as _, GenericArg as _, IntoKind, Term as _};
 use rustc_type_ir::{AliasTyKind, Interner, Upcast};
 use std::hash::Hash;
 
@@ -74,6 +74,10 @@ pub trait TypeExt<'db> {
 
     /// The principal trait of `dyn Trait<A, ..>` and its arguments without `Self`.
     fn as_dyn_trait_with_args(&self) -> Option<(hir::Trait, Vec<hir::Type<'db>>)>;
+
+    /// The types the projections of a `dyn` type are bound to (`R` of `dyn FnMut() -> R`, the
+    /// `Output = R` of its `FnOnce`)
+    fn dyn_projection_types(&self) -> Vec<hir::Type<'db>>;
 
     // you should add members above this line. below this line is the debug utility
     /// Debug display the type with much information as possible
@@ -300,6 +304,16 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
             .map(|ty| self.derived(ty))
             .collect();
         Some((hir::Trait::from(principal.def_id.0), args))
+    }
+
+    fn dyn_projection_types(&self) -> Vec<hir::Type<'db>> {
+        let TyKind::Dynamic(bounds, _) = self.ns_ty().skip_binder().kind() else {
+            return Vec::new();
+        };
+        (bounds.projection_bounds().into_iter())
+            .filter_map(|projection| projection.skip_binder().term.as_type())
+            .map(|ty| self.derived(ty))
+            .collect()
     }
 
     fn ty_string(&self, db: &'db dyn HirDatabase) -> impl std::fmt::Debug {

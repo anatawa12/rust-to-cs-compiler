@@ -43,6 +43,16 @@ impl<T> Option<T> {
         core::mem::replace(self, Option::None)
     }
 
+    pub fn get_or_insert_with<F: FnOnce() -> T>(&mut self, f: F) -> &mut T {
+        if let Option::None = self {
+            *self = Option::Some(f());
+        }
+        match self {
+            Option::Some(value) => value,
+            Option::None => unreachable!(),
+        }
+    }
+
     pub fn is_none(&self) -> bool {
         matches!(self, Option::None)
     }

@@ -162,6 +162,23 @@ impl<'db> CodeGenerator<'db> {
 
             self.cs_path_with_args(adt, args)
         } else if let Some(trait_) = ty.as_dyn_trait() {
+            // `dyn Fn*(A) -> R`: a delegate, as closures are
+            let lang_items = &self.lang_items;
+            if [lang_items.Fn(), lang_items.FnMut(), lang_items.FnOnce()].contains(&Some(trait_))
+                && let Some((_, args)) = ty.as_dyn_trait_with_args()
+                && let [parameters] = &args[..]
+            {
+                let mut types = (parameters.tuple_fields(db).iter())
+                    .map(|param| self.rust_type_to_cs(param))
+                    .collect::<Vec<_>>();
+                return match ty.dyn_projection_types().first() {
+                    Some(output) if !output.is_unit() => {
+                        types.push(self.rust_type_to_cs(output));
+                        generic_args("global::System.Func".to_string(), types)
+                    }
+                    _ => generic_args("global::System.Action".to_string(), types),
+                };
+            }
             if self.is_witness_trait(trait_) {
                 if let Some(reason) = self.dyn_witness_unsupported(trait_) {
                     return unsupported_type(
