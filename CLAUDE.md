@@ -80,6 +80,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - `run-test.sh` が submodule の working tree に当てる (コミットはしないので、submodule の参照先は `vpai-fork` のまま)。当て済みのパッチは飛ばす。
   - submodule の参照先を、push されていないコミットに変えてコミットしない。
   - `vpai-fork` に取り込まれたら、submodule を更新してパッチを消す。
+- master に取り込める形のフォーク `vpai-fork-on-master` へ移行中。そのブランチ向けのパッチは `vrc-get-patches/on-master/` に置き (`run-test.sh` は当てない)、push はユーザーに頼む。移行したら `vpai-fork-on-master` が `vpai-fork` を置き換える。
 
 ## r2cs 属性
 
