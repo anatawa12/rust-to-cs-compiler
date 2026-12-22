@@ -73,7 +73,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 ## vrc-get submodule
 
-`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork-on-master` ブランチを指している (master に取り込める形のフォーク。移行が済んだら `vpai-fork` を置き換える)。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
+`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している (master に取り込める形のフォーク。以前の、master から離れたフォークは `vpai-fork-legacy` に残してある)。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
 
 - vrc-get の変更は原則避け、トランスパイラ側か手書き実装で対応する。
 - どうしても必要な場合は変更してよいが、このセッションからは push しない。`git format-patch` でパッチにして `vrc-get-patches/` に置き、ユーザーに push を頼む (worker に貼れるテキストで渡す)。
