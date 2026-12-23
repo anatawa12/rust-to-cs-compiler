@@ -189,3 +189,9 @@
 [hex]
 # writes the bytes through `iter_mut()` (`*byte = ..` of a `&mut u8`): hand-written in Hex/Hex.cs
 "decode_to_slice" = ["r2cs_native"]
+
+# The calls of the Unity CLI process (tokio::process), which VPAI does not use (unity_hub and
+# unity are behind a feature that is off)
+[vrc_get_vpm]
+"unity_cli::call_unity_cli" = ["r2cs_skip"]
+"unity_cli::load_unity_by_calling_unity_cli" = ["r2cs_skip"]
