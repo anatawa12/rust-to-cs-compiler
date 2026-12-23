@@ -1,5 +1,8 @@
-//! String literals as static fields of `{crate}.Literals`, so that the C# side does not encode
-//! them to UTF-8 at run time. They are slices of one array of the bytes of all of them.
+//! String literals as slices of one array of the UTF-8 bytes of all of them in `{crate}.Literals`,
+//! so that the C# side does not encode them at run time. A literal is made where it is used
+//! (`Literals.S(offset << 12 | length)`, a struct without allocation), not kept in a static field:
+//! a field and its initialization in the static constructor are about 30 bytes, more than a use
+//! (most literals are used once or twice).
 
 use super::CodeGenerator;
 use super::body::escape_cs;
@@ -45,6 +48,7 @@ impl<'db> CodeGenerator<'db> {
                 literals.insert(name.clone(), value.to_owned());
             }
         }
+        // a marker, replaced in `emit_literals` once the offsets are known
         format!("{}.Literals.{name}", self.literals_class())
     }
 
@@ -57,28 +61,35 @@ impl<'db> CodeGenerator<'db> {
         if literals.is_empty() {
             return;
         }
+        // Sorted by name, so that the offsets do not depend on the order of the code.
+        let mut offset = 0;
+        let mut slices = std::collections::HashMap::new();
+        let mut bytes = String::new();
+        for (name, value) in literals.iter() {
+            slices.insert(name.as_str(), (offset, value.len()));
+            bytes.extend(value.bytes().map(|b| format!("{b},")));
+            offset += value.len();
+        }
+        let prefix = format!("{}.Literals.", self.literals_class());
+        out.replace_identifiers_after(&prefix, |name| {
+            let &(offset, len) = slices.get(name)?;
+            Some(if len < 1 << 12 && offset < 1 << 19 {
+                format!("{prefix}S({}/*{name}*/)", offset << 12 | len)
+            } else {
+                format!("{prefix}L({offset}, {len}/*{name}*/)")
+            })
+        });
         out.w(format!("public static partial class {} ", self.literals_class()));
         out.open_brace();
         out.w("internal static class Literals ");
         out.open_brace();
-        // The bytes of all of them in one array, which each is a slice of: an array initializer is a
-        // data field of its own with a long name, and its creation is more IL than taking a slice.
-        // Sorted by name, so that the output does not depend on the order of the code.
-        let mut offset = 0;
-        let mut fields = Vec::new();
-        let mut bytes = String::new();
-        for (name, value) in literals.iter() {
-            fields.push(format!(
-                "internal static readonly RustStr {name} = RustStr.Literal(bytes, {offset}, {}); // \"{}\"",
-                value.len(),
-                escape_cs(value)
-            ));
-            bytes.extend(value.bytes().map(|b| format!("{b},")));
-            offset += value.len();
-        }
+        // an array initializer is a data field of its own with a long name, and its creation is
+        // more IL than taking a slice
         out.wln(format!("private static readonly byte[] bytes = new byte[] {{{bytes}}};"));
-        for field in fields {
-            out.wln(field);
+        out.wln("internal static RustStr S(int slice) => RustStr.Literal(bytes, slice >> 12, slice & 0xfff);");
+        out.wln("internal static RustStr L(int offset, int len) => RustStr.Literal(bytes, offset, len);");
+        for (name, value) in literals.iter() {
+            out.wln(format!("// {name}: \"{}\"", escape_cs(value)));
         }
         out.close_brace();
         out.close_brace();

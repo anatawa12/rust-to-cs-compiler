@@ -96,6 +96,27 @@ impl Code {
         self.wln("}");
     }
 
+    /// Replaces each `{prefix}{identifier}` in the code written so far by what `f` gives for the
+    /// identifier (kept when `None`).
+    pub fn replace_identifiers_after(&mut self, prefix: &str, mut f: impl FnMut(&str) -> Option<String>) {
+        let mut result = String::with_capacity(self.buf.len());
+        let mut rest = self.buf.as_str();
+        while let Some(at) = rest.find(prefix) {
+            let after = &rest[at + prefix.len()..];
+            let len = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            result.push_str(&rest[..at]);
+            match f(&after[..len]) {
+                Some(replacement) => result.push_str(&replacement),
+                None => result.push_str(&rest[at..at + prefix.len() + len]),
+            }
+            rest = &after[len..];
+        }
+        result.push_str(rest);
+        self.buf = result;
+    }
+
     pub fn finish(self) -> String {
         let mut result = String::new();
 
