@@ -1020,3 +1020,46 @@ pub fn test_string_literal_patterns() {
     let array: [u8; 2] = *b"ab";
     assert!(matches!(array, [b'a', b'b']));
 }
+
+// two-arm matches on Result / Option in statement form become `TryHelper.Unwrap` in C#, in either
+// order of the arms
+fn unwrap_matches(r: Result<i32, &str>, o: Option<i32>) -> i32 {
+    let a = match r {
+        Err(e) if e.is_empty() => return -100,
+        Err(e) => e.len() as i32,
+        Ok(v) => v,
+    };
+    let b = match o {
+        None => return a - 1,
+        Some(v) => v * 10,
+    };
+    let c = match r {
+        Ok(_) => 1,
+        Err(_) => return a + b + 2,
+    };
+    let d = match o {
+        Some(_) => 3,
+        None => return -4,
+    };
+    a + b + c + d
+}
+
+fn add_one(o: Option<i32>) -> Option<i32> {
+    Some(o? + 1)
+}
+
+fn unwrap_question(r: Result<i32, &'static str>, o: Option<i32>) -> Result<i32, &'static str> {
+    let v = r?;
+    Ok(v + add_one(o).unwrap_or(0))
+}
+
+#[cfg_attr(test, test)]
+pub fn test_unwrap_matches() {
+    assert!(unwrap_matches(Ok(5), Some(2)) == 5 + 20 + 1 + 3);
+    assert!(unwrap_matches(Ok(5), None) == 4);
+    assert!(unwrap_matches(Err("abc"), Some(2)) == 3 + 20 + 2);
+    assert!(unwrap_matches(Err(""), Some(2)) == -100);
+    assert!(unwrap_question(Ok(1), Some(2)) == Ok(4));
+    assert!(unwrap_question(Ok(1), None) == Ok(1));
+    assert!(unwrap_question(Err("x"), Some(2)) == Err("x"));
+}

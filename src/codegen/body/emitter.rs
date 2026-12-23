@@ -653,6 +653,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
                 EmittedExprInfo::non_diverging()
             }
+            eir::Expr::MatchExpr(match_expr)
+                if let Some(result) = self.emit_unwrap_match(out, match_expr, option.clone()) =>
+            {
+                result
+            }
             eir::Expr::MatchExpr(match_expr) => {
                 let arms = match_expr.match_arm_list();
                 let match_expr = match_expr.expr();
@@ -2577,6 +2582,118 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     /// Emit a pattern as a condition check against a scrutinee expression.
+    /// A match of `Ok(a)` / `Err(b)` or `Some(a)` / `None` (in either order) whose sub-patterns are
+    /// plain bindings or `_`, as `?` is lowered: `if (r2CsRuntime.TryHelper.Unwrap(x, out var a, out
+    /// var b)) { .. } else { .. }`. A switch over the variants is about twice as large in IL.
+    fn emit_unwrap_match(
+        &self,
+        out: &mut Code,
+        match_expr: &eir::MatchExpr,
+        option: ExprGenOption,
+    ) -> Option<EmittedExprInfo> {
+        let lang = self.cg.lang_items;
+        let arms = match_expr.match_arm_list();
+        let arms = arms.arms().filter(|arm| self.check_cfg(*arm)).collect::<Vec<_>>();
+        let [first, second] = arms.as_slice() else {
+            return None;
+        };
+        if first.guard().is_some() || second.guard().is_some() {
+            return None;
+        }
+        // the variant of an arm and its field pattern (none for `None`)
+        let arm_of = |pat: &eir::Pat| -> Option<(hir::EnumVariant, Option<eir::Pat>)> {
+            let (path, field) = match pat {
+                eir::Pat::TupleStructPat(pat) => {
+                    let fields = pat.fields().collect::<Vec<_>>();
+                    let [field] = fields.as_slice() else {
+                        return None;
+                    };
+                    (pat.path(), Some(*field))
+                }
+                eir::Pat::PathPat(pat) => (pat.path(), None),
+                // `None` is an ident pattern resolved to the variant
+                eir::Pat::IdentPat(ident) => {
+                    return match self.eir_sem.resolve_bind_pat_to_const(ident) {
+                        Some(ModuleDef::EnumVariant(variant)) => Some((variant, None)),
+                        _ => None,
+                    };
+                }
+                _ => return None,
+            };
+            let Some(PathResolution::Def(ModuleDef::EnumVariant(variant))) =
+                self.eir_sem.resolve_pattern_path(path)
+            else {
+                return None;
+            };
+            let plain = match field {
+                None | Some(eir::Pat::WildcardPat(_)) => true,
+                Some(eir::Pat::IdentPat(ident)) => {
+                    ident.pat().is_none()
+                        && self.eir_sem.resolve_bind_pat_to_const(ident).is_none()
+                        && self.ref_mut_binding_violation(ident).is_none()
+                }
+                Some(_) => false,
+            };
+            plain.then(|| (variant, field.cloned()))
+        };
+        let (first_variant, first_field) = arm_of(first.pat())?;
+        let (second_variant, second_field) = arm_of(second.pat())?;
+        let is = |v: hir::EnumVariant, lang: Option<hir::EnumVariant>| Some(v) == lang;
+        let (ok_first, has_err_field) = if is(first_variant, lang.ResultOk())
+            && is(second_variant, lang.ResultErr())
+        {
+            (true, true)
+        } else if is(first_variant, lang.ResultErr()) && is(second_variant, lang.ResultOk()) {
+            (false, true)
+        } else if is(first_variant, lang.OptionSome()) && is(second_variant, lang.OptionNone()) {
+            (true, false)
+        } else if is(first_variant, lang.OptionNone()) && is(second_variant, lang.OptionSome()) {
+            (false, false)
+        } else {
+            return None;
+        };
+        let (ok_arm, ok_field, err_arm, err_field) = if ok_first {
+            (first, first_field, second, second_field)
+        } else {
+            (second, second_field, first, first_field)
+        };
+        if ok_field.is_none() || has_err_field != err_field.is_some() {
+            return None;
+        }
+        let out_arg = |field: &Option<eir::Pat>| match field {
+            Some(eir::Pat::IdentPat(ident)) => {
+                let binding = self.eir_sem.binding_of(ident).unwrap();
+                code!("out var ", self.alloc_binding(binding))
+            }
+            _ => code!("out _"),
+        };
+
+        let scrutinee = self.emit_expr_str_ast(match_expr.expr());
+        let mut args = vec![scrutinee, out_arg(&ok_field)];
+        if has_err_field {
+            args.push(out_arg(&err_field));
+        }
+        out.w("if (r2CsRuntime.TryHelper.Unwrap(")
+            .w(code!(join(args, ", ")))
+            .wln(")) {");
+        let mut arm_body = |out: &mut Code, arm: &eir::MatchArm| {
+            out.indent();
+            let result = match arm.expr() {
+                eir::Expr::BlockExpr(block) if block.modifier().is_none() => {
+                    self.emit_simple_block_as_stmt(out, block, option.clone())
+                }
+                arm_expr => self.emit_expr_as_stmt_ast(out, arm_expr, option.clone()),
+            };
+            out.dedent();
+            result
+        };
+        let mut result = arm_body(out, ok_arm);
+        out.wln("} else {");
+        result &= arm_body(out, err_arm);
+        out.wln("}");
+        Some(result)
+    }
+
     fn emit_pattern_ast(&self, pat: &eir::Pat) -> Code {
         match pat {
             eir::Pat::WildcardPat(_w) => "var _".into(),
