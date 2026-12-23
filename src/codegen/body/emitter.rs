@@ -2670,10 +2670,33 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             _ => code!("out _"),
         };
 
+        // `tmp = match e { Ok(v) => tmp = v, .. }` (made by `ExpandBlockExpr`, often from `?`):
+        // `Unwrap(e, out tmp, ..)` writes the value to the variable, without `v` and the copy
+        let direct_target = self.unwrap_match_direct_target(ok_arm, &ok_field);
         let scrutinee = self.emit_expr_str_ast(match_expr.expr());
-        let mut args = vec![scrutinee, out_arg(&ok_field)];
+        let ok_out = match &direct_target {
+            Some(target) => code!("out ", target.clone()),
+            None => out_arg(&ok_field),
+        };
+        let mut args = vec![scrutinee, ok_out];
         if has_err_field {
             args.push(out_arg(&err_field));
+        }
+        if direct_target.is_some() {
+            out.w("if (!r2CsRuntime.TryHelper.Unwrap(")
+                .w(code!(join(args, ", ")))
+                .wln(")) {");
+            out.indent();
+            let result = match err_arm.expr() {
+                eir::Expr::BlockExpr(block) if block.modifier().is_none() => {
+                    self.emit_simple_block_as_stmt(out, block, option.clone())
+                }
+                arm_expr => self.emit_expr_as_stmt_ast(out, arm_expr, option.clone()),
+            };
+            out.dedent();
+            out.wln("}");
+            // the value is assigned when the error arm does not leave
+            return Some(EmittedExprInfo::non_diverging() & result);
         }
         out.w("if (r2CsRuntime.TryHelper.Unwrap(")
             .w(code!(join(args, ", ")))
@@ -2694,6 +2717,56 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         result &= arm_body(out, err_arm);
         out.wln("}");
         Some(result)
+    }
+
+    /// The C# variable to give to `Unwrap` as the `out` argument of the value, when the arm of
+    /// the value only assigns its binding to a local variable of the same C# type (`tmp = v`).
+    fn unwrap_match_direct_target(
+        &self,
+        ok_arm: &eir::MatchArm,
+        ok_field: &Option<eir::Pat>,
+    ) -> Option<String> {
+        let Some(eir::Pat::IdentPat(ident)) = ok_field else { return None };
+        let value_binding = self.eir_sem.binding_of(ident)?;
+        let is_value = |expr: &eir::Expr| {
+            matches!(expr, eir::Expr::PathExpr(path)
+                if self.eir_sem.resolve_path_binding(path.path()) == Some(value_binding))
+        };
+        // `x?;`: the value is discarded
+        if is_value(ok_arm.expr()) {
+            return Some("_".into());
+        }
+        let eir::Expr::BinExpr(assign) = ok_arm.expr() else { return None };
+        if assign.op_kind() == (BinaryOp::Assignment { op: None })
+            && matches!(assign.lhs(), eir::Expr::UnderscoreExpr(_))
+            && is_value(assign.rhs())
+        {
+            return Some("_".into());
+        }
+        if assign.op_kind() != (BinaryOp::Assignment { op: None }) {
+            return None;
+        }
+        let (eir::Expr::PathExpr(lhs), eir::Expr::PathExpr(rhs)) = (assign.lhs(), assign.rhs()) else {
+            return None;
+        };
+        if self.eir_sem.resolve_path_binding(rhs.path())? != value_binding {
+            return None;
+        }
+        let target = self.eir_sem.resolve_path_binding(lhs.path())?;
+        // no coercion of the value
+        let rhs_ty = self.eir_sem.type_of_expr_opt(assign.rhs())?;
+        if rhs_ty.adjusted.is_some_and(|adjusted| adjusted != rhs_ty.original) {
+            return None;
+        }
+        let target_cs = self.rust_type_to_cs(&self.eir_sem.binding_ty(target));
+        let value_cs = self.rust_type_to_cs(&self.eir_sem.binding_ty(value_binding));
+        if target_cs != value_cs {
+            return None;
+        }
+        let name = self.locals.borrow().get(&target).cloned()?;
+        // the binding of the value is not declared, but its name is used nowhere else
+        self.add_local(value_binding, name.clone());
+        Some(name)
     }
 
     fn emit_pattern_ast(&self, pat: &eir::Pat) -> Code {
