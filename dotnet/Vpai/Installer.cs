@@ -53,6 +53,16 @@ namespace Anatawa12.VpmPackageAutoInstaller
             _ui = ui;
         }
 
+        // the environment (the settings, the package cache) in a folder; for the tests, which use only the
+        // API of this namespace, as PostProcess renames the transpiled code in Release
+        internal Installer(string environmentDir, IHttpClient http, string projectDir, IInstallerUi ui)
+            : this(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.Of(S(environmentDir))), http, projectDir, ui)
+        {
+        }
+
+        // whether the version range of a dependency is an exact version
+        internal static bool IsExact(string range) => crt_Vpai.m_IsExact(S(range));
+
         private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
 
         private static T Ok<T>(crt_Core.mod_Result.s_Result<T, crt_Alloc.mod_String.s_String> result) => result.Value switch

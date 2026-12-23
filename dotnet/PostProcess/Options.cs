@@ -11,6 +11,8 @@ sealed class Options
 
     public bool TreeShake { get; private set; }
 
+    public bool Rename { get; private set; }
+
     public static Options Parse(string[] args)
     {
         if (args.Length == 0) throw new ArgumentException("no assembly given");
@@ -28,11 +30,14 @@ sealed class Options
                 case "--tree-shake":
                     options.TreeShake = true;
                     break;
+                case "--rename":
+                    options.Rename = true;
+                    break;
                 default:
                     throw new ArgumentException($"unknown argument: {args[i]}");
             }
         }
-        if (options.TreeShake && options.KeepPublic.Count == 0) throw new ArgumentException("--tree-shake needs --keep-public for the roots");
+        if ((options.TreeShake || options.Rename) && options.KeepPublic.Count == 0) throw new ArgumentException("--tree-shake and --rename need --keep-public");
         return options;
     }
 }

@@ -5,7 +5,6 @@ using Anatawa12.VpmPackageAutoInstaller;
 using r2CsNative.Tests;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
-using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 
 namespace Vpai.Tests;
 
@@ -136,17 +135,16 @@ public sealed class InstallerTest : IDisposable
 
     private string RepoUrl => _server.Url("vpm.json").ToString();
 
-    private crt_Vpai.s_VpaiConfig Config(string dependencies, string? extra = null) =>
-        Installer.ParseConfig($$"""{ "vpmRepositories": ["{{RepoUrl}}"], "vpmDependencies": {{{dependencies}}} {{extra}} }""");
+    // config.json. The tests use only the API of VPAI's namespace: PostProcess renames the transpiled code in Release.
+    private string Config(string dependencies, string? extra = null) =>
+        $$"""{ "vpmRepositories": ["{{RepoUrl}}"], "vpmDependencies": {{{dependencies}}} {{extra}} }""";
 
-    private bool Install(crt_Vpai.s_VpaiConfig config, string? editorUnity = "2022.3.22f1")
+    private bool Install(string config, string? editorUnity = "2022.3.22f1")
     {
-        var installer = new Installer(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.Of(S(Env))),
-            new NetHttpClient(_client), Project, _ui);
-        return TestTasks.Run(() => installer.Install(config, editorUnity));
+        var installer = new Installer(Env, new NetHttpClient(_client), Project, _ui);
+        var parsed = Installer.ParseConfig(config);
+        return TestTasks.Run(() => installer.Install(parsed, editorUnity));
     }
-
-    private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
 
     private string? Installed(string name) =>
         File.Exists(Path.Combine(Project, $"Packages/{name}/version.txt"))
@@ -295,10 +293,10 @@ public sealed class InstallerTest : IDisposable
     public void RepositoryHeaders()
     {
         ServeRepository(requiredHeader: "secret");
-        var config = Installer.ParseConfig($$"""
+        var config = $$"""
             { "vpmRepositories": [{ "url": "{{RepoUrl}}", "headers": { "X-Token": "secret" } }],
               "vpmDependencies": { "com.example.a": "^1.0.0" } }
-            """);
+            """;
         Assert.True(Install(config));
         Assert.Equal("1.0.0", Installed("com.example.a"));
         Assert.All(_server.Requests.Where(x => x.Path == "/vpm.json"), x => Assert.Equal("secret", x.Headers["X-Token"]));
@@ -310,5 +308,5 @@ public sealed class InstallerTest : IDisposable
     [InlineData("^1.2.3", false)]
     [InlineData(">=1.2.3", false)]
     [InlineData("1.2.3-beta.1", false)]
-    public void Exact(string range, bool exact) => Assert.Equal(exact, crt_Vpai.m_IsExact(S(range)));
+    public void Exact(string range, bool exact) => Assert.Equal(exact, Installer.IsExact(range));
 }

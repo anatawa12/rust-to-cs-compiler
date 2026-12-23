@@ -1,0 +1,252 @@
+using Mono.Cecil;
+
+namespace PostProcess;
+
+// Shortens the names of the types and members outside the given namespaces (VPAI's entry points),
+// keeping the names that show in a stack trace readable:
+// - types: the transpiler's prefixes (crt_, mod_, s_, v_, t_, d_, e_) go; a block of a function body
+//   (`block_1_0_..`) is `b<n>`; a witness `Impl_<qualified trait>_for_<Self>` is `Impl_<Trait>_for_<Self>`,
+//   with the trait from the interface it implements. A name taken in its scope gets a number.
+// - methods: the `m_` prefix goes, in every type (so that the interfaces and their implementations
+//   still match by name), unless a method of the module or outside (MoveNext, ...) already has the
+//   name without it: decided per name for the whole module, as an implicit implementation matches by
+//   name, and `m_MoveNext` must not become `IEnumerator.MoveNext`. An explicit implementation (`Ns.t_Trait<..>.m_F`) is the bare name, with a
+//   number if taken. The names of the methods outside (ToString, MoveNext, ...) have no prefix.
+// - fields and generic parameters: short ids per type or method (a, b, ...). Fields of enums
+//   (Enum.ToString uses them) and `value__` keep their names.
+// - parameters: no name, so that most need no Param row.
+// Compiler-generated names (`<m_F>d__3`, `<>c`) are kept.
+//
+// The #Strings heap of VPAI's DLL is then under 64 KiB, which makes every index into it 2 bytes
+// instead of 4 in all the metadata tables.
+sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
+{
+    public string Name => "rename";
+
+    static readonly string[] TypePrefixes = ["crt_", "mod_", "s_", "v_", "t_", "d_", "e_"];
+
+    public string Run(ModuleDefinition module)
+    {
+        var types = module.GetTypes().ToList();
+        bool Kept(TypeDefinition type)
+        {
+            while (type.DeclaringType != null) type = type.DeclaringType;
+            return type.Name == "<Module>" || keepNamespaces.Contains(type.Namespace);
+        }
+
+        // the new names of all the types first: a witness takes its name from the old name of its interface
+        var typeNames = new Dictionary<TypeDefinition, string>();
+        foreach (var scope in types.Where(t => !Kept(t)).GroupBy(t => t.DeclaringType is { } d ? d.FullName : "ns:" + t.Namespace))
+        {
+            var taken = new HashSet<string>();
+            var blocks = 0;
+            // the names that stay in the scope first
+            var renamed = new List<(TypeDefinition Type, string Name)>();
+            foreach (var type in scope)
+            {
+                var name = TypeName(type, ref blocks);
+                if (name == type.Name) taken.Add(name);
+                else renamed.Add((type, name));
+            }
+            foreach (var (type, name) in renamed) typeNames[type] = Unique(name, taken);
+        }
+
+        var reserved = ReservedMethodNames(module, types);
+        // a reference to a member of this module through a generic instance (`Result<T, E>.m_Map`) has
+        // its own name: resolved before the renaming, renamed after
+        var references = References(module, types);
+
+        int types_ = 0, methods = 0, fields = 0, generics = 0, parameters = 0;
+        foreach (var type in types)
+        {
+            var kept = Kept(type);
+            var methodNames = new HashSet<string>(type.Methods.Select(m => m.Name));
+            foreach (var method in type.Methods)
+            {
+                var name = MethodName(method, reserved);
+                if (name == null) continue;
+                // an explicit implementation is called through its .override: any unique name does
+                if (method.HasOverrides && method.Name.Contains('.')) name = Unique(name, methodNames);
+                method.Name = name;
+                methodNames.Add(name);
+                methods++;
+            }
+            if (kept) continue;
+
+            if (!type.IsEnum)
+            {
+                var id = 0;
+                foreach (var field in type.Fields)
+                {
+                    if (field.IsRuntimeSpecialName) continue;
+                    field.Name = ShortId(id++);
+                    fields++;
+                }
+            }
+            generics += ShortIds(type);
+            foreach (var method in type.Methods)
+            {
+                generics += ShortIds(method);
+                foreach (var parameter in method.Parameters)
+                {
+                    if (parameter.Name.Length == 0) continue;
+                    parameter.Name = "";
+                    parameters++;
+                }
+            }
+        }
+        foreach (var (type, name) in typeNames)
+        {
+            type.Name = name;
+            types_++;
+        }
+
+        foreach (var (reference, definition) in references) reference.Name = definition.Name;
+
+        CheckDuplicates(types);
+        return $"{types_} types, {methods} methods, {fields} fields, {generics} generic parameters and {parameters} parameters renamed";
+    }
+
+    static List<(MemberReference, IMemberDefinition)> References(ModuleDefinition module, List<TypeDefinition> types)
+    {
+        var references = new List<(MemberReference, IMemberDefinition)>();
+        var seen = new HashSet<MemberReference>();
+        void Add(MemberReference reference)
+        {
+            if (reference is GenericInstanceMethod instance) reference = instance.ElementMethod;
+            if (reference is IMemberDefinition || !seen.Add(reference)) return;
+            var declaring = reference.DeclaringType?.GetElementType();
+            if (declaring is not TypeDefinition && declaring?.Scope != module) return;
+            IMemberDefinition? definition = reference switch
+            {
+                MethodReference method => method.Resolve(),
+                FieldReference field => field.Resolve(),
+                _ => null,
+            };
+            if (definition != null) references.Add((reference, definition));
+        }
+        foreach (var type in types)
+        {
+            foreach (var method in type.Methods)
+            {
+                foreach (var overridden in method.Overrides) Add(overridden);
+                if (!method.HasBody) continue;
+                foreach (var instruction in method.Body.Instructions)
+                    if (instruction.Operand is MemberReference reference and (MethodReference or FieldReference)) Add(reference);
+            }
+        }
+        foreach (var reference in module.GetMemberReferences()) Add(reference);
+        return references;
+    }
+
+    static string TypeName(TypeDefinition type, ref int blocks)
+    {
+        var name = type.Name;
+        if (name.StartsWith('<')) return name;
+        var tick = name.IndexOf('`');
+        var arity = tick < 0 ? "" : name[tick..];
+        var bare = tick < 0 ? name : name[..tick];
+        if (bare.StartsWith("block_")) return $"b{blocks++}{arity}";
+        if (bare.StartsWith("Impl_"))
+        {
+            var self = bare.LastIndexOf("_for_", StringComparison.Ordinal);
+            var trait = type.Interfaces.Select(i => i.InterfaceType.GetElementType().Name).FirstOrDefault(n => n.StartsWith("t_"));
+            if (self < 0 || trait == null) return name;
+            var traitTick = trait.IndexOf('`');
+            trait = traitTick < 0 ? trait[2..] : trait[2..traitTick];
+            return $"Impl_{trait}{bare[self..]}{arity}";
+        }
+        foreach (var prefix in TypePrefixes)
+        {
+            if (bare.StartsWith(prefix) && bare.Length > prefix.Length) return bare[prefix.Length..].Replace("_mod_", "_").Replace("_s_", "_") + arity;
+        }
+        return name;
+    }
+
+    // null to keep the name
+    static string? MethodName(MethodDefinition method, HashSet<string> reserved)
+    {
+        var name = method.Name;
+        // private: does not implement anything by name
+        if (method.HasOverrides && name.Contains('.'))
+        {
+            var last = name[(name.LastIndexOf('.') + 1)..];
+            return last.StartsWith("m_") ? last[2..] : last;
+        }
+        if (!name.StartsWith("m_") || name.Length <= 2 || method.IsRuntimeSpecialName) return null;
+        return reserved.Contains(name[2..]) ? null : name[2..];
+    }
+
+    // the names of the methods that are not `m_` ones: of the module, the ones it calls outside, and
+    // those of the supertypes outside
+    static HashSet<string> ReservedMethodNames(ModuleDefinition module, List<TypeDefinition> types)
+    {
+        var names = new HashSet<string>();
+        foreach (var type in types)
+            foreach (var method in type.Methods)
+                if (!method.Name.StartsWith("m_")) names.Add(method.Name);
+        foreach (var reference in module.GetMemberReferences()) names.Add(reference.Name);
+        var visited = new HashSet<string>();
+        void Outside(TypeReference? reference)
+        {
+            if (reference == null || reference.Module == module && reference.Scope == module || !visited.Add(reference.GetElementType().FullName)) return;
+            TypeDefinition? definition;
+            try { definition = reference.Resolve(); }
+            catch (AssemblyResolutionException) { return; } // its methods are among the references, if called
+            if (definition == null || definition.Module == module) return;
+            foreach (var method in definition.Methods) names.Add(method.Name);
+            Outside(definition.BaseType);
+            foreach (var iface in definition.Interfaces) Outside(iface.InterfaceType);
+        }
+        foreach (var type in types)
+        {
+            Outside(type.BaseType);
+            foreach (var iface in type.Interfaces) Outside(iface.InterfaceType);
+        }
+        return names;
+    }
+
+    static int ShortIds(IGenericParameterProvider provider)
+    {
+        if (!provider.HasGenericParameters) return 0;
+        for (var i = 0; i < provider.GenericParameters.Count; i++) provider.GenericParameters[i].Name = ShortId(i);
+        return provider.GenericParameters.Count;
+    }
+
+    static string Unique(string name, HashSet<string> taken)
+    {
+        var tick = name.IndexOf('`');
+        var (bare, arity) = tick < 0 ? (name, "") : (name[..tick], name[tick..]);
+        var unique = name;
+        for (var i = 2; !taken.Add(unique); i++) unique = $"{bare}{i}{arity}";
+        return unique;
+    }
+
+    // a, b, ..., z, ba, bb, ...
+    static string ShortId(int index)
+    {
+        var id = "";
+        do
+        {
+            id = (char)('a' + index % 26) + id;
+            index /= 26;
+        } while (index != 0);
+        return id;
+    }
+
+    // Two methods with the same name and signature in a type (a name that loses its `m_` prefix and
+    // meets one without it) would be ambiguous: stop the build instead.
+    static void CheckDuplicates(IEnumerable<TypeDefinition> types)
+    {
+        foreach (var type in types)
+        {
+            var seen = new HashSet<string>();
+            foreach (var method in type.Methods)
+            {
+                // the generic arity is part of the signature (FullName does not show it)
+                if (!seen.Add($"{method.FullName}`{method.GenericParameters.Count}"))
+                    throw new InvalidOperationException($"rename: two methods {method.FullName} in {type.FullName}");
+            }
+        }
+    }
+}
