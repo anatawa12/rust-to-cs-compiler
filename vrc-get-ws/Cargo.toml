@@ -12,4 +12,4 @@ publish = false
 vrc-get-vpm = { path = "../vrc-get/vrc-get-vpm", default-features = false }
 
 [workspace]
-members = ["vpai"]
+members = ["vpai", "net-http"]

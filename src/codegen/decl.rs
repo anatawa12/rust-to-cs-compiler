@@ -472,17 +472,10 @@ impl<'db> CodeGenerator<'db> {
     }
 
     /// The C# expression of `r2cs_cs = "..."`, with `{name}` replaced by the C# name of the
-    /// parameter (`{self}` for the receiver) and `{{` / `}}` by a brace.
+    /// parameter (`{self}` for the receiver) and `{{` / `}}` by a brace. That of an async function
+    /// is the `RustTask<T>` it returns (the method is not `async`).
     fn cs_body_expr(&self, f: hir::Function, body: &str, cs_type: CsFunctionType) -> String {
         let db = self.db;
-        if f.is_async(db) {
-            crate::codegen::diagnostics::error(
-                "r2cs_unsupported_cs_body",
-                "`r2cs_cs` of an async function",
-                f.name(db).as_str(),
-            );
-            return "r2cs_unsupported_cs_body".into();
-        }
         let this = match cs_type {
             CsFunctionType::Normal => "this",
             _ => "self",

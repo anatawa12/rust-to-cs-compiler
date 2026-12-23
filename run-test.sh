@@ -72,6 +72,9 @@ for fixture in tests/fixtures/run/*/; do
 done
 
 transpile ./vrc-get-ws/Cargo.toml vrc_get_vpm dotnet/r2CsNative/Out.cs
+# vrc-get-vpm's HttpClient on System.Net.Http
+mkdir -p dotnet/r2CsNative/NetHttp
+transpile ./vrc-get-ws/Cargo.toml net_http dotnet/r2CsNative/NetHttp/Generated.cs
 # VPAI's config and install flow (the C# side has the dialogs and Unity)
 transpile ./vrc-get-ws/Cargo.toml vpai dotnet/Vpai/Generated.cs
 

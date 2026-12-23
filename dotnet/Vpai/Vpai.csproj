@@ -19,6 +19,7 @@
     <Compile Include="*.cs" />
     <Compile Include="../r2CsRuntime/**/*.cs" Exclude="../r2CsRuntime/obj/**;../r2CsRuntime/bin/**" />
     <Compile Include="../r2CsNative/*.cs" Exclude="../r2CsNative/Out.bak*.cs" />
+    <Compile Include="../r2CsNative/NetHttp/*.cs" />
   </ItemGroup>
 
   <!-- Unity API stubs: separate assemblies so that the references resolve to Unity's real assemblies -->

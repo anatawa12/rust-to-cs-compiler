@@ -1,0 +1,17 @@
+# vrc-get-vpm's HttpClient on System.Net.Http (the reqwest feature is not enabled for the
+# transpiled code), transpiled into dotnet/r2CsNative/NetHttp (run-test.sh). The calls of .NET
+# are `r2cs_cs`, and do not run in Rust.
+[package]
+name = "net-http"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vrc-get-vpm = { path = "../../vrc-get/vrc-get-vpm", default-features = false }
+futures = "0.3"
+indexmap = "2"
+url = "2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(r2cs)"] }
