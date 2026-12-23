@@ -408,6 +408,28 @@ impl<'g, 'db> LowerToEirCtx<'g, 'db> {
     }
 }
 
+const LOG_LEVELS: [&str; 6] = ["off", "error", "warn", "info", "debug", "trace"];
+
+fn log_level_rank(level: &str) -> usize {
+    LOG_LEVELS.iter().position(|&l| l == level).unwrap()
+}
+
+/// `log::STATIC_MAX_LEVEL`: `release_max_level_*` without `debug_assertions`, else `max_level_*`,
+/// the least verbose one if more than one is on, and `trace` without any.
+fn static_max_log_level(log_crate: hir::Crate, db: &dyn hir::db::HirDatabase) -> usize {
+    let cfg = log_crate.cfg(db);
+    let features = cfg.get_cfg_values("feature").map(|f| f.as_str().to_owned()).collect::<Vec<_>>();
+    let debug = cfg.get_cfg_keys().any(|key| key.as_str() == "debug_assertions");
+    let max_of = |prefix: &str| {
+        (LOG_LEVELS.iter().enumerate())
+            .find(|(_, level)| features.iter().any(|f| *f == format!("{prefix}{level}")))
+            .map(|(rank, _)| rank)
+    };
+    (if debug { None } else { max_of("release_max_level_") })
+        .or_else(|| max_of("max_level_"))
+        .unwrap_or(log_level_rank("trace"))
+}
+
 fn log_macro(
     level: &str,
     ctx: &LowerToEirCtx,
@@ -415,6 +437,18 @@ fn log_macro(
     macro_call: &ast::MacroCall,
     tt: ast::TokenTree,
 ) -> eir::Expr {
+    // above the static max level of the log crate (its `max_level_*` features), the macro does
+    // nothing and evaluates none of its arguments
+    if let Some(macro_) = ctx.eir_sem.resolve_macro_call(macro_call)
+        && log_level_rank(level)
+            > static_max_log_level(hir::HasCrate::krate(&macro_, ctx.eir_sem.db), ctx.eir_sem.db)
+    {
+        return From::from(new_eir_node!(eir::MacroStmts {
+            statements: eir_children![],
+            tail_expr: None,
+            node_info: eir::NodeInfo::None,
+        }));
+    }
     let mut parser = MacroParser::new(ctx.eir_sem, &tt);
 
     while !parser

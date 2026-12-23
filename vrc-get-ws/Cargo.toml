@@ -10,6 +10,10 @@ publish = false
 
 [dependencies]
 vrc-get-vpm = { path = "../vrc-get/vrc-get-vpm", default-features = false }
+# VPAI does not show the debug and trace logs (the C# side sets no `Logging.Logger` for them), so they
+# are compiled out, as the transpiler follows the static max level of the log crate (about 10 KB of
+# the DLL)
+log = { version = "0.4", features = ["max_level_info"] }
 
 [workspace]
 members = ["vpai", "net-http"]
