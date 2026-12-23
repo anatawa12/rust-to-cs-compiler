@@ -19,3 +19,8 @@ pub fn macro_call_discriminator(db: &dyn HirDatabase, file: hir::HirFileId) -> O
     };
     Some(format!("{kind}_{index}"))
 }
+
+/// Whether the file is the expansion of a derive macro.
+pub fn is_derive_macro_file(db: &dyn HirDatabase, file: hir::HirFileId) -> bool {
+    file.macro_file().is_some_and(|call| matches!(call.loc(db).kind, hir_expand::MacroCallKind::Derive { .. }))
+}

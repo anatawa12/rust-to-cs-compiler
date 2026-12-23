@@ -19,6 +19,24 @@ pub fn test_struct() {
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct Pair(u32, u32);
+
+// the transpiler drops `visit_seq` of the visitor of a struct with named fields, so a sequence is
+// rejected in C# (serde accepts one); a tuple struct is still read from a sequence
+#[cfg_attr(test, test)]
+pub fn test_struct_from_sequence() {
+    let point = serde_json::from_str::<Point>("[1,2]");
+    if cfg!(r2cs) {
+        let message = point.unwrap_err().to_string();
+        assert!(message.starts_with("invalid type: sequence, expected struct Point"));
+    } else {
+        assert!(point.unwrap() == Point { x: 1, y: 2 });
+    }
+    let pair: Pair = serde_json::from_str("[3,4]").unwrap();
+    assert!(pair == Pair(3, 4));
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Package {
     display_name: String,

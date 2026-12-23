@@ -88,7 +88,36 @@ pub fn should_emit(
     if has_attr(adt, "r2cs_skip", db) {
         return false;
     }
+    if let ItemKey::Function(f) = adt.item_key(db)
+        && is_derived_struct_visit_seq(f, db)
+    {
+        return false;
+    }
     !cfg_disabled(HasAttrs::attrs(adt, db), adt.krate(db), db)
+}
+
+/// `visit_seq` of the visitor that `#[derive(Deserialize)]` writes for a struct (one with `visit_map`):
+/// it reads the struct from a sequence of its fields (`[..]` in JSON), which vrc-get does not need,
+/// and serde has no attribute to turn it off. Without it, the default method of `Visitor` rejects a
+/// sequence (`invalid type: sequence, expected struct ..`). Tuple structs, read only from a
+/// sequence, have no `visit_map`, and keep it.
+pub fn is_derived_struct_visit_seq(f: hir::Function, db: &dyn HirDatabase) -> bool {
+    if f.name(db).as_str() != "visit_seq" {
+        return false;
+    }
+    let hir::ItemContainer::Impl(impl_) = f.container(db) else {
+        return false;
+    };
+    let Some(trait_) = impl_.trait_(db) else { return false };
+    if trait_.name(db).as_str() != "Visitor"
+        || trait_.krate(db).display_name(db).is_none_or(|n| n.as_str() != "serde_core")
+        || impl_.self_ty(db).as_adt().is_none_or(|adt| adt.name(db).as_str() != "__Visitor")
+    {
+        return false;
+    }
+    let Some(source) = hir::HasSource::source(impl_, db) else { return false };
+    ra_internal::is_derive_macro_file(db, source.file_id)
+        && impl_.items(db).iter().any(|item| matches!(item, hir::AssocItem::Function(g) if g.name(db).as_str() == "visit_map"))
 }
 
 fn cfg_disabled(attrs: hir::AttrsWithOwner, krate: hir::Crate, db: &dyn HirDatabase) -> bool {

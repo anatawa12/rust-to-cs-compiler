@@ -484,6 +484,8 @@ impl<'db> CodeGenerator<'db> {
         // the default methods not in the impl, forwarded to `Defaults`
         let implemented_fns = (impl_.items(db).iter())
             .filter_map(|item| item.as_function())
+            // dropped, so that the default method rejects a sequence
+            .filter(|&f| !item_exclusion::is_derived_struct_visit_seq(f, db))
             .map(|f| f.name(db).symbol().clone())
             .collect::<HashSet<_>>();
         let trait_args = trait_ref.generic_types(db).flatten().collect::<Vec<_>>();
