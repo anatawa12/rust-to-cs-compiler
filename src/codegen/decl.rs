@@ -141,7 +141,7 @@ impl<'db> CodeGenerator<'db> {
         }
         writeln!(out);
         out.indent();
-        for constraint in constraints {
+        for constraint in &constraints {
             out.w("where ").wln(constraint);
         }
         out.dedent();
@@ -192,12 +192,117 @@ impl<'db> CodeGenerator<'db> {
         }
         out.close_brace();
 
+        self.emit_witness_via(out, t, &cs_iface, &all_params);
+
         out.close_brace();
         out.blank_line();
+
+        self.emit_witness_bundle(out, t, &all_params, &constraints);
 
         if self.dyn_witness_unsupported(t).is_none() {
             self.emit_dyn_witness_trait(out, t);
         }
+    }
+
+    /// Emits `Via<W>` in the interface of a witness trait: its methods with `W` of only this
+    /// interface, for a call on a witness type parameter whose constraints have more than one method
+    /// of the name (`fmt` of `Debug` and `Display` for `T: Error`, see `witness_receiver_cs`).
+    fn emit_witness_via(&self, out: &mut Code, t: Trait, cs_iface: &str, all_params: &[String]) {
+        let db = self.db;
+        out.wln("public static class Via<W_Via>");
+        out.indent();
+        out.wln(format!("where W_Via : struct, {cs_iface}{}", self.format_generics(all_params)));
+        out.dedent();
+        out.open_brace();
+        for f in (t.items(db).into_iter()).filter_map(|item| item.as_function()) {
+            if !should_emit(f, db) {
+                continue;
+            }
+            let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+            self.emit_function_signature(out, f, "", CsFunctionType::TraitDefaultImpl, None);
+            let (tp_names, _) = self.generic_def_params_cs(f.into());
+            let args = (f.has_self_param(db).then(|| "self".to_string()))
+                .into_iter()
+                .chain(self.param_names_cs(f))
+                .join(", ");
+            out.wln("");
+            out.indent();
+            out.wln(format!(
+                "=> default(W_Via).{}{}({args});",
+                self.function_name(f),
+                self.format_generics(&tp_names)
+            ));
+            out.dedent();
+        }
+        out.close_brace();
+    }
+
+    /// Emits `w_Trait`, the bundle of a witness trait with supertraits: the witness of a concrete
+    /// type for a witness type parameter of the trait, which proves the supertraits too (see
+    /// `witness_cs`). It takes the witnesses of the trait and of its supertraits, and implements the
+    /// methods of all of them explicitly by calling those.
+    fn emit_witness_bundle(&self, out: &mut Code, t: Trait, all_params: &[String], constraints: &[String]) {
+        let db = self.db;
+        let params = hir::GenericDef::from(t).params0(db);
+        let identity = crate::codegen::witness::WitnessGoal::new(t, generic_types(&params).map(|x| x.ty(db)).collect());
+        let closure = self.witness_closure(&identity);
+        if closure.is_empty() {
+            return;
+        }
+        let goals = std::iter::once(identity).chain(closure).collect::<Vec<_>>();
+        let witness_names = self.witness_param_names(&goals);
+        let ifaces = goals.iter().map(|goal| self.witness_interface_cs(goal)).collect::<Vec<_>>();
+        let type_params = all_params.iter().cloned().chain(witness_names.iter().cloned()).collect::<Vec<_>>();
+        out.wln(format!(
+            "public struct {}{} : {}",
+            Self::bundle_name(t, db),
+            self.format_generics(&type_params),
+            ifaces.join(", ")
+        ));
+        out.indent();
+        for constraint in constraints {
+            out.w("where ").wln(constraint);
+        }
+        for (name, iface) in witness_names.iter().zip(&ifaces) {
+            out.wln(format!("where {name} : struct, {iface}"));
+        }
+        out.dedent();
+        out.open_brace();
+        for ((goal, name), iface) in goals.iter().zip(&witness_names).zip(&ifaces) {
+            for f in (goal.trait_.items(db).into_iter()).filter_map(|item| item.as_function()) {
+                // the unstable methods of a trait of another crate are not in its ex crate (as in
+                // the impls)
+                if !should_emit(f, db)
+                    || hir::HasCrate::krate(&goal.trait_, db) != hir::HasCrate::krate(&t, db) && f.is_unstable(db)
+                {
+                    continue;
+                }
+                let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+                let self_def = hir::GenericDef::from(f);
+                let type_args = (goal.args.iter())
+                    .map(|ty| ty.with_owner(self_def))
+                    .chain(generic_types(&self_def.params0(db)).map(|param| param.ty(db)))
+                    .collect::<Vec<_>>();
+                let instantiate = Some((type_args.as_slice(), hir::GenericDef::from(t)));
+                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let ret_ty = ret_ty.normalize_in_own_env(db).try_instantiate(db, instantiate.map(|x| x.0)).try_with_owner(instantiate.map(|x| x.1));
+                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let params = self.build_param_list(f, CsFunctionType::Witness, instantiate);
+                let (tp_names, _) = self.generic_def_params_cs(f.into());
+                let generics = self.format_generics(&tp_names);
+                let fn_name = self.function_name(f);
+                let args = (f.has_self_param(db).then(|| "self".to_string()))
+                    .into_iter()
+                    .chain(self.param_names_cs(f))
+                    .join(", ");
+                out.wln(format!("{cs_ret} {iface}.{fn_name}{generics}({params})"));
+                out.indent();
+                out.wln(format!("=> default({name}).{fn_name}{generics}({args});"));
+                out.dedent();
+            }
+        }
+        out.close_brace();
+        out.blank_line();
     }
 
     /// Emits `d_Trait`, the C# type of `dyn Trait` of a witness trait, with `d_Trait.Of`, which
@@ -223,15 +328,19 @@ impl<'db> CodeGenerator<'db> {
         };
         let methods = methods_of(t);
         // the supertraits do not have parameters but `Self` (see `dyn_witness_unsupported`)
-        let supers = (self.dyn_supertrait_goals(t).into_iter())
+        let super_goals = self.dyn_supertrait_goals(t);
+        let supers = (super_goals.iter())
             .map(|goal| (goal.trait_, self.dyn_witness_iface_cs(goal.trait_, vec![])))
             .collect::<Vec<_>>();
         let env = self.trait_env_goals(t);
         let witness_params = self.witness_param_names(&env);
-        let witness_of = |trait_: Trait| {
-            let index = env.iter().position(|goal| goal.trait_ == trait_).unwrap();
-            witness_params[index].clone()
+        // the witness of `Self: Trait` proves the supertraits too (see `elaborate_witness_goals`)
+        let _env = self.witness_env_scope(&env);
+        let goal_of = |trait_: Trait| {
+            (env.iter().chain(&super_goals)).find(|goal| goal.trait_ == trait_).unwrap().clone()
         };
+        let witness_of = |trait_: Trait| self.witness_cs(&goal_of(trait_));
+        let receiver_of = |trait_: Trait, method: &str| self.witness_receiver_cs(&goal_of(trait_), method);
 
         let bases = supers.iter().map(|(_, iface)| iface.as_str()).join(", ");
         out.w(format!("public interface {dyn_iface}"));
@@ -267,8 +376,8 @@ impl<'db> CodeGenerator<'db> {
             out.wln("");
             out.indent();
             out.wln(format!(
-                "=> default({}).{}{}({args});",
-                witness_of(t),
+                "=> {}.{}{}({args});",
+                receiver_of(t, &self.function_name(f)),
                 self.function_name(f),
                 self.format_generics(&tp_names)
             ));
@@ -294,7 +403,7 @@ impl<'db> CodeGenerator<'db> {
                 let args = std::iter::once("value".to_string()).chain(self.param_names_cs(f)).join(", ");
                 out.wln(format!("{cs_ret} {super_iface}.{name}({params})"));
                 out.indent();
-                out.wln(format!("=> default({}).{name}({args});", witness_of(*super_trait)));
+                out.wln(format!("=> {}.{name}({args});", receiver_of(*super_trait, &name)));
                 out.dedent();
             }
         }

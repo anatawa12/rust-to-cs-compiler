@@ -51,13 +51,13 @@ public class DebugTest
         Assert.Equal("[]", Debug<crt_Alloc.mod_Vec.s_Vec<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>(NewVec<int>()));
 
         var map = crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>.m_New();
-        map.m_Insert<StrHash, StrEq, StrPartialEq>(Str("x"), 1);
-        map.m_Insert<StrHash, StrEq, StrPartialEq>(Str("y"), 2);
+        map.m_Insert<StrHash, StrEq>(Str("x"), 1);
+        map.m_Insert<StrHash, StrEq>(Str("y"), 2);
         Assert.Equal("{\"x\": 1, \"y\": 2}", Debug<crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>,
             crt_Indexmap.mod_Map.Impl_Core_Fmt_Debug_for_IndexMap_K_V<RustStr, int, StrDebug, I32Debug>>(map));
 
         var set = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>.m_New();
-        set.m_Insert<U32Eq, U32PartialEq, U32Hash>(3);
+        set.m_Insert<U32Eq, U32Hash>(3);
         Assert.Equal("{3}", Debug<crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>,
             crt_Std.mod_Collections.mod_Hash.mod_Set.Impl_Core_Fmt_Debug_for_HashSet_T<uint, U32Debug>>(set));
 

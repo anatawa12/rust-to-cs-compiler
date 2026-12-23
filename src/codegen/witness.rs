@@ -357,9 +357,36 @@ impl<'db> CodeGenerator<'db> {
         result
     }
 
+    /// The goals that get witness type parameters: those of the goals and of their supertraits
+    /// (without the traits that are not witnessed, and without duplicates) that are not implied by
+    /// another one. The witness of a goal proves the goals of its supertraits too (`witness_closure`):
+    /// `T: de::Error` is one parameter `W_T_Error : t_Error<T>, core.t_Error<T>, t_Debug<T>,
+    /// t_Display<T>`, and the witness of a concrete type is a bundle (`w_Error<T, ..>`, see
+    /// `witness_cs`).
+    pub fn elaborate_witness_goals(
+        &self,
+        goals: impl IntoIterator<Item = WitnessGoal<'db>>,
+    ) -> Vec<WitnessGoal<'db>> {
+        let all = self.elaborate_all_witness_goals(goals);
+        let implied = (all.iter())
+            .flat_map(|goal| self.witness_closure(goal))
+            .map(|goal| self.witness_key(&goal))
+            .collect::<HashSet<_>>();
+        (all.into_iter()).filter(|goal| !implied.contains(&self.witness_key(goal))).collect()
+    }
+
+    /// The goals of the witness traits among the supertraits of the goal, transitively, without
+    /// duplicates: those that its witness proves too.
+    pub fn witness_closure(&self, goal: &WitnessGoal<'db>) -> Vec<WitnessGoal<'db>> {
+        let key = self.witness_key(goal);
+        (self.elaborate_all_witness_goals([goal.clone()]).into_iter())
+            .filter(|g| self.witness_key(g) != key)
+            .collect()
+    }
+
     /// The goals with their supertraits, without the goals of traits that are not witnessed and
     /// without duplicates.
-    pub fn elaborate_witness_goals(
+    fn elaborate_all_witness_goals(
         &self,
         goals: impl IntoIterator<Item = WitnessGoal<'db>>,
     ) -> Vec<WitnessGoal<'db>> {
@@ -583,26 +610,88 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
-    /// The C# type of the witness that proves the goal where the code is emitted.
+    /// The C# type of the witness that proves the goal where the code is emitted, as a type
+    /// argument: it proves the goals of the supertraits too (`witness_closure`). A witness of the
+    /// environment does; another one is in a bundle with the witnesses of the supertraits
+    /// (`w_Trait<.., W_Trait, W_Super..>`).
     pub fn witness_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        let goal = self.map_witness_goal(goal);
+        let (witness, from_env) = self.witness_base_cs(&goal);
+        let closure = self.witness_closure(&goal);
+        if from_env || closure.is_empty() || witness.starts_with("r2cs_unsupported") {
+            return witness;
+        }
+        let witnesses = std::iter::once(witness)
+            .chain(closure.iter().map(|super_goal| self.witness_base_cs(super_goal).0));
+        let iface = self.witness_interface_cs(&goal);
+        let (path, args) = match iface.split_once('<') {
+            Some((path, args)) => (path.to_string(), Some(args.strip_suffix('>').unwrap().to_string())),
+            None => (iface.clone(), None),
+        };
+        let (module, _) = path.rsplit_once('.').unwrap();
+        let bundle = format!("{module}.{}", Self::bundle_name(goal.trait_, self.db));
+        super::generic_args(bundle, args.into_iter().chain(witnesses))
+    }
+
+    /// The name of the bundle struct of a witness trait with supertraits (`w_Error` of `t_Error`).
+    pub fn bundle_name(trait_: hir::Trait, db: &dyn hir::db::HirDatabase) -> String {
+        format!("w_{}", &super::names::trait_name(trait_.name(db).as_str())[2..])
+    }
+
+    /// The receiver of a call of the method (its C# name) of the trait of the goal: `default(W)`,
+    /// or, for a witness type parameter whose constraints have more than one method of the name
+    /// (`fmt` of `Debug` and `Display` for `T: Error`), `t_Trait<..>.Via<W>`, which has the method
+    /// with only the constraint of the trait.
+    pub fn witness_receiver_cs(&self, goal: &WitnessGoal<'db>, method: &str) -> String {
+        let goal = self.map_witness_goal(goal);
+        let (witness, from_env) = self.witness_base_cs(&goal);
+        if from_env
+            && let Some(proven) = (self.witness_env_goals.borrow().iter().rev())
+                .find_map(|env| env.get(&witness).cloned())
+        {
+            let db = self.db;
+            let having = (proven.iter())
+                .filter(|g| {
+                    (g.trait_.items(db).into_iter())
+                        .filter_map(|item| item.as_function())
+                        .any(|f| self.function_name(f) == method)
+                })
+                .count();
+            if having > 1 {
+                return format!("{}.Via<{witness}>", self.witness_interface_cs(&goal));
+            }
+        }
+        format!("default({witness})")
+    }
+
+    /// The C# type of the witness of the goal by itself, without the bundle of `witness_cs`: to call
+    /// the methods of the trait on.
+    pub fn witness_call_type_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        self.witness_base_cs(&self.map_witness_goal(goal)).0
+    }
+
+    /// The goal with the ignored parameters of the impl being emitted as their defaults (see
+    /// `ignored_impl_params_as_defaults`).
+    fn map_witness_goal(&self, goal: &WitnessGoal<'db>) -> WitnessGoal<'db> {
         let db = self.db;
-        // the ignored parameters of the impl being emitted are their defaults (see
-        // `ignored_impl_params_as_defaults`)
-        let mapped;
-        let goal = if goal.args.iter().any(|arg| self.type_map.map_type_recursively(arg, db).is_some_and(|x| x != *arg)) {
-            mapped = WitnessGoal::new(
+        if goal.args.iter().any(|arg| self.type_map.map_type_recursively(arg, db).is_some_and(|x| x != *arg)) {
+            WitnessGoal::new(
                 goal.trait_,
                 (goal.args.iter()).map(|arg| self.type_map.map_type_recursively(arg, db).unwrap_or_else(|| arg.clone())).collect(),
-            );
-            &mapped
+            )
         } else {
-            goal
-        };
+            goal.clone()
+        }
+    }
+
+    /// The witness of the goal by itself, and whether it is one of the environment.
+    fn witness_base_cs(&self, goal: &WitnessGoal<'db>) -> (String, bool) {
+        let db = self.db;
         let key = self.witness_key(goal);
         if let Some(name) = (self.witness_env.borrow().iter().rev())
             .find_map(|env| env.iter().find(|(k, _)| *k == key).map(|(_, name)| name.clone()))
         {
-            return name;
+            return (name, true);
         }
         // `dyn Trait: Trait` and `dyn Trait: Super` of its supertraits. The traits are compared by
         // their C# names, as the traits of excore are those of the real core in C#.
@@ -614,16 +703,19 @@ impl<'db> CodeGenerator<'db> {
                 .chain(self.dyn_supertraits(trait_))
                 .find(|&t| same_trait(t, goal.trait_))
         {
-            return self.dyn_witness_impl_cs(trait_, implemented, args);
+            return (self.dyn_witness_impl_cs(trait_, implemented, args), false);
         }
         if (same_trait(goal.trait_, self.lang_items.Index().expect("Index"))
             || same_trait(goal.trait_, self.lang_items.IndexMut().expect("IndexMut")))
             && self.is_builtin_index_type(goal.self_ty())
         {
-            return self.unsupported_witness(
-                goal,
-                "the indexing of slices, arrays, `str`, `Vec` and `String` is built into the \
-                 transpiler and has no witness",
+            return (
+                self.unsupported_witness(
+                    goal,
+                    "the indexing of slices, arrays, `str`, `Vec` and `String` is built into the \
+                     transpiler and has no witness",
+                ),
+                false,
             );
         }
         // the associated types of concrete types (`<Value as IntoDeserializer>::Deserializer` of
@@ -640,17 +732,18 @@ impl<'db> CodeGenerator<'db> {
             if let Some(name) = (self.witness_env.borrow().iter().rev())
                 .find_map(|env| env.iter().find(|(k, _)| *k == key).map(|(_, name)| name.clone()))
             {
-                return name;
+                return (name, true);
             }
         }
-        match select_trait_impl(db, goal.trait_, &args) {
+        let witness = match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {
                 Some(witness) => witness,
                 None => self.unsupported_witness(goal, "no impl or where clause proves it"),
             },
             TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
-        }
+        };
+        (witness, false)
     }
 
     /// Whether `a[i]` of the type is built into the transpiler (converted to the hand-written
@@ -741,10 +834,11 @@ impl<'db> CodeGenerator<'db> {
     /// in the declaration of the trait, in the order of `trait_env_goals`.
     pub fn dyn_supertrait_goals(&self, trait_: hir::Trait) -> Vec<WitnessGoal<'db>> {
         let db = self.db;
-        let self_ty = generic_types(&hir::GenericDef::from(trait_).params0(db)).next().unwrap().ty(db);
-        (self.trait_env_goals(trait_).into_iter())
-            .filter(|goal| goal.trait_ != trait_ && *goal.self_ty() == self_ty)
-            .filter(|goal| self.is_witness_trait(goal.trait_))
+        let params = hir::GenericDef::from(trait_).params0(db);
+        let identity = WitnessGoal::new(trait_, generic_types(&params).map(|x| x.ty(db)).collect());
+        let self_ty = identity.self_ty().clone();
+        (self.witness_closure(&identity).into_iter())
+            .filter(|goal| *goal.self_ty() == self_ty)
             .collect()
     }
 
@@ -791,7 +885,11 @@ impl<'db> CodeGenerator<'db> {
     /// The constraint of the witness type parameter `name` of the goal, e.g.
     /// `W_T_Clone : struct, t_Clone<P_T>`.
     pub fn witness_constraint_cs(&self, name: &str, goal: &WitnessGoal<'db>) -> String {
-        format!("{name} : struct, {}", self.witness_interface_cs(goal))
+        let ifaces = std::iter::once(goal.clone())
+            .chain(self.witness_closure(goal))
+            .map(|goal| self.witness_interface_cs(&goal))
+            .collect::<Vec<_>>();
+        format!("{name} : struct, {}", ifaces.join(", "))
     }
 
     /// Makes the witness type parameters of the goals visible to `witness_cs` while the guard
@@ -801,11 +899,25 @@ impl<'db> CodeGenerator<'db> {
         impl Drop for Guard<'_, '_> {
             fn drop(&mut self) {
                 self.0.witness_env.borrow_mut().pop();
+                self.0.witness_env_goals.borrow_mut().pop();
             }
         }
-        let keys = goals.iter().map(|g| self.witness_key(g));
-        let names = keys.zip(self.witness_param_names(goals)).collect();
-        self.witness_env.borrow_mut().push(names);
+        let names = self.witness_param_names(goals);
+        // the goals first, then those of their supertraits, which they prove too
+        let mut env = (goals.iter())
+            .map(|g| self.witness_key(g))
+            .zip(names.iter().cloned())
+            .collect::<Vec<_>>();
+        let mut proven = std::collections::HashMap::new();
+        for (goal, name) in goals.iter().zip(&names) {
+            let closure = self.witness_closure(goal);
+            for super_goal in &closure {
+                env.push((self.witness_key(super_goal), name.clone()));
+            }
+            proven.insert(name.clone(), std::iter::once(goal.clone()).chain(closure).collect::<Vec<_>>());
+        }
+        self.witness_env.borrow_mut().push(env);
+        self.witness_env_goals.borrow_mut().push(proven);
         Guard(self)
     }
 

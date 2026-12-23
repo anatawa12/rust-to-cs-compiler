@@ -73,6 +73,8 @@ pub struct CodeGenerator<'db> {
     /// The names of the witness type parameters in scope (see `witness`).
     /// The witness type parameters in scope: the keys of their goals (`witness_key`) and their names.
     witness_env: RefCell<Vec<Vec<(String, String)>>>,
+    /// The goals that the witness type parameters of `witness_env` prove, by their names.
+    witness_env_goals: RefCell<Vec<HashMap<String, Vec<witness::WitnessGoal<'db>>>>>,
     /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
     /// their class (see `is_concrete_self_impl`).
     extension_methods: RefCell<BTreeMap<String, Code>>,
@@ -131,6 +133,7 @@ impl<'db> CodeGenerator<'db> {
             type_map: TyMap::new(),
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
+            witness_env_goals: RefCell::new(Vec::new()),
             extension_methods: RefCell::new(BTreeMap::new()),
             extension_blocks: RefCell::new(BTreeMap::new()),
             hoisted_locals: RefCell::new(None),
@@ -316,7 +319,7 @@ impl<'db> CodeGenerator<'db> {
             let trait_ref = impl_.trait_ref(db).unwrap();
             let trait_ = trait_ref.trait_();
             let args = trait_ref.generic_types(db).map(Option::unwrap).collect::<Vec<_>>();
-            let witness = self.witness_cs(&witness::WitnessGoal::new(trait_, args.clone()));
+            let witness = self.witness_call_type_cs(&witness::WitnessGoal::new(trait_, args.clone()));
             let self_cs = self.rust_type_to_cs(&args[0]);
             let trait_name = self.core_cmp_trait_name(trait_);
             if trait_name == Some("PartialEq") {

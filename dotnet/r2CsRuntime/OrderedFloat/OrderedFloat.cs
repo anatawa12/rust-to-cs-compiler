@@ -35,14 +35,14 @@ public static partial class crt_OrderedFloat
         double.IsNaN(v) ? 0x7ff8_0000_0000_0000UL : v == 0.0 ? 0UL : (ulong)System.BitConverter.DoubleToInt64Bits(v);
 
     // the impls with `T: Float` (the witnesses of the bounds are not used)
-    public struct Impl_Core_Cmp_PartialEq_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float, W_T_Num, W_T_PartialEq, W_T_Zero, W_T_One, W_T_NumCast, W_T_ToPrimitive, W_T_PartialOrd>
+    public struct Impl_Core_Cmp_PartialEq_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float>
         : crt_Core.mod_Cmp.t_PartialEq<s_OrderedFloat<P_T>, s_OrderedFloat<P_T>>
     {
         public bool m_Eq(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) => Eq(self.AsDouble, other.AsDouble);
         public bool m_Ne(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) => !m_Eq(self, other);
     }
 
-    public struct Impl_Core_Cmp_Ord_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float, W_T_Num, W_T_PartialEq, W_T_Zero, W_T_One, W_T_NumCast, W_T_ToPrimitive, W_T_PartialOrd>
+    public struct Impl_Core_Cmp_Ord_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float>
         : crt_Core.mod_Cmp.t_Ord<s_OrderedFloat<P_T>>
     {
         public crt_Core.mod_Cmp.s_Ordering m_Cmp(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) => Cmp(self.AsDouble, other.AsDouble);
@@ -56,7 +56,7 @@ public static partial class crt_OrderedFloat
             : self;
     }
 
-    public struct Impl_Core_Hash_Hash_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float, W_T_Num, W_T_PartialEq, W_T_Zero, W_T_One, W_T_NumCast, W_T_ToPrimitive, W_T_PartialOrd>
+    public struct Impl_Core_Hash_Hash_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float>
         : crt_Core.mod_Hash.t_Hash<s_OrderedFloat<P_T>>
     {
         public void m_Hash<P_H, W_H_Hasher>(s_OrderedFloat<P_T> self, P_H state)
@@ -81,6 +81,10 @@ public static partial class crt_NumTraits
 
     public static partial class mod_Float
     {
+        // the bundle of `Float: Num + NumCast + PartialOrd + ..` (see witness.rs), with the
+        // associated types of `Num` and of the operators
+        public struct w_Float<P_Self, A_FromStrRadixErr, A_1, A_2, A_3, A_4, A_5, A_6, W_1, W_2, W_3, W_4, W_5, W_6, W_7, W_8> { }
+
         public struct Impl_NumTraits_Float_Float_for_f32 { }
         public struct Impl_NumTraits_Float_Float_for_f64 { }
     }

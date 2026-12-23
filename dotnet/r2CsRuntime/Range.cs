@@ -41,11 +41,11 @@ public struct Range<T>
 
     public static implicit operator Range<T>(RangeFull full) => new(default, Bound.Unbounded, default, Bound.Unbounded);
 
-    // `contains` of the ranges: `T: PartialOrd<U>`, `U: PartialOrd<T>` (with their `PartialEq`
-    // supertraits), and the `T: PartialOrd` of the inherent impl
-    public bool m_Contains<U, W_T_PartialOrd_U, W_T_PartialEq_U, W_U_PartialOrd_T, W_U_PartialEq_T, W_T_PartialOrd, W_T_PartialEq>(U item)
-        where W_T_PartialOrd_U : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<T, U>
-        where W_U_PartialOrd_T : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<U, T>
+    // `contains` of the ranges: `T: PartialOrd<U>`, `U: PartialOrd<T>`, and the `T: PartialOrd` of
+    // the inherent impl (a witness proves the `PartialEq` supertrait too)
+    public bool m_Contains<U, W_T_PartialOrd_U, W_U_PartialOrd_T, W_T_PartialOrd>(U item)
+        where W_T_PartialOrd_U : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<T, U>, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, U>
+        where W_U_PartialOrd_T : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<U, T>, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<U, T>
     {
         var lower = LowerBound switch
         {

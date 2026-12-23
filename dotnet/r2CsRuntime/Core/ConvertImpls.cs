@@ -88,22 +88,20 @@ public static partial class crt_Alloc
             }
 
             // `impl<E: Error> From<E> for Box<dyn Error>` (and `+ Send + Sync`)
-            public struct Impl_Core_Convert_From_E_for_Box_Dyn_Error<P_E, W_E_Error, W_E_Debug, W_E_Display>
+            public struct Impl_Core_Convert_From_E_for_Box_Dyn_Error<P_E, W_E_Error>
                 : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, P_E>
-                where W_E_Error : struct, crt_Core.mod_Error.t_Error<P_E>
-                where W_E_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_E>
-                where W_E_Display : struct, crt_Core.mod_Fmt.t_Display<P_E>
+                where W_E_Error : struct, crt_Core.mod_Error.t_Error<P_E>, crt_Core.mod_Fmt.t_Debug<P_E>, crt_Core.mod_Fmt.t_Display<P_E>
             {
                 public crt_Core.mod_Error.d_Error m_From(P_E value) =>
-                    new crt_Core.mod_Error.d_Error.Of<P_E, W_E_Error, W_E_Debug, W_E_Display>(value);
+                    new crt_Core.mod_Error.d_Error.Of<P_E, W_E_Error>(value);
             }
 
             // the private `StringError` of alloc: `Display` and `Debug` of the `String`
             private sealed class StringError
             {
                 public static crt_Core.mod_Error.d_Error Of(string message) =>
-                    new crt_Core.mod_Error.d_Error.Of<crt_Alloc.mod_String.s_String, ErrorWitness,
-                        crt_Alloc.mod_String.Impl_Core_Fmt_Debug_for_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>((crt_Alloc.mod_String.s_String)message);
+                    new crt_Core.mod_Error.d_Error.Of<crt_Alloc.mod_String.s_String, crt_Core.mod_Error.w_Error<crt_Alloc.mod_String.s_String, ErrorWitness,
+                        crt_Alloc.mod_String.Impl_Core_Fmt_Debug_for_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>>((crt_Alloc.mod_String.s_String)message);
 
                 public struct ErrorWitness : crt_Core.mod_Error.t_Error<crt_Alloc.mod_String.s_String>
                 {

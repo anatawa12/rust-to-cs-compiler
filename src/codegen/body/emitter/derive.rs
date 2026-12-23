@@ -226,8 +226,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 hasher,
                                 vec![generics[trait_arg_count].clone()],
                             );
-                            let w = self.cg.witness_cs(&goal);
-                            format!("default({w}).m_WriteIsize({state}, (nint){vi});")
+                            let receiver = self.cg.witness_receiver_cs(&goal, "m_WriteIsize");
+                            format!("{receiver}.m_WriteIsize({state}, (nint){vi});")
                         }
                         _ => format!("{state}.m_WriteIsize((nint){vi});"),
                     }

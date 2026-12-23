@@ -14,13 +14,15 @@ public static partial class crt_Itoa
     {
         public static s_Buffer m_New() => new s_Buffer();
 
-        public RustStr m_Format<P_I, A_I_Buffer, W_I_Integer, W_I_Sealed>(P_I i)
-            where W_I_Integer : struct, t_Integer<P_I>
-            where W_I_Sealed : struct, mod_Private.t_Sealed<P_I, A_I_Buffer> =>
+        public RustStr m_Format<P_I, A_I_Buffer, W_I_Integer>(P_I i)
+            where W_I_Integer : struct, t_Integer<P_I>, mod_Private.t_Sealed<P_I, A_I_Buffer> =>
             new RustStr(Encoding.UTF8.GetBytes(string.Format(CultureInfo.InvariantCulture, "{0}", i)));
     }
 
     public partial interface t_Integer<P_Self> { }
+
+    // the bundle of `Integer: Sealed` (see witness.rs)
+    public struct w_Integer<P_Self, A_Buffer, W_Self_Integer, W_Self_Sealed> : t_Integer<P_Self>, mod_Private.t_Sealed<P_Self, A_Buffer> { }
 
     public static partial class mod_Private
     {

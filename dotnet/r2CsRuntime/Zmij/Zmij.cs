@@ -16,9 +16,9 @@ public static partial class crt_Zmij
         public static s_Buffer m_New() => new s_Buffer();
 
         // `NaN`, `inf` and `-inf` for the values that are not finite
-        public RustStr m_Format<P_F, W_F_Float, W_F_Sealed, W_F_Traits_Float>(P_F f) => Format(f);
+        public RustStr m_Format<P_F, W_F_Float>(P_F f) => Format(f);
 
-        public RustStr m_FormatFinite<P_F, W_F_Float, W_F_Sealed, W_F_Traits_Float>(P_F f) => Format(f);
+        public RustStr m_FormatFinite<P_F, W_F_Float>(P_F f) => Format(f);
 
         private static RustStr Format<P_F>(P_F f)
         {
@@ -33,6 +33,9 @@ public static partial class crt_Zmij
     }
 
     public partial interface t_Float<P_Self> { }
+
+    // the bundle of `Float: Sealed + traits::Float` (see witness.rs)
+    public struct w_Float<P_Self, W_Self_Float, W_Self_Sealed, W_Self_Traits_Float> : t_Float<P_Self>, mod_Private.t_Sealed<P_Self>, mod_Traits.t_Float<P_Self> { }
 
     public static partial class mod_Private
     {

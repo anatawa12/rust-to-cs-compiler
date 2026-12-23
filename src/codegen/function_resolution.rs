@@ -93,7 +93,7 @@ impl<'db> CodeGenerator<'db> {
                 )
             {
                 return ResolvedFunction::Witness {
-                    witness: self.impl_witness_cs(impl_, &args),
+                    witness: format!("default({})", self.impl_witness_cs(impl_, &args)),
                     function_name: "m_From/*convert from Into::into method*/".into(),
                     generic_sources: Vec::new(),
                     generic_args: Vec::new(),
@@ -125,7 +125,7 @@ impl<'db> CodeGenerator<'db> {
                 .find(|goal| Some(goal.trait_) == lang_items.FromStr())
                 .expect("the FromStr bound of parse");
             return ResolvedFunction::Witness {
-                witness: self.witness_cs(&goal),
+                witness: self.witness_receiver_cs(&goal, "m_FromStr"),
                 function_name: "m_FromStr/*convert from str::parse method*/".into(),
                 generic_sources: Vec::new(),
                 generic_args: Vec::new(),
@@ -144,7 +144,7 @@ impl<'db> CodeGenerator<'db> {
                 .find(|goal| self.core_iter_trait_name(goal.trait_) == Some("FromIterator"))
                 .expect("the FromIterator bound of collect");
             return ResolvedFunction::Witness {
-                witness: self.witness_cs(&goal),
+                witness: self.witness_receiver_cs(&goal, "m_FromIter"),
                 function_name: "m_FromIter/*collect*/".into(),
                 generic_sources: Vec::new(),
                 generic_args: Vec::new(),
@@ -195,12 +195,12 @@ impl<'db> CodeGenerator<'db> {
         let witness_call = match f.container(db) {
             hir::ItemContainer::Trait(trait_) if self.is_witness_trait(trait_) => {
                 let goal = WitnessGoal::new(trait_, parent_args.clone().unwrap());
-                Some(self.witness_cs(&goal))
+                Some(self.witness_receiver_cs(&goal, &self.function_name(f)))
             }
             hir::ItemContainer::Impl(impl_)
                 if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) =>
             {
-                Some(self.impl_witness_cs(impl_, parent_args.as_deref().unwrap()))
+                Some(format!("default({})", self.impl_witness_cs(impl_, parent_args.as_deref().unwrap())))
             }
             _ => None,
         };

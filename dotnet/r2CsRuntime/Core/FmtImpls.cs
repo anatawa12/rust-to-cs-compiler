@@ -70,8 +70,8 @@ public static partial class crt_Alloc
         }
 
         // `impl<T: Error> Error for Box<T>`
-        public struct Impl_Core_Error_Error_for_Box_T<P_T, W_T_Error, W_T_Debug, W_T_Display> : crt_Core.mod_Error.t_Error<P_T>
-            where W_T_Error : struct, crt_Core.mod_Error.t_Error<P_T>
+        public struct Impl_Core_Error_Error_for_Box_T<P_T, W_T_Error> : crt_Core.mod_Error.t_Error<P_T>
+            where W_T_Error : struct, crt_Core.mod_Error.t_Error<P_T>, crt_Core.mod_Fmt.t_Debug<P_T>, crt_Core.mod_Fmt.t_Display<P_T>
         {
             public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(P_T self) => default(W_T_Error).m_Source(self);
             public RustStr m_Description(P_T self) => default(W_T_Error).m_Description(self);

@@ -164,7 +164,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// The witness of `PartialEq` / `PartialOrd` for a comparison, or `None` for a comparison of
     /// C# primitives (numbers, `bool` and `char`) by the C# operator. The references on both sides
     /// are removed: the impls for references compare their referents, and C# has the values.
-    fn cmp_witness(&self, lhs: &eir::Expr, rhs: &eir::Expr, cmp: eir::CmpOp) -> Option<String> {
+    fn cmp_witness(&self, lhs: &eir::Expr, rhs: &eir::Expr, cmp: eir::CmpOp) -> Option<WitnessGoal<'db>> {
         let mut lhs = self.eir_sem.type_of_expr(lhs).original;
         let mut rhs = self.eir_sem.type_of_expr(rhs).original;
         while let (Some((l, _)), Some((r, _))) = (lhs.as_reference(), rhs.as_reference()) {
@@ -189,12 +189,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::CmpOp::Ord { .. } => lang_items.PartialOrd(),
         }
         .expect("lang item of the comparison");
-        Some(self.cg.witness_cs(&WitnessGoal::new(trait_, vec![lhs, rhs])))
+        Some(WitnessGoal::new(trait_, vec![lhs, rhs]))
     }
 
     /// The witness of `Index` for `base[index]`, or `None` for the indexing built into the
     /// transpiler (`is_builtin_index_type`), converted to the hand-written `.Index(i)`.
-    fn index_witness(&self, base: &eir::Expr, index: &eir::Expr, mutable: bool) -> Option<String> {
+    fn index_witness(&self, base: &eir::Expr, index: &eir::Expr, mutable: bool) -> Option<WitnessGoal<'db>> {
         let base_ty = self.eir_sem.type_of_expr(base);
         let mut base_ty = base_ty.adjusted.unwrap_or(base_ty.original);
         if self.cg.is_builtin_index_type(&base_ty) {
@@ -205,7 +205,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         }
         let index_ty = self.eir_sem.type_of_expr(index).original;
         let index_trait = if mutable { self.cg.lang_items.IndexMut()? } else { self.cg.lang_items.Index()? };
-        Some(self.cg.witness_cs(&WitnessGoal::new(index_trait, vec![base_ty, index_ty])))
+        Some(WitnessGoal::new(index_trait, vec![base_ty, index_ty]))
     }
 
     fn alloc_binding(&self, binding: Binding<'db>) -> String {
@@ -1176,7 +1176,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 {
                     let goal = WitnessGoal::new(trait_, args);
                     let name = names::const_name(const_.name(self.db).unwrap().as_str());
-                    fcode!("default({}).{name}()", self.witness_cs(&goal))
+                    fcode!("{}.{name}()", self.witness_receiver_cs(&goal, &name))
                 }
                 Some((hir::PathResolution::Def(hir::ModuleDef::Const(const_)), _)) => {
                     self.const_path_cs(const_).into()
@@ -1253,9 +1253,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     && self.is_replaceable_in_place(&pointee)
                     && let Some(default) = self.cg.lang_items.Default()
                 {
-                    let witness = self.cg.witness_cs(&WitnessGoal::new(default, vec![pointee]));
+                    let receiver = self.cg.witness_receiver_cs(&WitnessGoal::new(default, vec![pointee]), "m_Default");
                     let target = self.emit_expr_str_ast(target);
-                    return code!(target, ".replace(default(", witness, ").m_Default())");
+                    return code!(target, ".replace(", receiver, ".m_Default())");
                 }
                 // `mem::swap(a, b)`: `a` takes the contents of `b`, and `b` the old ones of `a`
                 if let eir::Expr::PathExpr(path_expr) = &callee
@@ -1426,7 +1426,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         CmpOp::Ord { ordering: Ordering::Greater, strict: true } => "m_Gt",
                         CmpOp::Ord { ordering: Ordering::Greater, strict: false } => "m_Ge",
                     };
-                    return code!("default(", witness, ").", method, "(", lhs_code, ", ", rhs_code, ")");
+                    let receiver = self.cg.witness_receiver_cs(&witness, method);
+                    return code!(receiver, ".", method, "(", lhs_code, ", ", rhs_code, ")");
                 }
                 let op_str = match bin_expr.op_kind() {
                     BinaryOp::ArithOp(ArithOp::Add) => "+",
@@ -1677,7 +1678,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 match self.index_witness(index_expr.base(), index_expr.index(), mutable) {
                     Some(witness) => {
                         let method = if mutable { "m_IndexMut" } else { "m_Index" };
-                        code!("default(", witness, ").", method, "(", base_str, ", ", idx_str, ")")
+                        let receiver = self.cg.witness_receiver_cs(&witness, method);
+                        code!(receiver, ".", method, "(", base_str, ", ", idx_str, ")")
                     }
                     None => code!(base_str, ".Index(", idx_str, ")"),
                 }
@@ -2480,7 +2482,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     function_name,
                     self.map_cs_type_param_source(&generic_sources, &generics),
                 );
-                code!("default(", witness, ").", reference, "(", join(args, ", "), ")")
+                code!(witness, ".", reference, "(", join(args, ", "), ")")
             }
             ResolvedFunction::OmitCall { comment } => {
                 let value = args.next().unwrap();
@@ -2559,8 +2561,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         for next in current.clone().autoderef(db).skip(1).collect::<Vec<_>>() {
             let next = ref_removed(next);
             if self.cg.rust_type_to_cs(&current) != self.cg.rust_type_to_cs(&next) {
-                let witness = self.cg.witness_cs(&WitnessGoal::new(deref_trait, vec![current]));
-                code = code!("default(", witness, ").m_Deref(", code, ")");
+                let receiver = self.cg.witness_receiver_cs(&WitnessGoal::new(deref_trait, vec![current]), "m_Deref");
+                code = code!(receiver, ".m_Deref(", code, ")");
             }
             if next == target || self.cg.rust_type_to_cs(&next) == target_cs {
                 return code;

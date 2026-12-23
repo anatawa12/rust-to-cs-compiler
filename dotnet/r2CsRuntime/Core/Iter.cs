@@ -317,9 +317,9 @@ public static class IteratorWitnessExt
         self.m_Map(x => default(W_T_Clone).m_Clone(x));
 
     /// Returns the last element with the maximum key, like Rust. `fn max_by_key<B: Ord, F>`.
-    public static crt_Core.mod_Option.s_Option<T> m_MaxByKey<T, B, W_B_Ord, W_B_Eq, W_B_PartialEq, W_B_PartialOrd>(
+    public static crt_Core.mod_Option.s_Option<T> m_MaxByKey<T, B, W_B_Ord>(
         this IEnumerator<T> self, Func<T, B> keySelector)
-        where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>
+        where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>, crt_Core.mod_Cmp.t_Eq<B>, crt_Core.mod_Cmp.t_PartialOrd<B, B>, crt_Core.mod_Cmp.t_PartialEq<B, B>
     {
         if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
         var best = self.Current;
