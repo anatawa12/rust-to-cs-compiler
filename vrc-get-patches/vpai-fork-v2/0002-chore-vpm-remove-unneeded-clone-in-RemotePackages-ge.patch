@@ -1,0 +1,25 @@
+From 18342c9e1a086828c42903f37e66ec4203fc9483 Mon Sep 17 00:00:00 2001
+From: anatawa12 <anatawa12@icloud.com>
+Date: Mon, 21 Dec 2026 02:20:22 +0900
+Subject: [PATCH 02/10] chore(vpm): remove unneeded clone in
+ RemotePackages::get_latest
+
+---
+ vrc-get-vpm/src/repository/remote.rs | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/vrc-get-vpm/src/repository/remote.rs b/vrc-get-vpm/src/repository/remote.rs
+index 060c52b5..668473cc 100644
+--- a/vrc-get-vpm/src/repository/remote.rs
++++ b/vrc-get-vpm/src/repository/remote.rs
+@@ -227,7 +227,6 @@ impl RemotePackages {
+         self.versions
+             .values()
+             .filter(|json| selector.satisfies(json))
+-            .clone()
+             .filter(|json| !json.is_yanked())
+             .max_by_key(|json| json.version())
+     }
+-- 
+2.43.0
+

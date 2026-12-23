@@ -1,0 +1,40 @@
+From 1f5be89fe41e76908181846fd300dbbf2e03e495 Mon Sep 17 00:00:00 2001
+From: anatawa12 <anatawa12@icloud.com>
+Date: Mon, 21 Dec 2026 02:21:00 +0900
+Subject: [PATCH 03/10] chore(vpm): use substr_range instead of pointer
+ arithmetic
+
+---
+ vrc-get-vpm/src/version/actual_identifier.rs | 2 +-
+ vrc-get-vpm/src/version/range.rs             | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/vrc-get-vpm/src/version/actual_identifier.rs b/vrc-get-vpm/src/version/actual_identifier.rs
+index 852aea23..4e40b81d 100644
+--- a/vrc-get-vpm/src/version/actual_identifier.rs
++++ b/vrc-get-vpm/src/version/actual_identifier.rs
+@@ -218,7 +218,7 @@ fn parse_id<'a>(
+     if bytes.buf.is_empty() {
+         Ok(buf)
+     } else {
+-        let len = bytes.buf.as_ptr() as usize - buf.as_ptr() as usize;
++        let len = buf.substr_range(bytes.buf).unwrap().start;
+         Ok(&buf[..len])
+     }
+ }
+diff --git a/vrc-get-vpm/src/version/range.rs b/vrc-get-vpm/src/version/range.rs
+index 3d33238e..7233b7b1 100644
+--- a/vrc-get-vpm/src/version/range.rs
++++ b/vrc-get-vpm/src/version/range.rs
+@@ -747,7 +747,7 @@ impl PartialVersion {
+         if bytes.buf.is_empty() {
+             Ok(buf)
+         } else {
+-            let len = bytes.buf.as_ptr() as usize - buf.as_ptr() as usize;
++            let len = buf.substr_range(bytes.buf).unwrap().start;
+             Ok(&buf[..len])
+         }
+     }
+-- 
+2.43.0
+

@@ -1,0 +1,242 @@
+diff --git a/vrc-get-vpm/Cargo.toml b/vrc-get-vpm/Cargo.toml
+index 00db618c..b83b44eb 100644
+--- a/vrc-get-vpm/Cargo.toml
++++ b/vrc-get-vpm/Cargo.toml
+@@ -68,6 +68,3 @@ unity = []
+ 
+ experimental-project-management = ["vrc-get-litedb", 'unity-hub', 'unity', 'dep:rusqlite', 'dep:parking_lot']
+ experimental-unity-management = ["vrc-get-litedb", 'dep:winreg']
+-
+-[lints.rust]
+-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(r2cs)'] }
+diff --git a/vrc-get-vpm/src/environment/settings.rs b/vrc-get-vpm/src/environment/settings.rs
+index 01c51431..acbccc66 100644
+--- a/vrc-get-vpm/src/environment/settings.rs
++++ b/vrc-get-vpm/src/environment/settings.rs
+@@ -334,7 +334,6 @@ impl Settings {
+         self.vpm.update_id(loaded)
+     }
+ 
+-    #[cfg(not(r2cs))]
+     pub fn export_repositories(&self) -> String {
+         let mut builder = String::new();
+ 
+diff --git a/vrc-get-vpm/src/io/mod.rs b/vrc-get-vpm/src/io/mod.rs
+index 6f4dc7e3..1fe522aa 100644
+--- a/vrc-get-vpm/src/io/mod.rs
++++ b/vrc-get-vpm/src/io/mod.rs
+@@ -69,8 +69,6 @@ pub trait IoTrait: Sync {
+     fn open(&self, path: &Path) -> impl Future<Output = Result<Self::FileStream>> + Send;
+ }
+ 
+-// a file is closed by `Dispose` where Rust drops it
+-#[cfg_attr(r2cs, r2cs_disposable)]
+ pub trait FileStream: AsyncRead + AsyncWrite + AsyncSeek + Unpin + Send {}
+ 
+ #[derive(Debug, Copy, Clone)]
+diff --git a/vrc-get-vpm/src/io/tokio.rs b/vrc-get-vpm/src/io/tokio.rs
+index cfee16f8..5571dc41 100644
+--- a/vrc-get-vpm/src/io/tokio.rs
++++ b/vrc-get-vpm/src/io/tokio.rs
+@@ -47,7 +47,6 @@ impl DefaultEnvironmentIo {
+         DefaultEnvironmentIo::new(folder.clone().into_boxed_path())
+     }
+ 
+-    #[cfg_attr(r2cs, r2cs_native)]
+     fn get_local_config_folder() -> PathBuf {
+         cfg_select! {
+             windows => {
+@@ -184,7 +183,6 @@ trait TokioIoTraitImpl {
+     fn resolve(&self, path: &Path) -> io::Result<PathBuf>;
+ }
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ impl<T: TokioIoTraitImpl + Sync> IoTrait for T {
+     async fn create_dir_all(&self, path: &Path) -> io::Result<()> {
+         fs::create_dir_all(self.resolve(path)?).await
+@@ -306,7 +304,6 @@ impl<T: TokioIoTraitImpl + Sync> IoTrait for T {
+     }
+ }
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ pub struct File(tokio_util::compat::Compat<fs::File>);
+ 
+ impl File {
+@@ -355,7 +352,6 @@ impl AsyncSeek for File {
+ 
+ impl FileStream for File {}
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ pub struct ReadDir {
+     inner: fs::ReadDir,
+ }
+@@ -379,7 +375,6 @@ impl Stream for ReadDir {
+     }
+ }
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ pub struct DirEntry {
+     inner: fs::DirEntry,
+ }
+diff --git a/vrc-get-vpm/src/lib.rs b/vrc-get-vpm/src/lib.rs
+index 38aa5e00..3945f437 100644
+--- a/vrc-get-vpm/src/lib.rs
++++ b/vrc-get-vpm/src/lib.rs
+@@ -32,7 +32,6 @@ mod utils;
+ pub mod version;
+ mod version_selector;
+ 
+-#[cfg(not(r2cs))]
+ pub mod repositories_file;
+ 
+ #[cfg(feature = "unity")]
+diff --git a/vrc-get-vpm/src/package_manifest/mod.rs b/vrc-get-vpm/src/package_manifest/mod.rs
+index d345bf1a..795610a0 100644
+--- a/vrc-get-vpm/src/package_manifest/mod.rs
++++ b/vrc-get-vpm/src/package_manifest/mod.rs
+@@ -212,7 +212,6 @@ impl PackageManifest {
+ 
+ /// Constructing PackageJson. Especially for testing.
+ impl PackageManifest {
+-    #[cfg(not(r2cs))]
+     pub fn new(name: impl Into<Box<str>>, version: Version) -> Self {
+         Self {
+             name: name.into(),
+@@ -234,20 +233,17 @@ impl PackageManifest {
+         }
+     }
+ 
+-    #[cfg(not(r2cs))]
+     pub fn add_vpm_dependency(mut self, name: impl Into<Box<str>>, range: &str) -> Self {
+         self.vpm_dependencies
+             .insert(name.into(), range.parse().unwrap());
+         self
+     }
+ 
+-    #[cfg(not(r2cs))]
+     pub fn add_legacy_package(mut self, name: impl Into<Box<str>>) -> Self {
+         self.legacy_packages.push(name.into());
+         self
+     }
+ 
+-    #[cfg(not(r2cs))]
+     pub fn add_legacy_folder(
+         mut self,
+         path: impl Into<Box<str>>,
+@@ -257,7 +253,6 @@ impl PackageManifest {
+         self
+     }
+ 
+-    #[cfg(not(r2cs))]
+     pub fn add_legacy_file(mut self, path: impl Into<Box<str>>, guid: impl Into<Box<str>>) -> Self {
+         self.legacy_files.insert(path.into(), Some(guid.into()));
+         self
+diff --git a/vrc-get-vpm/src/unity_cli.rs b/vrc-get-vpm/src/unity_cli.rs
+index 1294ac43..e3af5406 100644
+--- a/vrc-get-vpm/src/unity_cli.rs
++++ b/vrc-get-vpm/src/unity_cli.rs
+@@ -17,8 +17,7 @@ use std::str::from_utf8;
+ use tokio::process::Command;
+ 
+ // avoids flashing a console window since unity.exe is console-subsystem
+-// (r2cs: the C# implementation of Command creates no window)
+-#[cfg(all(windows, not(r2cs)))]
++#[cfg(windows)]
+ const CREATE_NO_WINDOW: u32 = 0x08000000;
+ 
+ #[derive(Deserialize)]
+@@ -45,7 +44,7 @@ async fn call_unity_cli(unity_cli_path: &OsStr, args: &[&OsStr]) -> io::Result<O
+         .env("UNITY_NO_BANNER", "1")
+         .env("UNITY_NO_UPDATE_CHECK", "1")
+         .env("UNITY_NO_CRASH_REPORT", "1");
+-    #[cfg(all(windows, not(r2cs)))]
++    #[cfg(windows)]
+     command.creation_flags(CREATE_NO_WINDOW);
+     command.output().await
+ }
+diff --git a/vrc-get-vpm/src/unity_project.rs b/vrc-get-vpm/src/unity_project.rs
+index f183c74d..2d7454cd 100644
+--- a/vrc-get-vpm/src/unity_project.rs
++++ b/vrc-get-vpm/src/unity_project.rs
+@@ -10,7 +10,6 @@
+ mod add_package;
+ mod find_legacy_assets;
+ mod migrate_unity;
+-#[cfg(not(r2cs))]
+ mod migrate_vpm;
+ mod package_resolution;
+ pub mod pending_project_changes;
+diff --git a/vrc-get-vpm/src/utils/extract_zip.rs b/vrc-get-vpm/src/utils/extract_zip.rs
+index 3eafedc7..4959748a 100644
+--- a/vrc-get-vpm/src/utils/extract_zip.rs
++++ b/vrc-get-vpm/src/utils/extract_zip.rs
+@@ -16,7 +16,6 @@ use futures::prelude::*;
+ use log::trace;
+ use std::path::{Component, Path};
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ pub(crate) async fn extract_zip(
+     zip_file: impl io::FileStream,
+     io: &DefaultProjectIo,
+diff --git a/vrc-get-vpm/src/utils/mod.rs b/vrc-get-vpm/src/utils/mod.rs
+index 15168de5..14cf0a66 100644
+--- a/vrc-get-vpm/src/utils/mod.rs
++++ b/vrc-get-vpm/src/utils/mod.rs
+@@ -12,7 +12,6 @@ mod crlf_json_formatter;
+ mod deup_deserializer;
+ mod extract_zip;
+ mod save_controller;
+-#[cfg_attr(r2cs, r2cs_native)]
+ mod sha256_async_write;
+ mod traverse_assets;
+ 
+@@ -96,8 +95,6 @@ impl<T> MapResultExt<T> for Result<T, reqwest::Error> {
+     }
+ }
+ 
+-// used only by extract_zip, which is hand-written in C#
+-#[cfg(not(r2cs))]
+ impl<T> MapResultExt<T> for Result<T, ZipError> {
+     type Output = io::Error;
+ 
+@@ -143,7 +140,6 @@ impl JsonMapExt for Map<String, Value> {
+     }
+ }
+ 
+-#[cfg_attr(r2cs, r2cs_native)]
+ pub(crate) fn walk_dir_relative<IO: IoTrait>(
+     io: &IO,
+     paths: impl IntoIterator<Item = PathBuf>,
+diff --git a/vrc-get-vpm/src/version/range.rs b/vrc-get-vpm/src/version/range.rs
+index 613308fe..7233b7b1 100644
+--- a/vrc-get-vpm/src/version/range.rs
++++ b/vrc-get-vpm/src/version/range.rs
+@@ -312,7 +312,6 @@ impl Comparator {
+     }
+ 
+     fn matches_internal(&self, version: &Version) -> bool {
+-        #[cfg_attr(r2cs, r2cs_inline)]
+         macro_rules! require {
+             ($cond: expr) => {
+                 if !$cond {
+diff --git a/vrc-get-vpm/src/version/version.rs b/vrc-get-vpm/src/version/version.rs
+index 643ed68d..1367a060 100644
+--- a/vrc-get-vpm/src/version/version.rs
++++ b/vrc-get-vpm/src/version/version.rs
+@@ -177,10 +177,8 @@ impl Version {
+     }
+ }
+ 
+-#[cfg(not(r2cs))]
+ pub struct StrictEqVersion<V: Borrow<Version> = Version>(pub V);
+ 
+-#[cfg(not(r2cs))]
+ impl<V1, V2> PartialEq<StrictEqVersion<V2>> for StrictEqVersion<V1>
+ where
+     V1: Borrow<Version>,
+@@ -197,5 +195,4 @@ where
+     }
+ }
+ 
+-#[cfg(not(r2cs))]
+ impl Eq for StrictEqVersion {}

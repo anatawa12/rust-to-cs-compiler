@@ -1,5 +1,5 @@
 # The r2cs attributes added to the items of the crates whose source this repository does not
-# change (the dependencies from the registry), by the crate name and the path of the item from the
+# change (the dependencies from the registry, and vrc-get-vpm), by the crate name and the path of the item from the
 # crate root. See src/codegen/injected_attrs.rs for how the paths are written. A path that names no
 # item is an error only when its crate is transpiled (the features of the other workspaces may
 # leave the item out). The fixtures have their own r2cs-attrs.toml, next to their Cargo.toml.
@@ -189,3 +189,35 @@
 [hex]
 # writes the bytes through `iter_mut()` (`*byte = ..` of a `&mut u8`): hand-written in Hex/Hex.cs
 "decode_to_slice" = ["r2cs_native"]
+
+# vrc-get-vpm: the source has no r2cs attributes (vrc-get is changed only in the ways that could go
+# to its master)
+[vrc_get_vpm]
+# the file streams are disposed of where Rust drops them (closing the file)
+"io::FileStream" = ["r2cs_disposable"]
+# on System.IO, hand-written in dotnet/r2CsNative/Io.cs (tokio and the poll_* of the streams)
+"io::tokio::{impl DefaultEnvironmentIo}::get_local_config_folder" = ["r2cs_native"]
+"io::tokio::{impl IoTrait for T}" = ["r2cs_native"]
+"io::tokio::File" = ["r2cs_native"]
+"io::tokio::ReadDir" = ["r2cs_native"]
+"io::tokio::DirEntry" = ["r2cs_native"]
+# async_stream::stream!: hand-written in dotnet/r2CsNative/WalkDir.cs
+"utils::walk_dir_relative" = ["r2cs_native"]
+# on System.IO.Compression: dotnet/r2CsNative/ExtractZip.cs, and the impl only it uses
+"utils::extract_zip::extract_zip" = ["r2cs_native"]
+"utils::{impl MapResultExt<T> for Result<T, ZipError>}" = ["r2cs_skip"]
+# the hasher of sha2 as an AsyncWrite: dotnet/r2CsNative/Sha256AsyncWrite.cs
+"utils::sha256_async_write" = ["r2cs_native"]
+# what VPAI does not use
+"repositories_file" = ["r2cs_skip"]
+"unity_project::migrate_vpm" = ["r2cs_skip"]
+"environment::settings::{impl Settings}::export_repositories" = ["r2cs_skip"]
+"version::version::StrictEqVersion" = ["r2cs_skip"]
+"version::version::{impl PartialEq<StrictEqVersion<V2>> for StrictEqVersion<V1>}" = ["r2cs_skip"]
+"version::version::{impl Eq for StrictEqVersion}" = ["r2cs_skip"]
+# the builders of PackageManifest for the tests
+"package_manifest::{impl PackageManifest}::new" = ["r2cs_skip"]
+"package_manifest::{impl PackageManifest}::add_vpm_dependency" = ["r2cs_skip"]
+"package_manifest::{impl PackageManifest}::add_legacy_package" = ["r2cs_skip"]
+"package_manifest::{impl PackageManifest}::add_legacy_folder" = ["r2cs_skip"]
+"package_manifest::{impl PackageManifest}::add_legacy_file" = ["r2cs_skip"]

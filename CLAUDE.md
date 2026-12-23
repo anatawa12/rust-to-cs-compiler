@@ -80,7 +80,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 ## vrc-get submodule
 
-`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している (master に取り込める形のフォーク。以前の、master から離れたフォークは `vpai-fork-legacy` に残してある)。変換のための `cfg(r2cs)` 属性などはこのブランチに入っている。
+`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している (master に取り込める形のフォーク。以前の、master から離れたフォークは `vpai-fork-legacy` に残してある)。このブランチには master に出せる変更 (VPAI が使う API、変換できる形への書き換え) だけを入れ、r2cs 属性 (`cfg(r2cs)` を含む) は書かない。vrc-get-vpm の item の r2cs 属性は `r2cs-attrs.toml` の `[vrc_get_vpm]` に書く (`#[cfg(not(r2cs))]` の代わりは `r2cs_skip`)。
 
 - vrc-get の変更は原則避け、トランスパイラ側か手書き実装で対応する。
 - どうしても必要な場合は変更してよいが、このセッションからは push しない。`git format-patch` でパッチにして `vrc-get-patches/` に置き、ユーザーに push を頼む (worker に貼れるテキストで渡す)。
@@ -106,7 +106,7 @@ OS の cfg (`windows`、`unix`、`target_os`、`target_family`) は、変換を�
 - `r2cs_inherent`: excore の trait に付けると、Rust が本物の core にしか書かせない型 (プリミティブなど) の inherent メソッドを書ける。trait は出力せず、その impl のメソッドを self の型の拡張メソッド (クラス `<trait の修飾名>_Ext`、例 `Core_Num_Float_Ext`) にする。本物のメソッド (`f64::is_nan`) の呼び出しは、名前で C# の拡張メソッドを見つける (`x.m_IsNan()`)。impl の型パラメータはメソッドの型パラメータになる。例: `excore/src/num.rs` の `Float` と `U8`、`excore/src/str.rs` の `methods` (パターンの型ごとに trait を分けて、C# のオーバーロード `m_Split(Rune)` / `m_Split(RustStr)` にする)。
 - `r2cs_disposable`: trait に付けると、その interface が `IDisposable` を継承し、それを実装する型 (型パラメータや関連型、`impl Trait` を含む) の値を Rust が drop する位置で `Dispose` する。`futures::io::AsyncRead` は常に disposable (interface は手書きの `FuturesIo.cs`)。
 
-`r2cs-attrs.toml` (リポジトリの直下。`--attrs` で別のファイルも指定できる) で、ソースを変えない crate (registry の依存) の item に r2cs 属性を挿せる (`src/codegen/injected_attrs.rs`)。crate 名のテーブルに、定義のパス (re-export ではない) と属性の文字列の配列を書く (`"format::Buf" = ["r2cs_skip"]`、`'r2cs_name_override = "Name"'`)。impl は `{impl Trait for Type}` (inherent impl は `{impl Type}`) と書き、ra が表示する名前で、lifetime と impl の型パラメータの宣言を除いて比べる。名前は定義のパスの後ろの部分で書いてもよい (`{impl Serialize for ffi::OsStr}`。同じモジュールで名前が被るときに使う)。impl や trait のメソッドは後ろに続ける (`..::{impl Visitor for V}::visit_str`)。同じ書き方の impl が複数あるとき (bound だけが違う inherent impl) は、続くメソッドを持つものを選ぶ。どの item にも当たらない、または複数に当たるパスは、変換する crate (`--crate-name`) のテーブルではエラー (終了コード 2) で、そのモジュールの impl を書き方の形で一覧する。ほかの crate (依存として読み込むだけのもの) のテーブルでは無視する (その workspace の feature で item がないことがあるため。`serde_core` の `Rc` の impl は `rc` feature のときだけある)。ワークスペースにない crate のテーブルも無視する。manifest の隣の `r2cs-attrs.toml` も合わせて読む (fixture の item の属性はそこに書く。例: `tests/fixtures/run/run_items/r2cs-attrs.toml`)。
+`r2cs-attrs.toml` (リポジトリの直下。`--attrs` で別のファイルも指定できる) で、ソースを変えない crate (registry の依存と vrc-get-vpm) の item に r2cs 属性を挿せる (`src/codegen/injected_attrs.rs`)。crate 名のテーブルに、定義のパス (re-export ではない) と属性の文字列の配列を書く (`"format::Buf" = ["r2cs_skip"]`、`'r2cs_name_override = "Name"'`)。impl は `{impl Trait for Type}` (inherent impl は `{impl Type}`) と書き、ra が表示する名前で、lifetime と impl の型パラメータの宣言を除いて比べる。名前は定義のパスの後ろの部分で書いてもよい (`{impl Serialize for ffi::OsStr}`。同じモジュールで名前が被るときに使う)。impl や trait のメソッドは後ろに続ける (`..::{impl Visitor for V}::visit_str`)。同じ書き方の impl が複数あるとき (bound だけが違う inherent impl) は、続くメソッドを持つものを選ぶ。どの item にも当たらない、または複数に当たるパスは、変換する crate (`--crate-name`) のテーブルではエラー (終了コード 2) で、そのモジュールの impl を書き方の形で一覧する。ほかの crate (依存として読み込むだけのもの) のテーブルでは無視する (その workspace の feature で item がないことがあるため。`serde_core` の `Rc` の impl は `rc` feature のときだけある)。ワークスペースにない crate のテーブルも無視する。manifest の隣の `r2cs-attrs.toml` も合わせて読む (fixture の item の属性はそこに書く。例: `tests/fixtures/run/run_items/r2cs-attrs.toml`)。
 
 ## 作業ループ
 
