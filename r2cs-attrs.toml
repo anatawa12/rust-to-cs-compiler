@@ -17,6 +17,10 @@
 "map::iter::ValuesMut" = ["r2cs_no_trait_first"]
 "map::iter::IntoValues" = ["r2cs_no_trait_first"]
 
+# a `System.Uri`, as in the ex crate of url (exstd/exurl)
+[url]
+"Url" = ['r2cs_cs_type = "System.Uri"']
+
 [serde_json]
 "map::Iter" = ["r2cs_no_trait_first"]
 "map::IterMut" = ["r2cs_no_trait_first"]

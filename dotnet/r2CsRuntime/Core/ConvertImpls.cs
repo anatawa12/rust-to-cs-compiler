@@ -6,7 +6,7 @@ namespace VrcGetVpm;
 
 // The witnesses of `Default`, `From` and `FromStr` impls that cannot be written in Rust in exstd:
 // impls for the types erased in C# (`Box`, `dyn Error`) or hand-written (`PhantomData`,
-// `NonZero`). That of `Url` is in `Url/Url.cs`.
+// `NonZero`).
 
 public static partial class crt_Core
 {

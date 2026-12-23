@@ -532,6 +532,7 @@ pub mod methods {
         fn ends_with(&self, suffix: char) -> bool;
         fn split_once(&self, separator: char) -> Option<(&str, &str)>;
         fn split(&self, separator: char) -> Split<'_>;
+        fn find(&self, pattern: char) -> Option<usize>;
         fn rfind(&self, pattern: char) -> Option<usize>;
         fn contains(&self, pattern: char) -> bool;
     }
@@ -551,6 +552,10 @@ pub mod methods {
 
         fn split(&self, separator: char) -> Split<'_> {
             Split { rest: Some(self), separator: Utf8Char::new(separator), separator_str: None }
+        }
+
+        fn find(&self, pattern: char) -> Option<usize> {
+            find_bytes(self.as_bytes(), Utf8Char::new(pattern).as_bytes(), 0)
         }
 
         fn rfind(&self, pattern: char) -> Option<usize> {

@@ -23,6 +23,8 @@ artifacts/
 /r2CsRuntime/Std/Generated.cs
 /r2CsRuntime/Equivalent/Generated.cs
 /r2CsRuntime/Indexmap/Generated.cs
+/r2CsRuntime/Url/Generated.cs
+/r2CsRuntime/Uuid/Generated.cs
 /r2CsRuntime/SerdeCore/Generated.cs
 /r2CsRuntime/SerdeJson/Generated.cs
 /r2CsRuntime/SerdePathToError/Generated.cs

@@ -906,3 +906,57 @@ pub fn test_str_methods() {
     assert!("añb".contains('ñ') && !"ab".contains('c'));
     assert!("añ".is_char_boundary(1) && !"añ".is_char_boundary(2) && "añ".is_char_boundary(3));
 }
+
+// Rust calling C#: a type that is a C# type (`r2cs_cs_type`) and functions whose body in C# is an
+// expression (`r2cs_cs`). The Rust bodies are what runs in Rust.
+pub mod cs_calls {
+    #[cfg_attr(r2cs, r2cs_cs_type = "System.Text.StringBuilder")]
+    pub struct Builder {
+        text: String,
+    }
+
+    impl Builder {
+        #[cfg_attr(r2cs, r2cs_cs = "new System.Text.StringBuilder()")]
+        pub fn new() -> Builder {
+            Builder { text: String::new() }
+        }
+
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.Append({s}.ToString())")]
+        pub fn push_str(&mut self, s: &str) {
+            self.text.push_str(s);
+        }
+
+        #[cfg_attr(r2cs, r2cs_cs = "(nuint){self}.Length")]
+        pub fn len(&self) -> usize {
+            self.text.len()
+        }
+
+        pub fn push_twice(&mut self, s: &str) {
+            self.push_str(s);
+            self.push_str(s);
+        }
+    }
+
+    impl Clone for Builder {
+        #[cfg_attr(r2cs, r2cs_cs = "new System.Text.StringBuilder({self}.ToString())")]
+        fn clone(&self) -> Self {
+            Builder { text: self.text.clone() }
+        }
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "System.Math.Max({a}, {b})")]
+    pub fn max(a: i32, b: i32) -> i32 {
+        if a < b { b } else { a }
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_cs_calls() {
+        assert!(max(3, 5) == 5);
+        let mut builder = Builder::new();
+        builder.push_twice("ab");
+        let copy = builder.clone();
+        builder.push_str("c");
+        assert!(builder.len() == 5);
+        assert!(copy.len() == 4);
+    }
+}

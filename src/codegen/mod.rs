@@ -47,7 +47,7 @@ use hir::{
 };
 use ra_internal::*;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use vfs::Vfs;
 
 pub struct CodeGenerator<'db> {
@@ -76,6 +76,9 @@ pub struct CodeGenerator<'db> {
     /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
     /// their class (see `is_concrete_self_impl`).
     extension_methods: RefCell<BTreeMap<String, Code>>,
+    /// The static members of the inherent impls of the ADTs of `r2cs_cs_type`, by the name of
+    /// their class and the C# type of their extension block (see `emit_cs_type_adt`).
+    extension_blocks: RefCell<BTreeMap<String, BTreeMap<String, Code>>>,
     /// The items in the bodies of the methods of the type being emitted (a witness struct or an
     /// ADT class), emitted after the type in its module (see `hoist_locals`), with the modules they
     /// are under. `None` outside a type.
@@ -129,6 +132,7 @@ impl<'db> CodeGenerator<'db> {
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             extension_methods: RefCell::new(BTreeMap::new()),
+            extension_blocks: RefCell::new(BTreeMap::new()),
             hoisted_locals: RefCell::new(None),
             foreign_locals: RefCell::new(vec![]),
         }
@@ -581,6 +585,11 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        if let Some(cs_type) = crate::codegen::item_exclusion::r2cs_cs_type(adt, db) {
+            self.emit_cs_type_adt(out, adt, &cs_type, impls);
+            return;
+        }
+
         let cs_name = names::struct_name(adt.name(db).as_str());
 
         let (tp_names, constraints) = self.generic_def_params_cs(adt.into());
@@ -734,6 +743,60 @@ impl<'db> CodeGenerator<'db> {
                 // Skip unions
             }
         }
+    }
+
+    /// An ADT of `r2cs_cs_type`: its values are of the C# type, so it has no class. The methods
+    /// of its inherent impls are extension members of the C# type: those with `self` are
+    /// extension methods, and the others are static members of an extension block
+    /// (`System.Uri.m_Parse(..)`).
+    fn emit_cs_type_adt(&self, out: &mut Code, adt: Adt, cs_type: &str, impls: &[Impl]) {
+        let db = self.db;
+        out.wln(format!("// {} is the C# type {cs_type}", adt.name(db).as_str()));
+        if !hir::GenericDef::from(adt).type_or_const_params(db).is_empty() {
+            crate::codegen::diagnostics::error(
+                "r2cs_unsupported_cs_type",
+                "`r2cs_cs_type` of an ADT with type parameters",
+                adt.name(db).as_str(),
+            );
+            out.wln("#error r2cs_unsupported_cs_type");
+            return;
+        }
+        let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
+        for &impl_ in impls {
+            if impl_.trait_(db).is_some() {
+                // the trait first traits and the like: the C# type cannot implement them
+                crate::codegen::diagnostics::error(
+                    "r2cs_unsupported_cs_type",
+                    "an impl of a trait that is not a witness trait for an ADT of `r2cs_cs_type`",
+                    adt.name(db).as_str(),
+                );
+                out.wln("#error r2cs_unsupported_cs_type");
+                continue;
+            }
+            if !should_emit(impl_, db) {
+                continue;
+            }
+            for f in impl_.items(db).into_iter().filter_map(|item| item.as_function()) {
+                if f.has_self_param(db) {
+                    self.emit_extension_method(f, impl_);
+                } else {
+                    let mut code = Code::new();
+                    self.emit_function_inner(&mut code, f, Some(impl_), CsFunctionType::Normal);
+                    let mut blocks = self.extension_blocks.borrow_mut();
+                    let out = (blocks.entry(class.clone()).or_default())
+                        .entry(cs_type.to_string())
+                        .or_default();
+                    for line in code.finish().lines() {
+                        if line.is_empty() {
+                            out.blank_line();
+                        } else {
+                            out.wln(line);
+                        }
+                    }
+                }
+            }
+        }
+        out.blank_line();
     }
 
     fn emit_constructable_def(
@@ -1018,15 +1081,29 @@ impl<'db> CodeGenerator<'db> {
     }
 
     fn emit_extension_classes(&self, out: &mut Code) {
-        for (class, methods) in self.extension_methods.borrow_mut().iter_mut() {
-            out.wln(format!("public static partial class {class}"));
-            out.open_brace();
-            for line in methods.take().finish().lines() {
+        let mut methods = self.extension_methods.borrow_mut();
+        let mut blocks = self.extension_blocks.borrow_mut();
+        let classes = (methods.keys().chain(blocks.keys()).cloned()).collect::<BTreeSet<_>>();
+        let write_lines = |out: &mut Code, code: Code| {
+            for line in code.finish().lines() {
                 if line.is_empty() {
                     out.blank_line();
                 } else {
                     out.wln(line);
                 }
+            }
+        };
+        for class in classes {
+            out.wln(format!("public static partial class {class}"));
+            out.open_brace();
+            if let Some(code) = methods.remove(&class) {
+                write_lines(out, code);
+            }
+            for (cs_type, code) in blocks.remove(&class).into_iter().flatten() {
+                out.wln(format!("extension({cs_type})"));
+                out.open_brace();
+                write_lines(out, code);
+                out.close_brace();
             }
             out.close_brace();
             out.blank_line();

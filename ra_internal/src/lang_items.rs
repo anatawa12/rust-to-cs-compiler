@@ -219,9 +219,6 @@ our_lang_items! {
     // either
     Either = either::Either as Enum;
 
-    // url
-    Url = url::Url as Struct;
-
     // core::fmt
     FmtArguments = std::fmt::Arguments as Struct;
 }

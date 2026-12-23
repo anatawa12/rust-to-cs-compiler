@@ -359,8 +359,8 @@ impl<'db> CodeGenerator<'db> {
             // the iterator: `m_Fuse` returns an enumerator that stops at its end
             let inner = args.first()?.as_ref()?;
             Some(self.rust_type_to_cs(inner))
-        } else if Some(adt) == self.lang_items.Url().map(Into::into) {
-            Some("System.Uri".to_string())
+        } else if let Some(cs_type) = crate::codegen::item_exclusion::r2cs_cs_type(adt, self.db) {
+            Some(cs_type)
         } else if Some(adt) == self.lang_items.FmtArguments().map(Into::into) {
             // `format_args!` is emitted as a formatted string
             Some("crt_Alloc.mod_String.s_String".to_string())

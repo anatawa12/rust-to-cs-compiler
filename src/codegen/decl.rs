@@ -395,6 +395,16 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db) {
+            self.emit_function_signature(out, f, "", cs_type, None);
+            out.wln("");
+            out.indent();
+            out.w("=> ").w(self.cs_body_expr(f, &body, cs_type)).wln(";");
+            out.dedent();
+            out.blank_line();
+            return;
+        }
+
         let is_async = f.is_async(db);
 
         writeln!(out, "// method on {}", cs_self);
@@ -459,6 +469,56 @@ impl<'db> CodeGenerator<'db> {
             self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         }
         out.blank_line();
+    }
+
+    /// The C# expression of `r2cs_cs = "..."`, with `{name}` replaced by the C# name of the
+    /// parameter (`{self}` for the receiver) and `{{` / `}}` by a brace.
+    fn cs_body_expr(&self, f: hir::Function, body: &str, cs_type: CsFunctionType) -> String {
+        let db = self.db;
+        if f.is_async(db) {
+            crate::codegen::diagnostics::error(
+                "r2cs_unsupported_cs_body",
+                "`r2cs_cs` of an async function",
+                f.name(db).as_str(),
+            );
+            return "r2cs_unsupported_cs_body".into();
+        }
+        let this = match cs_type {
+            CsFunctionType::Normal => "this",
+            _ => "self",
+        };
+        let params = f.params_without_self(db);
+        let mut out = String::new();
+        let mut chars = body.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '{' if chars.peek() == Some(&'{') => {
+                    chars.next();
+                    out.push('{');
+                }
+                '}' if chars.peek() == Some(&'}') => {
+                    chars.next();
+                    out.push('}');
+                }
+                '{' => {
+                    let name = chars.by_ref().take_while(|&c| c != '}').collect::<String>();
+                    if name == "self" && f.has_self_param(db) {
+                        out.push_str(this);
+                    } else if (params.iter()).any(|p| p.name(db).is_some_and(|n| n.as_str() == name)) {
+                        out.push_str(&names::local_name(&name, 0));
+                    } else {
+                        crate::codegen::diagnostics::error(
+                            "r2cs_unsupported_cs_body",
+                            format!("`{{{name}}}` of `r2cs_cs` is not a parameter"),
+                            f.name(db).as_str(),
+                        );
+                        out.push_str("r2cs_unsupported_cs_body");
+                    }
+                }
+                c => out.push(c),
+            }
+        }
+        out
     }
 
     pub fn emit_function_signature(

@@ -282,6 +282,22 @@ where
     has_attr(f, "r2cs_native", db)
 }
 
+/// `r2cs_cs_type = "System.Uri"` of an ADT: its values are of that C# type (see `ty.rs`)
+pub fn r2cs_cs_type<T>(f: T, db: &dyn HirDatabase) -> Option<String>
+where
+    T: R2csHasAttr,
+{
+    attr_value(f, "r2cs_cs_type", db)
+}
+
+/// `r2cs_cs = "expr"` of a function: its body is that C# expression (see `emit_cs_body`)
+pub fn r2cs_cs<T>(f: T, db: &dyn HirDatabase) -> Option<String>
+where
+    T: R2csHasAttr,
+{
+    attr_value(f, "r2cs_cs", db)
+}
+
 pub fn r2cs_name_override<T>(f: T, db: &dyn HirDatabase) -> Option<String>
 where
     T: R2csHasAttr,

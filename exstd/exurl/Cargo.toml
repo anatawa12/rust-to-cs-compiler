@@ -1,0 +1,8 @@
+[package]
+name = "exurl"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+excore = { path = "../excore" }
+serde_core = "1"

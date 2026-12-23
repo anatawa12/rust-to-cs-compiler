@@ -165,10 +165,20 @@ float_impl!(f64, 0x8000_0000_0000_0000u64);
 #[cfg_attr(r2cs, r2cs_inherent)]
 pub trait U8 {
     fn is_ascii_digit(&self) -> bool;
+    fn is_ascii_alphabetic(&self) -> bool;
+    fn is_ascii_alphanumeric(&self) -> bool;
 }
 
 impl U8 for u8 {
     fn is_ascii_digit(&self) -> bool {
         b'0' <= *self && *self <= b'9'
+    }
+
+    fn is_ascii_alphabetic(&self) -> bool {
+        (b'a' <= *self && *self <= b'z') || (b'A' <= *self && *self <= b'Z')
+    }
+
+    fn is_ascii_alphanumeric(&self) -> bool {
+        self.is_ascii_digit() || self.is_ascii_alphabetic()
     }
 }
