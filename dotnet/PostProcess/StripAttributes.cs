@@ -7,9 +7,14 @@ namespace PostProcess;
 // internal and no other assembly compiles against it, so they are dead weight: the nullable
 // annotations alone are a CustomAttribute row on nearly every generic parameter of the witnesses.
 //
+// Also removed, for their size: the state machine attributes and DebuggerHidden / DebuggerStepThrough
+// (about 14 KB, most of it the type name in each AsyncStateMachine). Without them a stack trace
+// shows the frame of an async method as `<m_F>d__N.MoveNext()`, not `F(..)`; the debugger steps
+// into the compiler's code.
+//
 // Kept, as the runtime, Unity or a debugger reads them: IsByRefLike, InternalsVisibleTo,
 // RuntimeCompatibility, CompilationRelaxations, Debuggable, DefaultMember, AttributeUsage, the
-// Debugger* attributes, the state machine attributes (stack traces), Unity's attributes.
+// other Debugger* attributes, Unity's attributes.
 sealed class StripAttributes : IPass
 {
     static readonly HashSet<string> CompileTimeOnly =
@@ -39,6 +44,11 @@ sealed class StripAttributes : IPass
         // the marker of the unions in the generated code (Compat.cs)
         "System.Runtime.CompilerServices.UnionAttribute",
         "Microsoft.CodeAnalysis.EmbeddedAttribute",
+        // not compile time only, see above
+        "System.Runtime.CompilerServices.AsyncStateMachineAttribute",
+        "System.Runtime.CompilerServices.IteratorStateMachineAttribute",
+        "System.Diagnostics.DebuggerHiddenAttribute",
+        "System.Diagnostics.DebuggerStepThroughAttribute",
     ];
 
     // the nullable flow attributes (NotNullWhen, MaybeNull, ...)
