@@ -1,0 +1,27 @@
+namespace PostProcess;
+
+sealed class Options
+{
+    public required string Path { get; init; }
+
+    // the namespaces whose public types stay public (and are the roots of the tree shaking)
+    public List<string> KeepPublic { get; } = [];
+
+    public static Options Parse(string[] args)
+    {
+        if (args.Length == 0) throw new ArgumentException("no assembly given");
+        var options = new Options { Path = args[0] };
+        for (var i = 1; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--keep-public" when i + 1 < args.Length:
+                    options.KeepPublic.Add(args[++i]);
+                    break;
+                default:
+                    throw new ArgumentException($"unknown argument: {args[i]}");
+            }
+        }
+        return options;
+    }
+}

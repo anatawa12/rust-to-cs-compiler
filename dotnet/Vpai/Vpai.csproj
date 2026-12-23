@@ -34,7 +34,7 @@
     </PackageReference>
   </ItemGroup>
 
-  <!-- Only VPAI's entry points stay public in the DLL; see PostProcess/Program.cs -->
+  <!-- Rewrites the DLL after the compilation (only VPAI's entry points stay public, ...); see PostProcess/Program.cs -->
   <ItemGroup>
     <ProjectReference Include="../PostProcess/PostProcess.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
