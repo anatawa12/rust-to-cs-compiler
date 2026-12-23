@@ -12,6 +12,12 @@
     <Compile Include="../r2CsRuntime/**/*.cs" Exclude="../r2CsRuntime/obj/**;../r2CsRuntime/bin/**" />
   </ItemGroup>
 
+  <!-- the Unity API that the hand-written code calls (FindLegacyAssets.cs); Vpai.csproj references
+       the same stubs, which resolve to Unity's assemblies -->
+  <ItemGroup>
+    <ProjectReference Include="../Vpai/UnityStubs/UnityEditor.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="Out.bak.cs" />
     <Compile Remove="Out.bak*.cs" />

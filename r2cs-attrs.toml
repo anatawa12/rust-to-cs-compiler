@@ -206,8 +206,15 @@
 "io::tokio::File" = ["r2cs_native"]
 "io::tokio::ReadDir" = ["r2cs_native"]
 "io::tokio::DirEntry" = ["r2cs_native"]
-# async_stream::stream!: hand-written in dotnet/r2CsNative/WalkDir.cs
-"utils::walk_dir_relative" = ["r2cs_native"]
+# the legacy assets of a GUID are looked up in Unity's AssetDatabase, as the C# port of vrc-get in
+# VPAI did, instead of reading every .meta under Assets: dotnet/r2CsNative/FindLegacyAssets.cs.
+# The walk of the directories it used (async_stream::stream!) has no other use.
+"unity_project::find_legacy_assets::find_legacy_assets_by_guid" = ["r2cs_native"]
+"utils::traverse_assets::find_assets" = ["r2cs_skip"]
+# the other use of find_assets, which VPAI does not use
+"unity_project::migrate_unity::{impl UnityProject}::migrate_unity" = ["r2cs_skip"]
+"unity_project::migrate_unity::migrate_unity" = ["r2cs_skip"]
+"utils::walk_dir_relative" = ["r2cs_skip"]
 # on System.IO.Compression: dotnet/r2CsNative/ExtractZip.cs, and the impl only it uses
 "utils::extract_zip::extract_zip" = ["r2cs_native"]
 "utils::{impl MapResultExt<T> for Result<T, ZipError>}" = ["r2cs_skip"]
