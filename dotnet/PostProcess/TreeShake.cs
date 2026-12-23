@@ -35,15 +35,13 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
     // virtual methods of reached types, waiting for a slot (an interface or base method) they fill
     readonly Dictionary<MethodDefinition, List<MethodDefinition>> _waitingForSlot = [];
 
-    // the names of the methods of the types outside this module in the hierarchy of a type, null if
-    // one of them cannot be resolved
-    readonly Dictionary<TypeDefinition, HashSet<string>?> _externalNames = [];
-
     ModuleDefinition _module = null!;
+    ExternalSlots _external = null!;
 
     public string Run(ModuleDefinition module)
     {
         _module = module;
+        _external = new ExternalSlots(module);
         foreach (var type in module.GetTypes())
         {
             if (type.Name == "<Module>" || rootNamespaces.Contains(TopLevel(type).Namespace))
@@ -95,13 +93,7 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
         else list.Add(implementation);
     }
 
-    // the name of an explicit implementation (`System.IDisposable.Dispose`) is the part after the last dot
-    static string SlotName(MethodDefinition method)
-    {
-        var name = method.Name;
-        var dot = name.LastIndexOf('.');
-        return dot <= 0 ? name : name[(dot + 1)..];
-    }
+    static string SlotName(MethodDefinition method) => ExternalSlots.SlotName(method.Name);
 
     void ProcessType(TypeDefinition type)
     {
@@ -134,7 +126,7 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
     // the slots outside, and the base method it overrides
     void ProcessVirtual(TypeDefinition type, MethodDefinition method)
     {
-        if (ExternalNames(type) is not { } external || external.Contains(SlotName(method)))
+        if (_external.Names(type) is not { } external || external.Contains(SlotName(method)))
         {
             MarkMethod(method);
             return;
@@ -244,45 +236,6 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
         OptionalModifierType modified => $"{Canonical(modified.ElementType, arguments)} modopt({modified.ModifierType.FullName})",
         _ => type.FullName,
     };
-
-    HashSet<string>? ExternalNames(TypeDefinition type)
-    {
-        if (_externalNames.TryGetValue(type, out var cached)) return cached;
-        var names = new HashSet<string>();
-        _externalNames[type] = names; // a cycle cannot happen in a valid hierarchy, but do not loop on one
-        var ok = true;
-
-        void Supertype(TypeReference? reference)
-        {
-            if (reference == null || !ok) return;
-            TypeDefinition? definition;
-            try { definition = reference.Resolve(); }
-            catch (AssemblyResolutionException) { definition = null; }
-            if (definition == null)
-            {
-                ok = false;
-                return;
-            }
-            if (definition.Module == _module)
-            {
-                if (ExternalNames(definition) is { } inner) names.UnionWith(inner);
-                else ok = false;
-                return;
-            }
-            // outside: all the methods of it and its supertypes
-            for (var external = definition; external != null && ok;)
-            {
-                foreach (var method in external.Methods) names.Add(SlotName(method));
-                foreach (var iface in external.Interfaces) Supertype(iface.InterfaceType);
-                try { external = external.BaseType?.Resolve(); }
-                catch (AssemblyResolutionException) { ok = false; }
-            }
-        }
-
-        Supertype(type.BaseType);
-        foreach (var iface in type.Interfaces) Supertype(iface.InterfaceType);
-        return _externalNames[type] = ok ? names : null;
-    }
 
     void ProcessMethod(MethodDefinition method)
     {
@@ -456,7 +409,7 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
                 if (@event.AddMethod == null && @event.RemoveMethod == null) type.Events.Remove(@event);
             }
         }
-        var unresolved = _externalNames.Values.Count(names => names == null);
+        var unresolved = _external.Unresolved;
         return $"{removedTypes} types and {removedMethods} methods removed, {_types.Count} types and {_methods.Count} methods kept"
             + $" ({unresolved} types keep all their virtual methods, as a supertype outside could not be resolved)";
     }

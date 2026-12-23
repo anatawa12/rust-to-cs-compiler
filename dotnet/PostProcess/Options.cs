@@ -9,6 +9,8 @@ sealed class Options
 
     public bool StripAttributes { get; private set; }
 
+    public bool StubUnreached { get; private set; }
+
     public bool TreeShake { get; private set; }
 
     public bool Rename { get; private set; }
@@ -27,6 +29,9 @@ sealed class Options
                 case "--strip-attributes":
                     options.StripAttributes = true;
                     break;
+                case "--stub-unreached":
+                    options.StubUnreached = true;
+                    break;
                 case "--tree-shake":
                     options.TreeShake = true;
                     break;
@@ -37,7 +42,7 @@ sealed class Options
                     throw new ArgumentException($"unknown argument: {args[i]}");
             }
         }
-        if ((options.TreeShake || options.Rename) && options.KeepPublic.Count == 0) throw new ArgumentException("--tree-shake and --rename need --keep-public");
+        if ((options.StubUnreached || options.TreeShake || options.Rename) && options.KeepPublic.Count == 0) throw new ArgumentException("--stub-unreached, --tree-shake and --rename need --keep-public");
         return options;
     }
 }
