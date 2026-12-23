@@ -691,7 +691,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     out.dedent();
                     out.wln("}");
                 }
-                out.wln("default: throw new System.NullReferenceException();");
+                // a match is exhaustive in Rust, so no arm matches only null (an enum value is
+                // never null in the generated code): `throw null!` throws NullReferenceException,
+                // in 2 bytes of IL instead of 6 for `throw new NullReferenceException()`
+                out.wln("default: throw null!;");
                 out.dedent();
 
                 out.wln("}");
