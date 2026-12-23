@@ -44,7 +44,7 @@
        a change of PostProcess, build with &#45;&#45;no-incremental. -->
   <Target Name="PostProcessAssembly" AfterTargets="CoreCompile" Condition="'@(IntermediateAssembly)' != ''"
           Inputs="@(IntermediateAssembly)" Outputs="$(IntermediateOutputPath)postprocess.stamp">
-    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../PostProcess/bin/$(Configuration)/net10.0/PostProcess.dll&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-unreached --tree-shake --rename" />
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../PostProcess/bin/$(Configuration)/net10.0/PostProcess.dll&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-unreached --tree-shake --drop-witness-init --rename" />
     <Touch Files="$(IntermediateOutputPath)postprocess.stamp" AlwaysCreate="true" />
   </Target>
 
