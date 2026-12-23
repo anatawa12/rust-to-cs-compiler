@@ -14,12 +14,13 @@ namespace PostProcess;
 // virtual-method rule below.
 //
 // A virtual method of a reached type is kept when it may be called through a slot:
-// - it overrides or implements (by name, or by an explicit override) a method of a type outside
-//   this module (object.ToString, IEnumerator.MoveNext, IDisposable.Dispose, ...);
-// - a virtual or abstract method of this module with its name (implicit implementations and
-//   overrides) or the method it overrides explicitly is reached.
-// The name match is an over-approximation: an `m_Fmt` called through one witness interface keeps
-// the `m_Fmt` of every reached witness.
+// - it may override or implement a method of a type outside this module (object.ToString,
+//   IEnumerator.MoveNext, IDisposable.Dispose, ...): its name is one of the methods of the
+//   supertypes outside, or the base method it overrides is outside;
+// - a slot of this module it fills is reached: the base method it overrides (the nearest one with
+//   the same name and signature), or a method of an interface the type declares that it implements
+//   (explicitly, or else the method of the type or its base types with the same name and signature,
+//   after substituting the generic arguments of the interface and the base types).
 //
 // Fields are not removed; properties and events lose the accessors that are removed and go with
 // the last one.
@@ -31,11 +32,8 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
     readonly HashSet<MethodDefinition> _methods = [];
     readonly Queue<object> _queue = new();
 
-    // names of the reached virtual / abstract methods of this module
-    readonly HashSet<string> _virtualNames = [];
-    // virtual methods of reached types, waiting for a reached method with their name / the method they override
-    readonly Dictionary<string, List<MethodDefinition>> _waitingByName = [];
-    readonly Dictionary<MethodDefinition, List<MethodDefinition>> _waitingByOverride = [];
+    // virtual methods of reached types, waiting for a slot (an interface or base method) they fill
+    readonly Dictionary<MethodDefinition, List<MethodDefinition>> _waitingForSlot = [];
 
     // the names of the methods of the types outside this module in the hierarchy of a type, null if
     // one of them cannot be resolved
@@ -86,13 +84,15 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
     {
         if (method.Module != _module || !_methods.Add(method)) return;
         _queue.Enqueue(method);
-        if (method.IsVirtual || method.IsAbstract)
-        {
-            if (_virtualNames.Add(SlotName(method)) && _waitingByName.Remove(SlotName(method), out var byName))
-                foreach (var waiting in byName) MarkMethod(waiting);
-            if (_waitingByOverride.Remove(method, out var byOverride))
-                foreach (var waiting in byOverride) MarkMethod(waiting);
-        }
+        if (_waitingForSlot.Remove(method, out var waiting))
+            foreach (var implementation in waiting) MarkMethod(implementation);
+    }
+
+    void FillsSlot(MethodDefinition slot, MethodDefinition implementation)
+    {
+        if (_methods.Contains(slot)) MarkMethod(implementation);
+        else if (!_waitingForSlot.TryGetValue(slot, out var list)) _waitingForSlot[slot] = [implementation];
+        else list.Add(implementation);
     }
 
     // the name of an explicit implementation (`System.IDisposable.Dispose`) is the part after the last dot
@@ -126,44 +126,124 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
         foreach (var method in type.Methods)
         {
             if (isDelegate || method.IsConstructor && method.IsStatic) MarkMethod(method);
-            else if (method.IsVirtual && !method.IsAbstract) ProcessVirtual(type, method);
+            else if (method.IsVirtual && !type.IsInterface) ProcessVirtual(type, method);
         }
+        if (!type.IsInterface) ProcessInterfaces(type);
     }
 
+    // the slots outside, and the base method it overrides
     void ProcessVirtual(TypeDefinition type, MethodDefinition method)
     {
-        if (method.HasOverrides)
-        {
-            foreach (var overridden in method.Overrides)
-            {
-                if (!InModule(overridden.DeclaringType.GetElementType()) || overridden.Resolve() is not { } definition)
-                {
-                    MarkMethod(method);
-                    return;
-                }
-                if (_methods.Contains(definition))
-                {
-                    MarkMethod(method);
-                    return;
-                }
-                Add(_waitingByOverride, definition, method);
-            }
-        }
-
-        var name = SlotName(method);
-        if (ExternalNames(type) is not { } external || external.Contains(name) || _virtualNames.Contains(name))
+        if (ExternalNames(type) is not { } external || external.Contains(SlotName(method)))
         {
             MarkMethod(method);
             return;
         }
-        Add(_waitingByName, name, method);
+        foreach (var overridden in method.Overrides)
+        {
+            if (!InModule(overridden.DeclaringType.GetElementType()) || overridden.Resolve() is not { } definition)
+            {
+                MarkMethod(method);
+                return;
+            }
+            FillsSlot(definition, method);
+        }
+        if (method.IsReuseSlot)
+        {
+            if (BaseSlot(type, method) is { } slot) FillsSlot(slot, method);
+            else MarkMethod(method); // outside, or not found
+        }
     }
 
-    static void Add<K>(Dictionary<K, List<MethodDefinition>> map, K key, MethodDefinition method) where K : notnull
+    // the nearest base method with the same name and signature, null if it is outside or not found
+    MethodDefinition? BaseSlot(TypeDefinition type, MethodDefinition method)
     {
-        if (!map.TryGetValue(key, out var list)) map[key] = list = [];
-        list.Add(method);
+        var signature = Signature(method, null);
+        var baseType = type.BaseType;
+        string[]? arguments = null;
+        while (baseType != null && InModule(baseType.GetElementType()) && baseType.Resolve() is { } definition)
+        {
+            var baseArguments = Arguments(baseType, arguments);
+            foreach (var candidate in definition.Methods)
+            {
+                if (candidate.IsVirtual && candidate.Name == method.Name && Signature(candidate, baseArguments) == signature)
+                    return candidate;
+            }
+            baseType = definition.BaseType;
+            arguments = baseArguments;
+        }
+        return null;
     }
+
+    // the methods that implement the methods of the interfaces of this module the type declares
+    void ProcessInterfaces(TypeDefinition type)
+    {
+        foreach (var iface in type.Interfaces)
+        {
+            var interfaceType = iface.InterfaceType;
+            if (!InModule(interfaceType.GetElementType()) || interfaceType.Resolve() is not { } definition) continue;
+            var interfaceArguments = Arguments(interfaceType, null);
+            var interfaceName = Canonical(interfaceType, null);
+            foreach (var slot in definition.Methods)
+            {
+                if (slot.IsStatic) continue;
+                if (Implementation(type, slot, interfaceName, Signature(slot, interfaceArguments)) is { } implementation)
+                    FillsSlot(slot, implementation);
+            }
+        }
+    }
+
+    // an explicit implementation in the type, else the public virtual method with the same name and
+    // signature in it or its base types
+    MethodDefinition? Implementation(TypeDefinition type, MethodDefinition slot, string interfaceName, string signature)
+    {
+        foreach (var method in type.Methods)
+        {
+            foreach (var overridden in method.Overrides)
+            {
+                if (overridden.Name == slot.Name && Canonical(overridden.DeclaringType, null) == interfaceName && overridden.Resolve() == slot)
+                    return method;
+            }
+        }
+        string[]? arguments = null;
+        for (var current = type; current != null;)
+        {
+            foreach (var method in current.Methods)
+            {
+                if (method.IsVirtual && method.IsPublic && method.Name == slot.Name && Signature(method, arguments) == signature)
+                    return method;
+            }
+            var baseType = current.BaseType;
+            if (baseType == null || !InModule(baseType.GetElementType())) return null;
+            arguments = Arguments(baseType, arguments);
+            current = baseType.Resolve();
+        }
+        return null;
+    }
+
+    // The signature of a method as a string, in the terms of the reached type: the generic parameters
+    // of the type that declares the method are replaced by the arguments (null: they are those of the
+    // reached type itself), the ones of the method are by position.
+    static string Signature(MethodReference method, string[]? arguments) =>
+        $"{Canonical(method.ReturnType, arguments)}({string.Join(",", method.Parameters.Select(p => Canonical(p.ParameterType, arguments)))})`{method.GenericParameters.Count}";
+
+    // the generic arguments of a supertype, in the terms of the reached type
+    static string[]? Arguments(TypeReference type, string[]? arguments) =>
+        type is GenericInstanceType instance ? instance.GenericArguments.Select(a => Canonical(a, arguments)).ToArray() : null;
+
+    static string Canonical(TypeReference type, string[]? arguments) => type switch
+    {
+        GenericParameter { Type: GenericParameterType.Method } parameter => $"!!{parameter.Position}",
+        GenericParameter parameter => arguments != null && parameter.Position < arguments.Length ? arguments[parameter.Position] : $"!{parameter.Position}",
+        GenericInstanceType instance =>
+            $"{instance.ElementType.FullName}<{string.Join(",", instance.GenericArguments.Select(a => Canonical(a, arguments)))}>",
+        ArrayType array => $"{Canonical(array.ElementType, arguments)}[{array.Rank}]",
+        ByReferenceType byReference => $"{Canonical(byReference.ElementType, arguments)}&",
+        PointerType pointer => $"{Canonical(pointer.ElementType, arguments)}*",
+        RequiredModifierType modified => $"{Canonical(modified.ElementType, arguments)} modreq({modified.ModifierType.FullName})",
+        OptionalModifierType modified => $"{Canonical(modified.ElementType, arguments)} modopt({modified.ModifierType.FullName})",
+        _ => type.FullName,
+    };
 
     HashSet<string>? ExternalNames(TypeDefinition type)
     {
