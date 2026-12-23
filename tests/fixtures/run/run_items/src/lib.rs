@@ -985,3 +985,38 @@ pub fn test_else_if_chain() {
     assert!(else_if_chain(false, false, true) == 5);
     assert!(else_if_chain(false, false, false) == 3);
 }
+
+// string literal patterns compile to C# string constants (`RustStr{Utf16:..}`, `{Latin1:..}` for bytes)
+fn str_kind(s: &str, n: u8) -> u8 {
+    match (s, n) {
+        ("ab", 0) => 1,
+        ("ab", _) => 2,
+        ("あ\"\\", _) => 3,
+        ("", _) => 4,
+        _ => 0,
+    }
+}
+
+fn bytes_kind(b: &[u8]) -> u8 {
+    match b {
+        b"ab" => 1,
+        b"\xff\x00\x80" => 2,
+        b"" => 3,
+        _ => 0,
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_string_literal_patterns() {
+    assert!(str_kind("ab", 0) == 1);
+    assert!(str_kind("ab", 1) == 2);
+    assert!(str_kind("あ\"\\", 0) == 3);
+    assert!(str_kind("", 0) == 4);
+    assert!(str_kind("abc", 0) == 0);
+    assert!(bytes_kind(b"ab") == 1);
+    assert!(bytes_kind(&[0xff, 0x00, 0x80]) == 2);
+    assert!(bytes_kind(b"") == 3);
+    assert!(bytes_kind(&[0xff, 0x00]) == 0);
+    let array: [u8; 2] = *b"ab";
+    assert!(matches!(array, [b'a', b'b']));
+}

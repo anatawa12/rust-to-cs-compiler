@@ -2732,21 +2732,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Pat::LiteralPat(literal_pat) => match literal_pat.literal().kind() {
+                // compared as a C# string: the list pattern of the bytes compiles to a test per byte,
+                // and C# switches on many string constants by their hash
                 eir::LiteralKind::String(str) => {
-                    code!(
-                        "RustStr{Inner:[",
-                        join(
-                            str.value()
-                                .unwrap()
-                                .as_bytes()
-                                .iter()
-                                .map(|b| format!("{b}")),
-                            ","
-                        ),
-                        "] /*\"",
-                        str.value().unwrap().escape_default().to_string(),
-                        "\"*/}"
-                    )
+                    let value = str.value().unwrap();
+                    fcode!("RustStr{{Utf16:\"{value}\"}}", value = escape_cs(&value))
                 }
                 eir::LiteralKind::Char(c) => {
                     fcode!(
@@ -2757,16 +2747,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 // a constant pattern takes the type of the value: no cast
                 eir::LiteralKind::Byte(_) => self.emit_literal_ast(literal_pat.literal()),
-                // a list pattern of the bytes, as a `[u8]` is not a constant in C#
+                // compared as a C# string of the bytes in Latin-1 (a char per byte; see `str` above):
+                // a `[u8]` is not a constant in C#
                 eir::LiteralKind::ByteString(bytes) => {
                     let value = bytes.value().unwrap();
-                    code!(
-                        "[",
-                        join(value.iter().map(|b| format!("{b}")), ", "),
-                        "] /*b\"",
-                        value.escape_ascii().to_string(),
-                        "\"*/"
-                    )
+                    let latin1 = value.iter().map(|&b| b as char).collect::<String>();
+                    fcode!("{{Latin1:\"{value}\"}}", value = escape_cs(&latin1))
                 }
                 _ => self.emit_expr_str_ast(&eir::Expr::Literal(literal_pat.literal().clone())),
             },

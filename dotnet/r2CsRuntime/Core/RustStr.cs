@@ -7,8 +7,11 @@ public partial struct RustStr
 {
     private Slice<byte> _slice;
 
-    // the bytes; the transpiler matches string literal patterns as `RustStr{Inner:[99, ...]}`
     public Slice<byte> Inner => _slice;
+
+    // the transpiler matches string literal patterns as `RustStr{Utf16:"abc"}`, so that C# switches
+    // on them by the hash of the string (not a test per byte as a list pattern of the bytes)
+    public string Utf16 => ToString();
 
     private RustStr(Slice<byte> data) => _slice = data;
     // takes the array without copying it: the caller must not change it afterwards

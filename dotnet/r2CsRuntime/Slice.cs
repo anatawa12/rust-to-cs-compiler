@@ -28,7 +28,7 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public int Length => _len;
     public T this[Index index] => m_Get((nuint)index.ToIndex(Length)).m_Unwrap();
-    // also used by list patterns (`RustStr{Inner:[99, ...]}`), so this avoids m_Get's Option
+    // also used by list patterns, so this avoids m_Get's Option
     public T this[int index] => (uint)index < (uint)_len ? Array[_offset + index] : m_Get((nuint)index).m_Unwrap();
 
     public static Slice<T> Of(T[] list, int offset, int len) => new Slice<T>(list, offset, len);
@@ -263,5 +263,35 @@ public partial struct Slice<T>
     public static class v_Owned
     {
         public static Slice<T> ctor(crt_Alloc.mod_Vec.s_Vec<T> data) => data.m_AsSlice();
+    }
+}
+
+// The transpiler matches byte string literal patterns (`b"abc"`) as `{Latin1:"abc"}`: a char per
+// byte, so the strings are equal exactly when the bytes are. See RustStr.Utf16.
+public static class ByteStringPattern
+{
+    extension(Slice<byte> self)
+    {
+        public string Latin1
+        {
+            get
+            {
+                var (array, offset, len) = self.AsArrayWithOffsets();
+                return ToLatin1(array, offset, len);
+            }
+        }
+    }
+
+    extension(byte[] self)
+    {
+        public string Latin1 => ToLatin1(self, 0, self.Length);
+    }
+
+    // Encoding.Latin1 is not in netstandard2.0
+    private static string ToLatin1(byte[] array, int offset, int len)
+    {
+        var chars = new char[len];
+        for (var i = 0; i < len; i++) chars[i] = (char)array[offset + i];
+        return new string(chars);
     }
 }
