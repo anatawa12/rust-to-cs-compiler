@@ -664,6 +664,7 @@ impl<'db> CodeGenerator<'db> {
         ty.is_slice()
             || ty.is_array()
             || ty.is_str()
+            || ty.as_adt().is_some_and(|adt| self.is_hybrid_array(adt))
             || ty.as_adt().is_some_and(|adt| {
                 matches!(
                     self.adt_name_cs(adt).as_str(),

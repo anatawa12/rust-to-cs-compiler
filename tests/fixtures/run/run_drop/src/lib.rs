@@ -298,3 +298,17 @@ pub fn test_returned_value() {
     mark(&log, id);
     assert!(log.get() == 12);
 }
+
+#[cfg_attr(test, test)]
+pub fn test_pinned_binding() {
+    let log = Cell::new(0);
+    {
+        // the temporary of `pin!` lives to the end of the block, as the binding
+        let pinned = pin!(Tracker::new(1, &log));
+        let _other = Tracker::new(2, &log);
+        assert!(pinned.id() == 1);
+        assert!(log.get() == 0);
+    }
+    // dropped in the reverse order of declaration
+    assert!(log.get() == 21);
+}

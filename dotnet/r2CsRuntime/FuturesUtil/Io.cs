@@ -30,6 +30,41 @@ public static partial class FuturesIoExt
             });
     }
 
+    extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
+    {
+        // fills the buffer, or fails with UnexpectedEof
+        public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_ReadExact(Slice<byte> buf) =>
+            IoTasks.Catch(async () =>
+            {
+                var (array, offset, length) = buf.AsArrayWithOffsets();
+                var stream = self.AsStream();
+                var read = 0;
+                while (read < length)
+                {
+                    var n = await IoTasks.Await(ct => stream.ReadAsync(array, offset + read, length - read, ct));
+                    if (n == 0) throw new IoErrorException(s_ErrorKind.v_UnexpectedEof.instance, "failed to fill whole buffer");
+                    read += n;
+                }
+                return default(ValueTuple);
+            });
+    }
+
+    extension(crt_FuturesIo.mod_IfStd.t_AsyncSeek self)
+    {
+        public RustTask<crt_Core.mod_Result.s_Result<ulong, s_Error>> m_Seek(crt_Core.mod_Io.mod_Seek.s_SeekFrom pos) =>
+            IoTasks.Run(() =>
+            {
+                var stream = self.AsStream();
+                return (ulong)(pos switch
+                {
+                    crt_Core.mod_Io.mod_Seek.s_SeekFrom.v_Start { f_0: var offset } => stream.Seek((long)offset, SeekOrigin.Begin),
+                    crt_Core.mod_Io.mod_Seek.s_SeekFrom.v_End { f_0: var offset } => stream.Seek(offset, SeekOrigin.End),
+                    crt_Core.mod_Io.mod_Seek.s_SeekFrom.v_Current { f_0: var offset } => stream.Seek(offset, SeekOrigin.Current),
+                    _ => throw new InvalidOperationException(),
+                });
+            });
+    }
+
     extension(crt_FuturesIo.mod_IfStd.t_AsyncWrite self)
     {
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteAll(Slice<byte> buf) =>
@@ -95,6 +130,17 @@ public static partial class crt_FuturesUtil
                 where P_R : crt_FuturesIo.mod_IfStd.t_AsyncRead
                 where P_W : crt_FuturesIo.mod_IfStd.t_AsyncWrite =>
                 IoTasks.Catch(() => IoTasks.Await(ct => FuturesIoExt.CopyAsync(reader.AsStream(), writer.AsStream(), ct)));
+        }
+
+        // `futures::io::sink`: a writer that discards what is written
+        public static partial class mod_Sink
+        {
+            public sealed class s_Sink : crt_FuturesIo.mod_IfStd.t_AsyncWrite
+            {
+                public System.IO.Stream AsStream() => System.IO.Stream.Null;
+            }
+
+            public static s_Sink m_Sink() => new();
         }
 
         public static partial class mod_BufReader

@@ -106,6 +106,15 @@ impl<'db> CodeGenerator<'db> {
             return self.rust_type_to_cs(&inner);
         }
 
+        // `hybrid_array::Array<T, N>` (the output of sha2's `Digest`), with a typenum length: a
+        // C# array, as `[T; N]`
+        if let Some((adt, args)) = ty.as_adt_with_args()
+            && self.is_hybrid_array(adt)
+            && let Some(Some(element)) = args.first()
+        {
+            return format!("{}[]", self.rust_type_to_cs(element));
+        }
+
         if !option.is_static_access
             && !option.is_constructing
             && !ty.as_adt().is_some_and(|adt| self.is_no_trait_first_adt(adt))
@@ -320,6 +329,11 @@ impl<'db> CodeGenerator<'db> {
             }
         }
         .to_string()
+    }
+
+    /// Whether the ADT is `hybrid_array::Array` (see `rust_type_to_cs_options`).
+    pub(crate) fn is_hybrid_array(&self, adt: Adt) -> bool {
+        self.crate_cs_name(adt.krate(self.db)) == "crt_HybridArray" && adt.name(self.db).as_str() == "Array"
     }
 
     /// Maps well-known std types to C# equivalents.

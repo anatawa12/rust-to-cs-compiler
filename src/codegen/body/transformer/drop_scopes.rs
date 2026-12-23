@@ -275,6 +275,7 @@ impl<'db> Walker<'_, '_, 'db> {
             Stmt::LetStmt(let_stmt) => {
                 let let_stmt = let_stmt.as_mut();
                 let binds = !matches!(let_stmt.pat, Pat::WildcardPat(_));
+                let mut pinned = false;
                 if let Some(initializer) = &mut let_stmt.initializer {
                     // `let x = &temp();` extends the temporary to the end of the block
                     if binds
@@ -288,27 +289,39 @@ impl<'db> Walker<'_, '_, 'db> {
                             location,
                         );
                     }
-                    // `let x = pin!(value);` also extends the temporary, but x is a `Pin<&mut T>`
-                    if binds
-                        && let Expr::PinExpr(pin) = &*initializer
-                        && self.is_temporary(initializer)
-                    {
-                        let location = self.t.eir_sem.location(pin.expr());
-                        self.report(
-                            "r2cs_unsupported_drop_pinned_binding",
-                            "a value to dispose cannot be pinned into a binding with `pin!`",
-                            location,
-                        );
-                    }
+                    // `let x = pin!(value);` also extends the temporary. `x` is a `Pin<&mut T>`,
+                    // which is the value itself in C#: x is disposed as the value would be
+                    pinned = binds
+                        && matches!(&*initializer, Expr::PinExpr(_))
+                        && self.is_temporary(initializer);
                     let use_ = if binds { Use::Move } else { Use::Discard };
-                    self.walk_expr(initializer, use_);
+                    match initializer {
+                        // the pinned value moves into the binding (see `pinned`), not into a
+                        // temporary of the statement
+                        Expr::PinExpr(pin) if pinned => self.walk_expr(&mut pin.as_mut().expr, Use::Move),
+                        _ => self.walk_expr(initializer, use_),
+                    }
                 }
                 if let Some(let_else) = &mut let_stmt.let_else {
                     self.cond += 1;
                     self.walk_block(&mut let_else.as_mut().block_expr, vec![], Use::Move);
                     self.cond -= 1;
                 }
-                let declared = self.declared_in(&let_stmt.pat);
+                let mut declared = self.declared_in(&let_stmt.pat);
+                if pinned
+                    && declared.is_empty()
+                    && let Pat::IdentPat(ident) = &let_stmt.pat
+                    && let Some(binding) = self.t.eir_sem.binding_of(ident)
+                {
+                    declared.push(Declared { pat: ident.clone(), binding });
+                } else if pinned {
+                    let location = self.t.eir_sem.location(&let_stmt.pat);
+                    self.report(
+                        "r2cs_unsupported_drop_pinned_binding",
+                        "a value to dispose can be pinned with `pin!` into a plain binding only",
+                        location,
+                    );
+                }
                 if let_stmt.initializer.is_none() && !declared.is_empty() {
                     let location = self.t.eir_sem.location(&let_stmt.pat);
                     self.report(
