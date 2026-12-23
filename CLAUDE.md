@@ -80,13 +80,14 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 
 ## vrc-get submodule
 
-`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork-v2` ブランチを指している (master に取り込める形のフォーク。`vpai-fork` から r2cs 属性を外して作り直したもの。以前の、master から離れたフォークは `vpai-fork-legacy` に残してある)。このブランチには master に出せる変更 (VPAI が使う API、変換できる形への書き換え) だけを入れ、r2cs 属性 (`cfg(r2cs)` を含む) は書かない。vrc-get-vpm の item の r2cs 属性は `r2cs-attrs.toml` の `[vrc_get_vpm]` に書く (`#[cfg(not(r2cs))]` の代わりは `r2cs_skip`)。
+`vrc-get/` は `vrc-get/vrc-get` の `vpai-fork` ブランチを指している (master に取り込める形のフォーク。以前の、master から離れたフォークは `vpai-fork-legacy` に残してある)。このブランチには master に出せる変更 (VPAI が使う API、変換できる形への書き換え) だけを入れ、r2cs 属性 (`cfg(r2cs)` を含む) は書かない。vrc-get-vpm の item の r2cs 属性は `r2cs-attrs.toml` の `[vrc_get_vpm]` に書く (`#[cfg(not(r2cs))]` の代わりは `r2cs_skip`)。
 
 - vrc-get の変更は原則避け、トランスパイラ側か手書き実装で対応する。
 - どうしても必要な場合は変更してよいが、このセッションからは push しない。`git format-patch` でパッチにして `vrc-get-patches/` に置き、ユーザーに push を頼む (worker に貼れるテキストで渡す)。
   - `run-test.sh` が submodule の working tree に当てる (コミットはしないので、submodule の参照先は変わらない)。当て済みのパッチは飛ばす。
   - submodule の参照先を、push されていないコミットに変えてコミットしない。
   - ブランチに取り込まれたら、submodule を更新してパッチを消す。
+- このリポジトリの履歴が submodule として指したコミットは、vrc-get の `refs/keep/<SHA の全桁>` に残す (ブランチを書き換えても GitHub の GC で消えないように)。submodule の参照先を新しいコミットに変えるときは、worker に渡すテキストにその ref の push も入れる (`git push origin <SHA>:refs/keep/<SHA>`)。
 
 ## r2cs 属性
 
