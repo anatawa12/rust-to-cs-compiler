@@ -9,6 +9,8 @@
 //! - a struct holding one of them by value (not of core / alloc / std, whose containers own their
 //!   elements by pointer): its `Dispose` disposes the fields
 //! - `Box` or `Pin` of one of them (`Pin<&mut T>` of `pin!` borrows T, so it is not disposed)
+//! - an ADT with `r2cs_disposable` and `r2cs_cs_type` of an `IDisposable` (tokio's `File`, a
+//!   `FileStream`)
 //!
 //! `futures::io::AsyncRead` is always disposable, like a trait with `r2cs_disposable`.
 
@@ -35,6 +37,11 @@ impl<'db> CodeGenerator<'db> {
         {
             return (args.into_iter().flatten().next())
                 .is_some_and(|inner| self.needs_dispose_impl(&inner, depth + 1));
+        }
+        if let Some(adt) = ty.as_adt()
+            && item_exclusion::has_attr(adt, "r2cs_disposable", db)
+        {
+            return true;
         }
         if (ty.applicable_inherent_traits(db)).any(|t| self.disposable_traits.contains(&t)) {
             return true;

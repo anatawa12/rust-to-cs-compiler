@@ -164,6 +164,9 @@ public static partial class crt_Core
             if (value is IDisposable disposable) disposable.Dispose();
         }
 
+        // nothing to do: a value with a drop guard is moved out of the guard (DropGuard.Move) here
+        public static void m_Forget<T>(T value) { }
+
         // TODO: the size of a reference for every type (`Unsafe.SizeOf` is not in the Unity profile):
         // only used as a hint for now (serde's `size_hint::cautious` caps the capacity it
         // preallocates by it), and never 0 as for a Rust zero-sized type

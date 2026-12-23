@@ -98,6 +98,26 @@ namespace r2CsRuntime
                 return default(ValueTuple);
             });
 
+        // Runs the operation here (for the blocking ones of std)
+        public static crt_Core.mod_Result.s_Result<T, s_Error> Try<T>(Func<T> action)
+        {
+            try
+            {
+                return crt_Core.mod_Result.s_Result<T, s_Error>.v_Ok.ctor(action());
+            }
+            catch (Exception e) when (s_Error.IsIoException(e))
+            {
+                return crt_Core.mod_Result.s_Result<T, s_Error>.v_Err.ctor(s_Error.FromException(e));
+            }
+        }
+
+        public static crt_Core.mod_Result.s_Result<ValueTuple, s_Error> Try(Action action) =>
+            Try(() =>
+            {
+                action();
+                return default(ValueTuple);
+            });
+
         // `?` for io::Result in hand-written code: the error goes to the enclosing Catch
         public static T Unwrap<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) => result.Value switch
         {

@@ -21,6 +21,11 @@
 [url]
 "Url" = ['r2cs_cs_type = "System.Uri"']
 
+# .NET types, as in the ex crate of tokio (exstd/extokio)
+[tokio]
+"fs::file::File" = ['r2cs_cs_type = "System.IO.FileStream"', "r2cs_disposable"]
+"fs::read_dir::ReadDir" = ['r2cs_cs_type = "System.IO.FileSystemInfo[]"']
+
 [serde_json]
 "map::Iter" = ["r2cs_no_trait_first"]
 "map::IterMut" = ["r2cs_no_trait_first"]
@@ -195,9 +200,9 @@
 [vrc_get_vpm]
 # the file streams are disposed of where Rust drops them (closing the file)
 "io::FileStream" = ["r2cs_disposable"]
-# on System.IO, hand-written in dotnet/r2CsNative/Io.cs (tokio and the poll_* of the streams)
+# hand-written in dotnet/r2CsNative/Io.cs: cfg_select! of the OS, and the poll_* of the streams on
+# the .NET types of tokio (exstd/extokio)
 "io::tokio::{impl DefaultEnvironmentIo}::get_local_config_folder" = ["r2cs_native"]
-"io::tokio::{impl IoTrait for T}" = ["r2cs_native"]
 "io::tokio::File" = ["r2cs_native"]
 "io::tokio::ReadDir" = ["r2cs_native"]
 "io::tokio::DirEntry" = ["r2cs_native"]

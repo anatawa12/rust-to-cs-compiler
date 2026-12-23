@@ -100,3 +100,12 @@ public static partial class FutureExt
         public async RustTask<U> m_Then<U>(Func<T, RustTask<U>> f) => await f(await self);
     }
 }
+
+// futures-util TryFutureExt
+public static partial class TryFutureExt
+{
+    extension<T, E>(RustTask<crt_Core.mod_Result.s_Result<T, E>> self)
+    {
+        public async RustTask<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) => (await self).m_Map(f);
+    }
+}

@@ -25,6 +25,7 @@ artifacts/
 /r2CsRuntime/Indexmap/Generated.cs
 /r2CsRuntime/Url/Generated.cs
 /r2CsRuntime/Uuid/Generated.cs
+/r2CsRuntime/Tokio/Generated.cs
 /r2CsNative/NetHttp/Generated.cs
 /r2CsRuntime/SerdeCore/Generated.cs
 /r2CsRuntime/SerdeJson/Generated.cs

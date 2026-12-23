@@ -182,3 +182,24 @@ impl U8 for u8 {
         self.is_ascii_digit() || self.is_ascii_alphabetic()
     }
 }
+
+/// The inherent methods of `u32`.
+#[cfg_attr(r2cs, r2cs_inherent)]
+pub trait U32 {
+    fn checked_ilog10(self) -> Option<u32>;
+}
+
+impl U32 for u32 {
+    fn checked_ilog10(self) -> Option<u32> {
+        if self == 0 {
+            return None;
+        }
+        let mut value = self;
+        let mut log = 0;
+        while value >= 10 {
+            value /= 10;
+            log += 1;
+        }
+        Some(log)
+    }
+}
