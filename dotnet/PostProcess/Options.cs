@@ -9,6 +9,8 @@ sealed class Options
 
     public bool StripAttributes { get; private set; }
 
+    public bool TreeShake { get; private set; }
+
     public static Options Parse(string[] args)
     {
         if (args.Length == 0) throw new ArgumentException("no assembly given");
@@ -23,10 +25,14 @@ sealed class Options
                 case "--strip-attributes":
                     options.StripAttributes = true;
                     break;
+                case "--tree-shake":
+                    options.TreeShake = true;
+                    break;
                 default:
                     throw new ArgumentException($"unknown argument: {args[i]}");
             }
         }
+        if (options.TreeShake && options.KeepPublic.Count == 0) throw new ArgumentException("--tree-shake needs --keep-public for the roots");
         return options;
     }
 }
