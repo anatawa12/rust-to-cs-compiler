@@ -70,6 +70,13 @@ namespace r2CsRuntime
             }
         }
 
+        // Awaits the .NET task (Await) and returns Err for its IO exceptions
+        public static RustTask<crt_Core.mod_Result.s_Result<T, s_Error>> Catch<T>(Func<CancellationToken, Task<T>> action) =>
+            Catch(() => Await(action));
+
+        public static RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> Catch(Func<CancellationToken, Task> action) =>
+            Catch(() => Await(action));
+
         public static RustTask<T> Await<T>(Func<CancellationToken, Task<T>> action) =>
             RustTask.FromTaskWithCancellationToken(action);
 
@@ -82,7 +89,7 @@ namespace r2CsRuntime
 
         // Runs the blocking operation on the thread pool
         public static RustTask<crt_Core.mod_Result.s_Result<T, s_Error>> Run<T>(Func<T> action) =>
-            Catch(() => Await(ct => Task.Run(action, ct)));
+            Catch(ct => Task.Run(action, ct));
 
         public static RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> Run(Action action) =>
             Run(() =>

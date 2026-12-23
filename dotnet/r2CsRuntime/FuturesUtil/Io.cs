@@ -75,7 +75,7 @@ public static partial class FuturesIoExt
             });
 
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_Flush() =>
-            IoTasks.Catch(() => IoTasks.Await(ct => self.AsStream().FlushAsync(ct)));
+            IoTasks.Catch(ct => self.AsStream().FlushAsync(ct));
     }
 
     internal static async Task<byte[]> ReadToEndAsync(Stream stream, CancellationToken ct)
@@ -129,7 +129,7 @@ public static partial class crt_FuturesUtil
             public static RustTask<crt_Core.mod_Result.s_Result<ulong, s_Error>> m_Copy<P_R, P_W>(P_R reader, P_W writer)
                 where P_R : crt_FuturesIo.mod_IfStd.t_AsyncRead
                 where P_W : crt_FuturesIo.mod_IfStd.t_AsyncWrite =>
-                IoTasks.Catch(() => IoTasks.Await(ct => FuturesIoExt.CopyAsync(reader.AsStream(), writer.AsStream(), ct)));
+                IoTasks.Catch(ct => FuturesIoExt.CopyAsync(reader.AsStream(), writer.AsStream(), ct));
         }
 
         // `futures::io::sink`: a writer that discards what is written
