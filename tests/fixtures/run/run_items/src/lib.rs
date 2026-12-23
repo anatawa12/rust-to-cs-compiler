@@ -986,7 +986,7 @@ pub fn test_else_if_chain() {
     assert!(else_if_chain(false, false, false) == 3);
 }
 
-// string literal patterns compile to C# string constants of the bytes (`RustStr{Latin1:..}`, `{Latin1:..}`)
+// string literal patterns compile to C# string constants of the bytes (`RustStr{ByteChars:..}`, `{ByteChars:..}`)
 fn str_kind(s: &str, n: u8) -> u8 {
     match (s, n) {
         ("ab", 0) => 1,

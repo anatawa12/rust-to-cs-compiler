@@ -266,29 +266,29 @@ public partial struct Slice<T>
     }
 }
 
-// The transpiler matches byte string literal patterns (`b"abc"`) as `{Latin1:"abc"}`: a char per
-// byte, so the strings are equal exactly when the bytes are. RustStr.Latin1 is the same for `str` patterns.
+// The transpiler matches byte string literal patterns (`b"abc"`) as `{ByteChars:"abc"}`: a char per
+// byte, so the strings are equal exactly when the bytes are. RustStr.ByteChars is the same for `str` patterns.
 public static class ByteStringPattern
 {
     extension(Slice<byte> self)
     {
-        public string Latin1
+        public string ByteChars
         {
             get
             {
                 var (array, offset, len) = self.AsArrayWithOffsets();
-                return ToLatin1(array, offset, len);
+                return ToByteChars(array, offset, len);
             }
         }
     }
 
     extension(byte[] self)
     {
-        public string Latin1 => ToLatin1(self, 0, self.Length);
+        public string ByteChars => ToByteChars(self, 0, self.Length);
     }
 
-    // Encoding.Latin1 is not in netstandard2.0
-    private static string ToLatin1(byte[] array, int offset, int len)
+    // (Encoding.Latin1 maps bytes to chars the same way, but is not in netstandard2.0)
+    private static string ToByteChars(byte[] array, int offset, int len)
     {
         var chars = new char[len];
         for (var i = 0; i < len; i++) chars[i] = (char)array[offset + i];
