@@ -26,16 +26,7 @@ static class Size
         // IL code: method bodies
         long ilTotal = 0;
 
-        string CrateOf(TypeDefinitionHandle h)
-        {
-            var td = md.GetTypeDefinition(h);
-            while (td.GetDeclaringType() is { IsNil: false } d) { h = d; td = md.GetTypeDefinition(h); }
-            var ns = md.GetString(td.Namespace); var name = md.GetString(td.Name);
-            if (name.StartsWith("crt_")) return name;
-            if (ns == "VrcGetVpm") return "VrcGetVpm (other top-level: *_Ext etc.)";
-            if (ns.StartsWith("r2CsRuntime")) return "r2CsRuntime (hand-written)";
-            return ns == "" ? "<global>" : ns;
-        }
+        string CrateOf(TypeDefinitionHandle h) => Naming.CrateOf(md, h);
 
         var stats = new Dictionary<string, Stat>();
         Stat S(string c) => stats.TryGetValue(c, out var s) ? s : stats[c] = new Stat();

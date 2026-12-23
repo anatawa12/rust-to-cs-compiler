@@ -1,8 +1,11 @@
 // dotnet run --project DllTools -- <command> <dll> ...
-//   size <dll>: the sections, metadata heaps and tables of the PE, and per crate (crt_*) the types,
+//   size <dll>: the sections, metadata heaps and tables of the PE, and per crate the types,
 //         methods, IL and the #Strings / #Blob it uses, and the custom attributes by kind
+//   (the old names of a DLL renamed by PostProcess are read from <dll>.names.tsv next to it)
 //   modules <dll> [crate] [depth]: the types, methods and IL per module (mod_*) of the crates (or of
-//         one crate, e.g. crt_VrcGetVpm), down to the depth (default 2)
+//         one crate, e.g. VrcGetVpm), down to the depth (default 2)
+
+if (args.Length >= 2) Naming.Load(args[1]);
 
 switch (args)
 {

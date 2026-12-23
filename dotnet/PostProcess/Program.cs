@@ -9,7 +9,7 @@ using PostProcess;
 // --keep-public <namespace>: Internalize. See Internalize.cs.
 // --strip-attributes: StripAttributes. See StripAttributes.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
-// --rename: Rename, but the --keep-public namespaces. See Rename.cs.
+// --rename: Rename, but the --keep-public namespaces; the old names in <assembly>.names.tsv. See Rename.cs.
 
 var options = Options.Parse(args);
 
@@ -17,7 +17,7 @@ var passes = new List<IPass>();
 if (options.KeepPublic.Count != 0) passes.Add(new Internalize(options.KeepPublic));
 if (options.StripAttributes) passes.Add(new StripAttributes());
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
-if (options.Rename) passes.Add(new Rename(options.KeepPublic));
+if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));
 
 // the assemblies outside: the ones next to it (Unity's stubs), and those of this runtime, whose netstandard
 // facade forwards to them (TreeShake looks the methods of the base types and interfaces outside up)

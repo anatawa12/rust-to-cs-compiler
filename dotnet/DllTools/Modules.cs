@@ -1,8 +1,8 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-// The IL bytes and methods per module (the mod_* classes a type is nested in) of the crates, down to
-// the given depth; the types of a module that are not modules count for it.
+// The IL bytes and methods per module (see Naming) of the crates, down to the given depth; the types
+// of a module that are not modules count for it.
 static class Modules
 {
     public static void Run(string path, string? crate, int depth)
@@ -12,17 +12,7 @@ static class Modules
         var stats = new Dictionary<string, (long IL, int Methods, int Types)>();
         foreach (var handle in md.TypeDefinitions)
         {
-            var chain = new List<string>();
-            for (var type = md.GetTypeDefinition(handle);;)
-            {
-                chain.Add(md.GetString(type.Name));
-                var declaring = type.GetDeclaringType();
-                if (declaring.IsNil) break;
-                type = md.GetTypeDefinition(declaring);
-            }
-            chain.Reverse();
-            if (!chain[0].StartsWith("crt_") || crate != null && chain[0] != crate) continue;
-            var key = string.Join(".", chain.Take(1).Concat(chain.Skip(1).TakeWhile(n => n.StartsWith("mod_")).Take(depth)));
+            if (Naming.ModuleOf(md, handle, depth) is not { } key || crate != null && !key.StartsWith(crate + ".") && key != crate) continue;
             var (il, methods, types) = stats.GetValueOrDefault(key);
             foreach (var methodHandle in md.GetTypeDefinition(handle).GetMethods())
             {

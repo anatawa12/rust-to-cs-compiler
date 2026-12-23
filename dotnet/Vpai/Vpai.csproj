@@ -48,4 +48,10 @@
     <Touch Files="$(IntermediateOutputPath)postprocess.stamp" AlwaysCreate="true" />
   </Target>
 
+  <!-- the old names of the renamed types and members (see PostProcess/Rename.cs), next to the DLL -->
+  <Target Name="CopyRenamedNames" AfterTargets="CopyFilesToOutputDirectory">
+    <Copy SourceFiles="@(IntermediateAssembly->'%(RootDir)%(Directory)%(Filename).names.tsv')" DestinationFolder="$(OutDir)"
+          Condition="Exists('@(IntermediateAssembly->'%(RootDir)%(Directory)%(Filename).names.tsv')')" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

@@ -17,9 +17,13 @@ namespace PostProcess;
 // - parameters: no name, so that most need no Param row.
 // Compiler-generated names (`<m_F>d__3`, `<>c`) are kept.
 //
+// The old names of the types, methods and fields are written to a tab-separated file (namesPath):
+// `type <new full name> <old full name>`, `method <new type>::<new name> <old name>`, and the same for
+// fields; for reading stack traces, and for DllTools to count by crate and module.
+//
 // The #Strings heap of VPAI's DLL is then under 64 KiB, which makes every index into it 2 bytes
 // instead of 4 in all the metadata tables.
-sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
+sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath) : IPass
 {
     public string Name => "rename";
 
@@ -28,6 +32,8 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
     public string Run(ModuleDefinition module)
     {
         var types = module.GetTypes().ToList();
+        var oldTypeNames = types.ToDictionary(t => t, t => t.FullName);
+        var renamedMembers = new List<(IMemberDefinition Member, string OldName)>();
         bool Kept(TypeDefinition type)
         {
             while (type.DeclaringType != null) type = type.DeclaringType;
@@ -67,6 +73,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
                 if (name == null) continue;
                 // an explicit implementation is called through its .override: any unique name does
                 if (method.HasOverrides && method.Name.Contains('.')) name = Unique(name, methodNames);
+                renamedMembers.Add((method, method.Name));
                 method.Name = name;
                 methodNames.Add(name);
                 methods++;
@@ -79,6 +86,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
                 foreach (var field in type.Fields)
                 {
                     if (field.IsRuntimeSpecialName) continue;
+                    renamedMembers.Add((field, field.Name));
                     field.Name = ShortId(id++);
                     fields++;
                 }
@@ -104,6 +112,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
         foreach (var (reference, definition) in references) reference.Name = definition.Name;
 
         CheckDuplicates(types);
+        WriteNames(oldTypeNames, renamedMembers);
         return $"{types_} types, {methods} methods, {fields} fields, {generics} generic parameters and {parameters} parameters renamed";
     }
 
@@ -137,6 +146,17 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces) : IPass
         }
         foreach (var reference in module.GetMemberReferences()) Add(reference);
         return references;
+    }
+
+    void WriteNames(Dictionary<TypeDefinition, string> oldTypeNames, List<(IMemberDefinition Member, string OldName)> members)
+    {
+        var lines = new List<string>();
+        foreach (var (type, old) in oldTypeNames)
+            if (type.FullName != old) lines.Add($"type\t{type.FullName}\t{old}");
+        foreach (var (member, old) in members)
+            lines.Add($"{(member is MethodDefinition ? "method" : "field")}\t{member.DeclaringType.FullName}::{member.Name}\t{old}");
+        lines.Sort(StringComparer.Ordinal);
+        File.WriteAllLines(namesPath, lines);
     }
 
     static string TypeName(TypeDefinition type, ref int blocks)
