@@ -2732,11 +2732,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Pat::LiteralPat(literal_pat) => match literal_pat.literal().kind() {
-                // compared as a C# string: the list pattern of the bytes compiles to a test per byte,
-                // and C# switches on many string constants by their hash
+                // compared as a C# string of the UTF-8 bytes in Latin-1 (a char per byte; the same as
+                // byte strings below): the list pattern of the bytes compiles to a test per byte, and C#
+                // switches on many string constants by their hash
                 eir::LiteralKind::String(str) => {
                     let value = str.value().unwrap();
-                    fcode!("RustStr{{Utf16:\"{value}\"}}", value = escape_cs(&value))
+                    let latin1 = value.bytes().map(|b| b as char).collect::<String>();
+                    let comment = if value.is_ascii() {
+                        String::new()
+                    } else {
+                        format!(" /*\"{}\"*/", value.escape_default().to_string().replace("*/", "*\\/"))
+                    };
+                    fcode!("RustStr{{Latin1:\"{latin1}\"{comment}}}", latin1 = escape_cs(&latin1))
                 }
                 eir::LiteralKind::Char(c) => {
                     fcode!(
@@ -2747,8 +2754,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 // a constant pattern takes the type of the value: no cast
                 eir::LiteralKind::Byte(_) => self.emit_literal_ast(literal_pat.literal()),
-                // compared as a C# string of the bytes in Latin-1 (a char per byte; see `str` above):
-                // a `[u8]` is not a constant in C#
+                // compared as a C# string of the bytes in Latin-1, as `str` above: a `[u8]` is not a
+                // constant in C#
                 eir::LiteralKind::ByteString(bytes) => {
                     let value = bytes.value().unwrap();
                     let latin1 = value.iter().map(|&b| b as char).collect::<String>();

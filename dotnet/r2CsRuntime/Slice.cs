@@ -267,7 +267,7 @@ public partial struct Slice<T>
 }
 
 // The transpiler matches byte string literal patterns (`b"abc"`) as `{Latin1:"abc"}`: a char per
-// byte, so the strings are equal exactly when the bytes are. See RustStr.Utf16.
+// byte, so the strings are equal exactly when the bytes are. RustStr.Latin1 is the same for `str` patterns.
 public static class ByteStringPattern
 {
     extension(Slice<byte> self)

@@ -9,9 +9,10 @@ public partial struct RustStr
 
     public Slice<byte> Inner => _slice;
 
-    // the transpiler matches string literal patterns as `RustStr{Utf16:"abc"}`, so that C# switches
-    // on them by the hash of the string (not a test per byte as a list pattern of the bytes)
-    public string Utf16 => ToString();
+    // the transpiler matches string literal patterns as `RustStr{Latin1:"abc"}` (the UTF-8 bytes, a
+    // char per byte), so that C# switches on them by the hash of the string (not a test per byte as a
+    // list pattern of the bytes). ASCII, as most patterns are, is the same as the UTF-16 string.
+    public string Latin1 => _slice.Latin1;
 
     private RustStr(Slice<byte> data) => _slice = data;
     // takes the array without copying it: the caller must not change it afterwards
