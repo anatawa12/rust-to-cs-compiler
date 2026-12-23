@@ -29,10 +29,7 @@ public partial class crt_VrcGetVpm
                     var resolved = l_io_0.Resolve(path);
                     if (isFile ? !File.Exists(resolved) : !Directory.Exists(resolved)) continue;
 
-                    (isFile ? l_found_files_0 : l_found_folders_0).m_Insert<
-                        crt_Alloc.mod_Boxed.Impl_Core_Cmp_Eq_for_Box_T<s_Path, crt_Std.mod_Path.Impl_Core_Cmp_Eq_for_Path, crt_Std.mod_Path.Impl_Core_Cmp_PartialEq_for_Path>,
-                        crt_Alloc.mod_Boxed.Impl_Core_Cmp_PartialEq_for_Box_T<s_Path, crt_Std.mod_Path.Impl_Core_Cmp_PartialEq_for_Path>,
-                        crt_Alloc.mod_Boxed.Impl_Core_Hash_Hash_for_Box_T<s_Path, crt_Std.mod_Path.Impl_Core_Hash_Hash_for_Path>>(path, packageName);
+                    (isFile ? l_found_files_0 : l_found_folders_0).InsertPath(path, packageName);
                 }
                 return crt_Core.mod_Future.mod_Ready.m_Ready(default(ValueTuple));
             }

@@ -61,3 +61,11 @@ public partial class crt_Std
         }
     }
 }
+// HashMap with Path keys (`HashMap<PathBuf, V>`, `HashMap<Box<Path>, V>`: the same C# type), for the
+// hand-written code: the witnesses of Path, to which those of PathBuf and Box<Path> forward
+public static class PathHashMap
+{
+    public static crt_Core.mod_Option.s_Option<V> InsertPath<V>(
+        this crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<crt_Std.mod_Path.s_Path, V> map, crt_Std.mod_Path.s_Path key, V value) =>
+        map.m_Insert<crt_Std.mod_Path.Impl_Core_Cmp_Eq_for_Path, crt_Std.mod_Path.Impl_Core_Cmp_PartialEq_for_Path, crt_Std.mod_Path.Impl_Core_Hash_Hash_for_Path>(key, value);
+}
