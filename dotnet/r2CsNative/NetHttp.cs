@@ -35,8 +35,14 @@ public static class NetHttp
         }
     }
 
-    public static async Task<t_AsyncRead> ReadBodyAsync(HttpResponseMessage response) =>
-        new ResponseBody(response, await response.Content.ReadAsStreamAsync().ConfigureAwait(false));
+    // netstandard2.0 has no ReadAsStreamAsync taking a token. The response is read with
+    // ResponseHeadersRead, so this only gets the stream of the body: the reads of the body take
+    // their token (ResponseBody.ReadAsync).
+    public static async Task<t_AsyncRead> ReadBodyAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new ResponseBody(response, await response.Content.ReadAsStreamAsync().ConfigureAwait(false));
+    }
 
     // The response body as AsyncRead: disposing it disposes the response
     private sealed class ResponseBody(HttpResponseMessage response, Stream inner) : Stream, t_AsyncRead

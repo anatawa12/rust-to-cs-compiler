@@ -106,7 +106,7 @@ impl Response {
     /// is always `r2cs_disposable`), which disposes the response and releases the connection
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "IoTasks.Catch(() => IoTasks.Await(_ => NetHttp.ReadBodyAsync({self})))"
+        r2cs_cs = "IoTasks.Catch(() => IoTasks.Await(ct => NetHttp.ReadBodyAsync({self}, ct)))"
     )]
     async fn into_body(self) -> io::Result<impl AsyncRead + Send> {
         Ok(futures::io::empty())
