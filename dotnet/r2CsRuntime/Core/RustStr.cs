@@ -19,6 +19,8 @@ public partial struct RustStr
     public RustStr(byte[] data) => _slice = data;
 
     internal static RustStr FromUtf8Unsafe(Slice<byte> data) => new(data);
+    // the string literals of the transpiled code (`Literals`): slices of one array of their bytes
+    public static RustStr Literal(byte[] bytes, int offset, int len) => new(Slice<byte>.Of(bytes, offset, len));
 
     public nuint m_Len() => _slice.m_Len();
     public bool m_IsEmpty() => _slice.m_IsEmpty();

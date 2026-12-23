@@ -1,5 +1,5 @@
 //! String literals as static fields of `{crate}.Literals`, so that the C# side does not encode
-//! them to UTF-8 at run time.
+//! them to UTF-8 at run time. They are slices of one array of the bytes of all of them.
 
 use super::CodeGenerator;
 use super::body::escape_cs;
@@ -61,13 +61,24 @@ impl<'db> CodeGenerator<'db> {
         out.open_brace();
         out.w("internal static class Literals ");
         out.open_brace();
-        // sorted by name, so that the output does not depend on the order of the code
+        // The bytes of all of them in one array, which each is a slice of: an array initializer is a
+        // data field of its own with a long name, and its creation is more IL than taking a slice.
+        // Sorted by name, so that the output does not depend on the order of the code.
+        let mut offset = 0;
+        let mut fields = Vec::new();
+        let mut bytes = String::new();
         for (name, value) in literals.iter() {
-            let bytes = (value.bytes()).map(|b| format!(" {b},")).collect::<String>();
-            out.wln(format!(
-                "internal static readonly RustStr {name} = new(new byte[] {{{bytes} }}); // \"{}\"",
+            fields.push(format!(
+                "internal static readonly RustStr {name} = RustStr.Literal(bytes, {offset}, {}); // \"{}\"",
+                value.len(),
                 escape_cs(value)
             ));
+            bytes.extend(value.bytes().map(|b| format!("{b},")));
+            offset += value.len();
+        }
+        out.wln(format!("private static readonly byte[] bytes = new byte[] {{{bytes}}};"));
+        for field in fields {
+            out.wln(field);
         }
         out.close_brace();
         out.close_brace();
