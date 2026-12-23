@@ -2078,10 +2078,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let else_s = self.emit_simple_block_as_expr(else_block, expr);
                 code!("(", cond, " ? ", then_s, " : ", else_s, ")")
             }
-            Some(eir::ElseBranch::IfExpr(if_expr)) => {
+            Some(eir::ElseBranch::IfExpr(else_if)) => {
                 let cond = self.emit_expr_str_ast(if_expr.condition());
                 let then_s = self.emit_simple_block_as_expr(if_expr.then_branch(), expr);
-                let else_s = self.emit_if_expr_as_expr(if_expr, expr);
+                let else_s = self.emit_if_expr_as_expr(else_if, expr);
                 code!("(", cond, " ? ", then_s, " : ", else_s, ")")
             }
             None => {

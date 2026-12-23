@@ -960,3 +960,28 @@ pub mod cs_calls {
         assert!(copy.len() == 4);
     }
 }
+
+// an `else if` chain of four conditions as the value of a `let`
+fn else_if_chain(a: bool, b: bool, c: bool) -> i32 {
+    let value = if a {
+        1 // first
+    } else if b && c {
+        2
+    } else if b {
+        4
+    } else if c {
+        5
+    } else {
+        3
+    };
+    value
+}
+
+#[cfg_attr(test, test)]
+pub fn test_else_if_chain() {
+    assert!(else_if_chain(true, true, true) == 1);
+    assert!(else_if_chain(false, true, true) == 2);
+    assert!(else_if_chain(false, true, false) == 4);
+    assert!(else_if_chain(false, false, true) == 5);
+    assert!(else_if_chain(false, false, false) == 3);
+}
