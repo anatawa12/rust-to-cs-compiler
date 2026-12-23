@@ -40,7 +40,7 @@
   </ItemGroup>
 
   <Target Name="PostProcessAssembly" AfterTargets="CoreCompile" Condition="'@(IntermediateAssembly)' != ''">
-    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../PostProcess/bin/$(Configuration)/net10.0/PostProcess.dll&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --keep-public Anatawa12.VpmPackageAutoInstaller" />
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../PostProcess/bin/$(Configuration)/net10.0/PostProcess.dll&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; --keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes" />
   </Target>
 
 </Project>

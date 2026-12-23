@@ -103,7 +103,7 @@ static class Size
             name += " on " + a.Parent.Kind;
             attrCount[name] = attrCount.GetValueOrDefault(name) + 1;
         }
-        foreach (var (n, c) in attrCount.OrderByDescending(kv => kv.Value).Take(15)) Console.WriteLine($"attr {n,-60} {c,8:N0}");
+        foreach (var (n, c) in attrCount.OrderByDescending(kv => kv.Value).Take(60)) Console.WriteLine($"attr {n,-60} {c,8:N0}");
         int gpMethod = 0, gpType = 0;
         foreach (var th in md.TypeDefinitions) { gpType += md.GetTypeDefinition(th).GetGenericParameters().Count; foreach (var mh in md.GetTypeDefinition(th).GetMethods()) gpMethod += md.GetMethodDefinition(mh).GetGenericParameters().Count; }
         Console.WriteLine($"generic params: on types {gpType:N0}, on methods {gpMethod:N0}");

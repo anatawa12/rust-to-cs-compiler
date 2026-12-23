@@ -7,6 +7,8 @@ sealed class Options
     // the namespaces whose public types stay public (and are the roots of the tree shaking)
     public List<string> KeepPublic { get; } = [];
 
+    public bool StripAttributes { get; private set; }
+
     public static Options Parse(string[] args)
     {
         if (args.Length == 0) throw new ArgumentException("no assembly given");
@@ -17,6 +19,9 @@ sealed class Options
             {
                 case "--keep-public" when i + 1 < args.Length:
                     options.KeepPublic.Add(args[++i]);
+                    break;
+                case "--strip-attributes":
+                    options.StripAttributes = true;
                     break;
                 default:
                     throw new ArgumentException($"unknown argument: {args[i]}");
