@@ -37,6 +37,7 @@ mkdir -p dotnet/r2CsRuntime/Url dotnet/r2CsRuntime/Uuid dotnet/r2CsRuntime/Tokio
 transpile exstd/exurl exurl dotnet/r2CsRuntime/Url/Generated.cs
 transpile exstd/exuuid exuuid dotnet/r2CsRuntime/Uuid/Generated.cs
 transpile exstd/extokio extokio dotnet/r2CsRuntime/Tokio/Generated.cs
+transpile exstd/r2cs_serde r2cs_serde dotnet/r2CsRuntime/R2csSerde/Generated.cs
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde_core (the traits and the impls of serde; the items the runtime cannot have are

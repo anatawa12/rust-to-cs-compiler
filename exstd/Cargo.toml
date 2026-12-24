@@ -7,5 +7,6 @@ members = [
     "exurl",
     "exuuid",
     "extokio",
+    "r2cs_serde",
 ]
 resolver = "3"

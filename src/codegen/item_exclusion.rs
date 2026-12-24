@@ -93,6 +93,15 @@ pub fn should_emit(
     {
         return false;
     }
+    // the identifiers of serde_derive are `uint`s, read by the runtime (see `serde_identifier`)
+    match adt.item_key(db) {
+        ItemKey::Adt(hir::Adt::Enum(e)) if super::serde_identifier::serde_identifier(e, db).is_some() => return false,
+        ItemKey::Adt(hir::Adt::Struct(s)) if super::serde_identifier::is_identifier_visitor_struct(s, db) => {
+            return false;
+        }
+        ItemKey::Impl(impl_) if super::serde_identifier::is_identifier_visitor_impl(impl_, db) => return false,
+        _ => {}
+    }
     !cfg_disabled(HasAttrs::attrs(adt, db), adt.krate(db), db)
 }
 

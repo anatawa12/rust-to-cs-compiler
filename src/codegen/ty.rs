@@ -115,6 +115,13 @@ impl<'db> CodeGenerator<'db> {
             return format!("{}[]", self.rust_type_to_cs(element));
         }
 
+        // an identifier of serde_derive (see `serde_identifier`)
+        if let Some(adt) = ty.as_adt()
+            && super::serde_identifier::serde_identifier_of_adt(adt, db).is_some()
+        {
+            return "uint".to_string();
+        }
+
         if !option.is_static_access
             && !option.is_constructing
             && !ty.as_adt().is_some_and(|adt| self.is_no_trait_first_adt(adt))

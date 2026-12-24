@@ -1112,6 +1112,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                 {
                     let expr_type = self.eir_sem.type_of_expr(expr).original;
+                    if let Some(constant) = identifier_constant(&def, self.db) {
+                        return constant.into();
+                    }
                     match def.kind(self.db) {
                         StructKind::Unit => {
                             let ty_args = expr_type.expect_adt_of(def.adt(self.db));
@@ -2783,6 +2786,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         if let Some(constructable) =
                             ConstructableDef::from_module_def(const_ref) =>
                     {
+                        if let Some(constant) = identifier_constant(&constructable, self.db) {
+                            return constant.into();
+                        }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(constructable.adt(self.db));
 
@@ -2868,6 +2874,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
+                        if let Some(constant) = identifier_constant(&def, self.db) {
+                            return constant.into();
+                        }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(def.adt(self.db));
                         code!(self.constructable_name_cs(&Constructable::new(def, ty_args)))
@@ -3201,5 +3210,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 .for_each(|pat| self.collect_bindings_recursive_ast(pat, result)),
             eir::Pat::WildcardPat(_) => {}
         }
+    }
+}
+
+/// A variant of an identifier enum of serde_derive, which is a `uint` (see `serde_identifier`).
+fn identifier_constant(def: &ConstructableDef, db: &dyn hir::db::HirDatabase) -> Option<String> {
+    match *def {
+        ConstructableDef::EnumVariant(variant) => {
+            crate::codegen::serde_identifier::identifier_variant_index(variant, db).map(|i| format!("{i}u"))
+        }
+        _ => None,
     }
 }

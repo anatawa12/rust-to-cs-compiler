@@ -1,0 +1,94 @@
+//! What the transpiler uses in place of parts of the code that serde_derive generates.
+//!
+//! The identifiers of the fields of a struct and of the variants of an enum (`enum __Field`) are
+//! `u32`s in C#, the index of the variant of `__Field`, and their `Deserialize` impl calls
+//! [`deserialize_identifier`] with the names (see `serde_identifier` of the transpiler), in place of
+//! a `__FieldVisitor` for each type.
+#![cfg_attr(r2cs, r2cs_name_override = "crt_R2csSerde")]
+
+use core::fmt;
+use serde_core::de::{Deserializer, Error, Unexpected, Visitor};
+
+/// `fallthrough` of [`deserialize_identifier`] with no identifier for the unknown names.
+pub const NO_FALLTHROUGH: u32 = u32::MAX;
+
+/// Deserializes an identifier as serde_derive's `__FieldVisitor` does: `names[i]` is a name of the
+/// identifier `indexes[i]` (a name or an alias), and `count` identifiers are known. An unknown name
+/// or index is `fallthrough` (`__ignore` of a struct, a variant with `#[serde(other)]`), or, with
+/// [`NO_FALLTHROUGH`], an error: `unknown_variant` or `unknown_field` with `names`.
+pub fn deserialize_identifier<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    count: u32,
+    fallthrough: u32,
+    is_variant: bool,
+) -> Result<u32, D::Error> {
+    deserializer.deserialize_identifier(IdentifierVisitor { names, indexes, count, fallthrough, is_variant })
+}
+
+struct IdentifierVisitor {
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    count: u32,
+    fallthrough: u32,
+    is_variant: bool,
+}
+
+impl IdentifierVisitor {
+    fn find(&self, name: &[u8]) -> Option<u32> {
+        let mut i = 0;
+        while i < self.names.len() {
+            if self.names[i].as_bytes() == name {
+                return Some(self.indexes[i]);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    fn unknown<E: Error>(&self, value: &str) -> Result<u32, E> {
+        if self.fallthrough != NO_FALLTHROUGH {
+            Ok(self.fallthrough)
+        } else if self.is_variant {
+            Err(E::unknown_variant(value, self.names))
+        } else {
+            Err(E::unknown_field(value, self.names))
+        }
+    }
+}
+
+impl<'de> Visitor<'de> for IdentifierVisitor {
+    type Value = u32;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str(if self.is_variant { "variant identifier" } else { "field identifier" })
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<u32, E> {
+        if value < self.count as u64 {
+            Ok(value as u32)
+        } else if self.fallthrough != NO_FALLTHROUGH {
+            Ok(self.fallthrough)
+        } else {
+            let kind = if self.is_variant { "variant" } else { "field" };
+            let expected = format!("{kind} index 0 <= i < {}", self.count);
+            Err(E::invalid_value(Unexpected::Unsigned(value), &expected.as_str()))
+        }
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<u32, E> {
+        match self.find(value.as_bytes()) {
+            Some(index) => Ok(index),
+            None => self.unknown(value),
+        }
+    }
+
+    fn visit_bytes<E: Error>(self, value: &[u8]) -> Result<u32, E> {
+        match self.find(value) {
+            Some(index) => Ok(index),
+            None if self.fallthrough != NO_FALLTHROUGH => Ok(self.fallthrough),
+            None => self.unknown(&String::from_utf8_lossy(value)),
+        }
+    }
+}

@@ -15,6 +15,7 @@ mod id_map;
 pub mod injected_attrs;
 pub mod item_exclusion;
 pub mod names;
+pub mod serde_identifier;
 pub(crate) mod os_cfg;
 pub mod ty;
 mod witness;

@@ -637,6 +637,17 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        // `deserialize` of an identifier of serde_derive (see `serde_identifier`)
+        if let Some(impl_) = impl_ctx
+            && f.name(db).as_str() == "deserialize"
+            && impl_.trait_(db).is_some_and(|t| t.name(db).as_str() == "Deserialize")
+            && let Some(adt) = impl_.self_ty(db).as_adt()
+            && let Some(identifier) = super::serde_identifier::serde_identifier_of_adt(adt, db)
+        {
+            self.emit_identifier_deserialize(out, f, cs_type, &identifier);
+            return;
+        }
+
         let is_async = f.is_async(db);
 
         writeln!(out, "// method on {}", cs_self);
@@ -700,6 +711,35 @@ impl<'db> CodeGenerator<'db> {
 
             self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         }
+        out.blank_line();
+    }
+
+    /// `deserialize` of an identifier enum of serde_derive, which is a `uint`: it calls
+    /// `deserialize_identifier` of `r2cs_serde` with the names (see `serde_identifier`).
+    fn emit_identifier_deserialize(
+        &self,
+        out: &mut Code,
+        f: hir::Function,
+        cs_type: CsFunctionType,
+        identifier: &super::serde_identifier::SerdeIdentifier,
+    ) {
+        let names = identifier.names.iter().map(|(name, _)| self.string_literal(name)).join(", ");
+        let indexes = identifier.names.iter().map(|(_, index)| format!("{index}u")).join(", ");
+        out.wln(format!("private static readonly Slice<RustStr> s_identifier_names = new RustStr[] {{ {names} }};"));
+        out.wln(format!("private static readonly Slice<uint> s_identifier_indexes = new uint[] {{ {indexes} }};"));
+        self.emit_function_signature(out, f, "", cs_type, None);
+        let (tp_names, _) = self.generic_def_params_cs(f.into());
+        let deserializer = self.param_names_cs(f).join(", ");
+        out.wln("");
+        out.indent();
+        out.wln(format!(
+            "=> crt_R2csSerde.m_DeserializeIdentifier{}({deserializer}, s_identifier_names, s_identifier_indexes, {}u, {}u, {});",
+            self.format_generics(&tp_names),
+            identifier.count,
+            identifier.fallthrough.unwrap_or(u32::MAX),
+            identifier.is_variant,
+        ));
+        out.dedent();
         out.blank_line();
     }
 

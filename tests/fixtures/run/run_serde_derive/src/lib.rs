@@ -201,3 +201,82 @@ pub fn test_in_fn_body() {
     let empty: Editors = serde_json::from_str("{}").unwrap();
     assert!(empty.data.is_empty());
 }
+
+// the identifiers of the fields and the variants are `uint`s in C#, read by `deserialize_identifier`
+// of the runtime (`exstd/r2cs_serde`), with the error messages of serde_derive's visitors
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub struct Renamed {
+    first_name: u32,
+    #[serde(rename = "LAST", alias = "last")]
+    last_name: u32,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Strict {
+    a: u32,
+    b: u32,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+pub enum Variant {
+    First,
+    #[serde(alias = "two")]
+    Second(u32),
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+pub enum WithOther {
+    Known,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct Keyed {
+    variant: Variant,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_identifiers() {
+    let parsed: Renamed = serde_json::from_str(r#"{"first-name":1,"LAST":2,"x":3}"#).unwrap();
+    assert!(parsed == Renamed { first_name: 1, last_name: 2 });
+    let parsed: Renamed = serde_json::from_str(r#"{"last":4,"first-name":5}"#).unwrap();
+    assert!(parsed == Renamed { first_name: 5, last_name: 4 });
+    let error = serde_json::from_str::<Renamed>(r#"{"first-name":1,"first-name":1}"#).unwrap_err();
+    assert!(error.to_string() == "duplicate field `first-name` at line 1 column 28");
+
+    let parsed: Strict = serde_json::from_str(r#"{"b":1,"a":2}"#).unwrap();
+    assert!(parsed == Strict { a: 2, b: 1 });
+    let error = serde_json::from_str::<Strict>(r#"{"a":1,"c":2}"#).unwrap_err();
+    assert!(error.to_string() == "unknown field `c`, expected `a` or `b` at line 1 column 10");
+
+    let parsed: Keyed = serde_json::from_str(r#"{"variant":"First"}"#).unwrap();
+    assert!(parsed == Keyed { variant: Variant::First });
+    let parsed: Keyed = serde_json::from_str(r#"{"variant":{"two":3}}"#).unwrap();
+    assert!(parsed == Keyed { variant: Variant::Second(3) });
+    let error = serde_json::from_str::<Variant>(r#""Third""#).unwrap_err();
+    assert!(error.to_string() == "unknown variant `Third`, expected one of `First`, `Second`, `two` at line 1 column 7");
+
+    let parsed: Vec<WithOther> = serde_json::from_str(r#"["Known","Other"]"#).unwrap();
+    assert!(parsed == vec![WithOther::Known, WithOther::Unknown]);
+
+    // the indexes, through serde_value (serde_json reads keys as strings)
+    let map = |entries: &[(u64, u32)]| {
+        let mut map = std::collections::BTreeMap::new();
+        for &(key, value) in entries {
+            map.insert(serde_value::Value::U64(key), serde_value::Value::U32(value));
+        }
+        serde_value::Value::Map(map)
+    };
+    let value = |n: u64| map(&[(n, 7)]);
+    let parsed = Strict::deserialize(map(&[(0, 1), (1, 2)])).unwrap();
+    assert!(parsed == Strict { a: 1, b: 2 });
+    let error = Strict::deserialize(value(2)).unwrap_err();
+    assert!(error.to_string() == "Invalid value integer `2`. Expected field index 0 <= i < 2");
+    let error = Variant::deserialize(value(5)).unwrap_err();
+    assert!(error.to_string() == "Invalid value integer `5`. Expected variant index 0 <= i < 2");
+    let parsed = Variant::deserialize(value(1)).unwrap();
+    assert!(parsed == Variant::Second(7));
+}
