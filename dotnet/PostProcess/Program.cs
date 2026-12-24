@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--tree-shake] [--drop-witness-init] [--rename]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--tree-shake] [--drop-witness-init] [--rename] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -13,6 +13,7 @@ using PostProcess;
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --drop-witness-init: DropWitnessInit. See DropWitnessInit.cs.
 // --rename: Rename, but the --keep-public namespaces; the old names in <assembly>.names.tsv. See Rename.cs.
+// --strip-constraints: StripConstraints, which makes the assembly unverifiable. See StripConstraints.cs.
 
 var options = Options.Parse(args);
 
@@ -24,6 +25,7 @@ if (options.StubUnreached) passes.Add(new StubUnreached(options.KeepPublic));
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
 if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));
+if (options.StripConstraints) passes.Add(new StripConstraints());
 
 // the assemblies outside: the ones next to it (Unity's stubs), and those of this runtime, whose netstandard
 // facade forwards to them (TreeShake looks the methods of the base types and interfaces outside up)

@@ -19,6 +19,8 @@ sealed class Options
 
     public bool Rename { get; private set; }
 
+    public bool StripConstraints { get; private set; }
+
     public static Options Parse(string[] args)
     {
         if (args.Length == 0) throw new ArgumentException("no assembly given");
@@ -47,6 +49,9 @@ sealed class Options
                     break;
                 case "--rename":
                     options.Rename = true;
+                    break;
+                case "--strip-constraints":
+                    options.StripConstraints = true;
                     break;
                 default:
                     throw new ArgumentException($"unknown argument: {args[i]}");
