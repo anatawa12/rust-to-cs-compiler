@@ -1104,6 +1104,13 @@ impl<'db> CodeGenerator<'db> {
         let ty = self.rust_type_to_cs(&c.ty(db));
         let name = names::const_name(name.as_str());
 
+        // a C# constant: read as a literal (no field load), and an array of them (`static ESCAPE:
+        // [u8; 256]` of serde_json) is initialized from data instead of an element at a time
+        if let Some(literal) = self.const_literal(c) {
+            out.w("public const ").w(ty).w(" ").w(name).w(" = ").w(literal).wln(";");
+            return;
+        }
+
         let eir_fn = self.eir_sem.lower(source.value.body().unwrap());
         let mut emitter = EirEmitter::new(self, false, CsFunctionType::Normal);
         let expr = emitter.emit_expr(eir_fn);
@@ -1117,6 +1124,25 @@ impl<'db> CodeGenerator<'db> {
             .wln(";");
 
         self.deferred(out, emitter.deferred(), c.module(self.db));
+    }
+
+    /// The C# literal of the value of a const of an integer, `bool` or float type, if it can be a
+    /// C# `const`: not `i128` / `u128` (structs in C#), a `nint` / `nuint` out of the range of 32
+    /// bits (the C# compiler does not know their size), or a float that is not finite.
+    fn const_literal(&self, c: hir::Const) -> Option<String> {
+        let db = self.db;
+        let builtin = c.ty(db).as_builtin()?;
+        let value = c.eval_value(db).ok()?;
+        Some(match (builtin.name().as_str(), value.kind()) {
+            ("bool", ConstValueKind::Bool(b)) => b.to_string(),
+            ("i8" | "i16" | "i32" | "i64", ConstValueKind::Int(v)) => v.to_string(),
+            ("isize", ConstValueKind::Int(v)) if i32::try_from(v).is_ok() => v.to_string(),
+            ("u8" | "u16" | "u32" | "u64", ConstValueKind::Uint(v)) => v.to_string(),
+            ("usize", ConstValueKind::Uint(v)) if u32::try_from(v).is_ok() => v.to_string(),
+            ("f32", ConstValueKind::F32(v)) if v.is_finite() => format!("{v:?}f"),
+            ("f64", ConstValueKind::F64(v)) if v.is_finite() => format!("{v:?}"),
+            _ => return None,
+        })
     }
 
     #[tracing::instrument(skip(self, out), fields(const = %s.debug_display(self.db)))]

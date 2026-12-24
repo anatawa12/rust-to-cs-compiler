@@ -1086,3 +1086,37 @@ pub fn test_unwrap_matches() {
     assert!(unwrap_question(Ok(1), None) == Ok(1));
     assert!(unwrap_question(Err("x"), Some(2)) == Err("x"));
 }
+
+// consts of integers, `bool` and finite floats are C# `const`s; the others (out of the range of
+// `nint` / `nuint` constants, not finite, `i128`) stay `static readonly`
+pub mod const_literals {
+    const MIN: i64 = i64::MIN;
+    const MAX: u64 = u64::MAX;
+    const NEG: i8 = -5;
+    const SMALL: usize = 3 + 4;
+    const BIG: usize = 1 << 40;
+    const NEG_SIZE: isize = -(1 << 40);
+    const FLAG: bool = !false;
+    const HALF: f32 = 0.5;
+    const TINY: f64 = 1e-300;
+    const INF: f64 = f64::INFINITY;
+    const WIDE: i128 = -1;
+    const B: u8 = b'b';
+    static TABLE: [u8; 4] = [B, 0, B, 1];
+
+    #[cfg_attr(test, test)]
+    pub fn test_const_literals() {
+        assert!(MIN == -9223372036854775807 - 1);
+        assert!(MAX == 18446744073709551615);
+        assert!(NEG + 5 == 0);
+        assert!(SMALL == 7);
+        assert!(BIG == 1099511627776);
+        assert!(NEG_SIZE == -1099511627776);
+        assert!(FLAG);
+        assert!(HALF * 2.0 == 1.0);
+        assert!(TINY > 0.0 && TINY < 1e-299);
+        assert!(INF > 1e308);
+        assert!(WIDE < 0);
+        assert!(TABLE[0] == 98 && TABLE[2] == 98 && TABLE[3] == 1);
+    }
+}

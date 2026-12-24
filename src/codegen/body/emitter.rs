@@ -1532,14 +1532,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     // parenthesized, as casts are: a prefix operator binds looser than a member access
                     // (`(-x).abs()`)
                     UnaryOp::Not => code!("(!(", inner_str, "))"),
-                    // `-128i8`: `(sbyte)128` is out of range before the negation
+                    // `-128i8`: `(sbyte)128` is out of range before the negation. The negation is in
+                    // parentheses: `(nint)-1` is a subtraction for a type that is not a keyword
                     UnaryOp::Neg
                         if let eir::Expr::Literal(lit) = prefix_expr.expr()
                             && let eir::LiteralKind::IntNumber(_) = lit.kind()
                             && let Some(ty) = self.eir_sem.type_of_expr_opt(expr) =>
                     {
                         let ty = self.rust_type_to_cs(&ty.adjusted());
-                        code!("((", ty, ")-", self.emit_literal_ast(lit), ")")
+                        code!("((", ty, ")(-", self.emit_literal_ast(lit), "))")
                     }
                     UnaryOp::Neg => self.cast_back_promoted(expr, code!("(-(", inner_str, "))")),
                 }
