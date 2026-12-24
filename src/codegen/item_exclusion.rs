@@ -89,13 +89,16 @@ pub fn should_emit(
         return false;
     }
     if let ItemKey::Function(f) = adt.item_key(db)
-        && is_derived_struct_visit_seq(f, db)
+        && (is_derived_struct_visit_seq(f, db) || is_impl_of_skipped_trait_method(f, db))
     {
         return false;
     }
     // the identifiers of serde_derive are `uint`s, read by the runtime (see `serde_identifier`)
     match adt.item_key(db) {
         ItemKey::Adt(hir::Adt::Enum(e)) if super::serde_identifier::serde_identifier(e, db).is_some() => return false,
+        ItemKey::Adt(hir::Adt::Struct(s)) if super::serde_deserialize_with::is_deserialize_with_wrapper(s, db) => {
+            return false;
+        }
         ItemKey::Adt(hir::Adt::Struct(s)) if super::serde_identifier::is_identifier_visitor_struct(s, db) => {
             return false;
         }
@@ -127,6 +130,19 @@ pub fn is_derived_struct_visit_seq(f: hir::Function, db: &dyn HirDatabase) -> bo
     let Some(source) = hir::HasSource::source(impl_, db) else { return false };
     ra_internal::is_derive_macro_file(db, source.file_id)
         && impl_.items(db).iter().any(|item| matches!(item, hir::AssocItem::Function(g) if g.name(db).as_str() == "visit_map"))
+}
+
+/// A method of a trait impl whose method in the trait has `r2cs_skip`: the interface does not have
+/// it.
+fn is_impl_of_skipped_trait_method(f: hir::Function, db: &dyn HirDatabase) -> bool {
+    let hir::ItemContainer::Impl(impl_) = f.container(db) else {
+        return false;
+    };
+    let Some(trait_) = impl_.trait_(db) else { return false };
+    (trait_.items(db).into_iter())
+        .filter_map(|item| item.as_function())
+        .find(|g| g.name(db) == f.name(db))
+        .is_some_and(|g| has_attr(g, "r2cs_skip", db))
 }
 
 fn cfg_disabled(attrs: hir::AttrsWithOwner, krate: hir::Crate, db: &dyn HirDatabase) -> bool {

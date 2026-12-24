@@ -42,6 +42,29 @@ impl<'db> MutatingEirVisitor for TryToMatchImpl<'_, 'db> {
     type Break = Infallible;
 
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
+        // `Ok(e?)` (`Some(e?)`) is `e` when it has the type of the whole: the error is returned
+        // as it is (`Ok(__DeserializeWith { value: f(d)? })` of serde_derive, with the wrapper as
+        // its value)
+        if self.is_rewrapped_try(expr) {
+            replace_node!(
+                expr as Expr::CallExpr(call_expr) = {
+                    let arg = call_expr.into_inner().arg_list.into_inner().args.into_iter().next().unwrap();
+                    let arg = match arg {
+                        Expr::RecordExpr(record) => (record.into_inner().record_expr_field_list.into_inner().fields)
+                            .into_iter()
+                            .find(|field| field.field_name().is_some_and(|name| name.text() == "value"))
+                            .unwrap()
+                            .into_inner()
+                            .expr,
+                        arg => arg,
+                    };
+                    let Expr::TryExpr(try_expr) = arg else { unreachable!() };
+                    try_expr.into_inner().expr
+                }
+            );
+            return self.visit_expr(expr);
+        }
+
         let returning = self.returning_of(expr);
         let pushed = returning.is_some();
         self.returning.extend(returning);
@@ -60,6 +83,47 @@ impl<'db> MutatingEirVisitor for TryToMatchImpl<'_, 'db> {
 }
 
 impl<'db> TryToMatchImpl<'_, 'db> {
+    /// `Ok(e?)` or `Some(e?)`, where `e` has the type of the whole.
+    fn is_rewrapped_try(&self, expr: &Expr) -> bool {
+        let t = self.transformer;
+        let lang = t.lang_items;
+        let Expr::CallExpr(call_expr) = expr else { return false };
+        let Expr::PathExpr(path) = call_expr.expr() else { return false };
+        let Some(hir::PathResolution::Def(hir::ModuleDef::EnumVariant(variant))) = t.eir_sem.resolve_path(path.path())
+        else {
+            return false;
+        };
+        if Some(variant) != lang.ResultOk() && Some(variant) != lang.OptionSome() {
+            return false;
+        }
+        let args = call_expr.arg_list().args().collect::<Vec<_>>();
+        let [arg] = args.as_slice() else { return false };
+        // the wrapper of serde_derive is its value (see `serde_deserialize_with`)
+        let arg = match arg {
+            Expr::RecordExpr(record)
+                if let Some(hir::Variant::Struct(s)) = t.eir_sem.resolve_variant(record)
+                    && crate::codegen::serde_deserialize_with::is_deserialize_with_wrapper(s, t.db) =>
+            {
+                let fields = record.record_expr_field_list().fields().collect::<Vec<_>>();
+                let Some(value) = fields.iter().find(|field| field.field_name().is_some_and(|name| name.text() == "value"))
+                else {
+                    return false;
+                };
+                value.expr()
+            }
+            arg => arg,
+        };
+        let Expr::TryExpr(try_expr) = arg else { return false };
+        let (Some(whole), Some(inner)) =
+            (t.eir_sem.type_of_expr_opt(expr), t.eir_sem.type_of_expr_opt(try_expr.expr()))
+        else {
+            return false;
+        };
+        // a `?` that converts the error (`From::from`) is not one
+        whole.original == inner.original
+            || t.rust_type_to_cs(&whole.original) == t.rust_type_to_cs(&inner.original)
+    }
+
     /// The return type inside the expression, if it introduces a new body for `return`.
     fn returning_of(&self, expr: &Expr) -> Option<hir::Type<'db>> {
         let t = self.transformer;

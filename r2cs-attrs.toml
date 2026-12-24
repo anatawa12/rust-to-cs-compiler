@@ -62,8 +62,12 @@
 # the witness structs of its impls have only the methods of the impl (most have one or two of the
 # 28 default methods)
 "de::Visitor" = ["r2cs_split_defaults"]
-# not written in Rust (the ex crate threw too): hand-written in SerdeCore/Deserialize.cs
-"de::Deserialize::deserialize_in_place" = ["r2cs_native"]
+# called only by the expansion of serde_derive with its `deserialize_in_place` feature (and by the
+# `deserialize_in_place` of the impls), and C# cannot replace the value behind `place`: not in the
+# interface, nor in the witnesses of the impls
+"de::Deserialize::deserialize_in_place" = ["r2cs_skip"]
+# the seed of the `deserialize_in_place` of the impls, which the visitors for it (never reached) use
+"private::seed::{impl DeserializeSeed for InPlaceSeed<T>}::deserialize" = ['r2cs_cs = "throw new System.NotSupportedException(\"deserialize_in_place\")"']
 # `str::from_utf8_unchecked` (unsafe): hand-written in SerdeCore/Format.cs
 "format::{impl Buf}::as_str" = ["r2cs_native"]
 # the bytes or the UTF-16 of `OsStr` on each OS, which the C# output does not know

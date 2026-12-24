@@ -1219,6 +1219,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         format!("unresolved field `{}`", field_expr.name_ref().text()),
                         self.eir_sem.location(field_expr),
                     ),
+                    // the wrapper of serde_derive is its value (see `serde_deserialize_with`)
+                    Some(Either::Left(field)) if crate::codegen::serde_deserialize_with::is_wrapped_value(field, self.db) => {
+                        receiver
+                    }
                     Some(Either::Left(field)) => {
                         code!(receiver, ".", self.field_name(&field))
                     }
@@ -1617,6 +1621,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             "a struct construction whose type is unknown",
                             self.eir_sem.location(expr),
                         );
+                    }
+                    // the wrapper of serde_derive is its value (see `serde_deserialize_with`)
+                    Some(hir::Variant::Struct(s))
+                        if crate::codegen::serde_deserialize_with::is_deserialize_with_wrapper(s, self.db)
+                            && let Some(value) = (record_expr.record_expr_field_list().fields())
+                                .find(|f| f.field_name().is_some_and(|name| name.text() == "value")) =>
+                    {
+                        return self.emit_coerced_expr(value.expr(), "field");
                     }
                     Some(variant) if let Some(def) = ConstructableDef::from_variant(variant) => {
                         let ty_args = (self.eir_sem.type_of_expr(expr).original)

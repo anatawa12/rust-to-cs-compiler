@@ -15,6 +15,7 @@ mod id_map;
 pub mod injected_attrs;
 pub mod item_exclusion;
 pub mod names;
+pub mod serde_deserialize_with;
 pub mod serde_identifier;
 pub(crate) mod os_cfg;
 pub mod ty;
@@ -530,6 +531,7 @@ impl<'db> CodeGenerator<'db> {
         for f in (trait_.items(db).iter())
             .filter_map(|x| x.as_function())
             .filter(|f| !implemented_fns.contains(f.name(db).symbol()))
+            .filter(|&f| should_emit(f, db))
             // the unstable methods of another crate, which its ex crate does not have (it has the
             // private API, `#[doc(hidden)]`, which the code of the crate may call)
             .filter(|&f| {

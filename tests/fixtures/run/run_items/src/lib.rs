@@ -1053,6 +1053,29 @@ fn unwrap_question(r: Result<i32, &'static str>, o: Option<i32>) -> Result<i32, 
     Ok(v + add_one(o).unwrap_or(0))
 }
 
+// `Ok(e?)` and `Some(e?)` of the same type are `e`; one that converts the error is not
+fn rewrap(r: Result<i32, &'static str>) -> Result<i32, &'static str> {
+    Ok(r?)
+}
+
+fn rewrap_some(o: Option<i32>) -> Option<i32> {
+    Some(o?)
+}
+
+fn rewrap_from(r: Result<i32, u8>) -> Result<i32, u32> {
+    Ok(r?)
+}
+
+#[cfg_attr(test, test)]
+pub fn test_rewrapped_try() {
+    assert!(rewrap(Ok(1)) == Ok(1));
+    assert!(rewrap(Err("e")) == Err("e"));
+    assert!(rewrap_some(Some(2)) == Some(2));
+    assert!(rewrap_some(None).is_none());
+    assert!(rewrap_from(Ok(3)) == Ok(3));
+    assert!(rewrap_from(Err(4)) == Err(4u32));
+}
+
 #[cfg_attr(test, test)]
 pub fn test_unwrap_matches() {
     assert!(unwrap_matches(Ok(5), Some(2)) == 5 + 20 + 1 + 3);

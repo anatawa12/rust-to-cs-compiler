@@ -121,6 +121,10 @@ impl<'db> CodeGenerator<'db> {
         {
             return "uint".to_string();
         }
+        // the wrapper of a field with `deserialize_with` of serde_derive (see `serde_deserialize_with`)
+        if let Some(value) = super::serde_deserialize_with::wrapped_type(ty, db) {
+            return self.rust_type_to_cs_options(&value, option);
+        }
 
         if !option.is_static_access
             && !option.is_constructing
