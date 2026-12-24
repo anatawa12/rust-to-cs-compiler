@@ -4,10 +4,37 @@
 //! `u32`s in C#, the index of the variant of `__Field`, and their `Deserialize` impl calls
 //! [`deserialize_identifier`] with the names (see `serde_identifier` of the transpiler), in place of
 //! a `__FieldVisitor` for each type.
+//!
+//! In the `visit_map` of the visitor of a struct, the arm of each field, which checks for a
+//! duplicate and reads the value, is a call of [`next_field`] (see `serde_visit_map` of the
+//! transpiler).
 #![cfg_attr(r2cs, r2cs_name_override = "crt_R2csSerde")]
 
 use core::fmt;
-use serde_core::de::{Deserializer, Error, Unexpected, Visitor};
+use serde_core::de::{Deserialize, Deserializer, Error, MapAccess, Unexpected, Visitor};
+
+/// Reads the value of the field `name` of a struct into `slot`, or fails if it was read already,
+/// as an arm of the `visit_map` of serde_derive does:
+///
+/// ```ignore
+/// __Field::__field0 => {
+///     if Option::is_some(&__field0) {
+///         return Err(<__A::Error as Error>::duplicate_field("name"));
+///     }
+///     __field0 = Some(MapAccess::next_value::<T>(&mut __map)?);
+/// }
+/// ```
+pub fn next_field<'de, A: MapAccess<'de>, T: Deserialize<'de>>(
+    map: &mut A,
+    slot: &mut Option<T>,
+    name: &'static str,
+) -> Result<(), A::Error> {
+    if slot.is_some() {
+        return Err(A::Error::duplicate_field(name));
+    }
+    *slot = Some(map.next_value::<T>()?);
+    Ok(())
+}
 
 /// `fallthrough` of [`deserialize_identifier`] with no identifier for the unknown names.
 pub const NO_FALLTHROUGH: u32 = u32::MAX;

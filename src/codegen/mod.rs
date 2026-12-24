@@ -81,6 +81,10 @@ pub struct CodeGenerator<'db> {
     /// first: `W_Self` of a default method of a trait with `r2cs_split_defaults` (see
     /// `split_default_methods`).
     next_signature_generic: RefCell<Option<(String, String)>>,
+    /// The functions of the root module of the crate `r2cs_serde` (`exstd/r2cs_serde`), which
+    /// stand in for parts of the expansions of serde_derive; empty without the crate in the
+    /// crate graph. Filled at the first use.
+    r2cs_serde_functions: std::cell::OnceCell<HashMap<String, hir::Function>>,
     /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
     /// their class (see `is_concrete_self_impl`).
     extension_methods: RefCell<BTreeMap<String, Code>>,
@@ -94,6 +98,28 @@ pub struct CodeGenerator<'db> {
     /// The hoisted items of the methods in another module than the type (`impl UnityProject` in
     /// a submodule), emitted at the end in the class of their module, reopened.
     foreign_locals: RefCell<Vec<(Vec<ItemInBody>, hir::Module)>>,
+}
+
+impl<'db> CodeGenerator<'db> {
+    /// The function of the name in the root module of `r2cs_serde`, if the crate is in the crate
+    /// graph (see `r2cs_serde_functions`).
+    pub fn r2cs_serde_function(&self, name: &str) -> Option<hir::Function> {
+        let db = self.db;
+        let functions = self.r2cs_serde_functions.get_or_init(|| {
+            (hir::Crate::all(db).into_iter())
+                .find(|krate| krate.display_name(db).is_some_and(|n| n.as_str() == "r2cs_serde"))
+                .map(|krate| {
+                    (krate.root_module(db).declarations(db).into_iter())
+                        .filter_map(|def| match def {
+                            hir::ModuleDef::Function(f) => Some((f.name(db).as_str().to_string(), f)),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        functions.get(name).copied()
+    }
 }
 
 impl<'db> CodeGenerator<'db> {
@@ -141,6 +167,7 @@ impl<'db> CodeGenerator<'db> {
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
             next_signature_generic: RefCell::new(None),
+            r2cs_serde_functions: std::cell::OnceCell::new(),
             extension_methods: RefCell::new(BTreeMap::new()),
             extension_blocks: RefCell::new(BTreeMap::new()),
             hoisted_locals: RefCell::new(None),

@@ -114,7 +114,13 @@ pub fn should_emit(
 /// sequence (`invalid type: sequence, expected struct ..`). Tuple structs, read only from a
 /// sequence, have no `visit_map`, and keep it.
 pub fn is_derived_struct_visit_seq(f: hir::Function, db: &dyn HirDatabase) -> bool {
-    if f.name(db).as_str() != "visit_seq" {
+    is_derived_struct_visitor_method(f, "visit_seq", db)
+}
+
+/// Whether the function is the method of the name of the visitor that `#[derive(Deserialize)]`
+/// writes for a struct (one with `visit_map`).
+pub fn is_derived_struct_visitor_method(f: hir::Function, name: &str, db: &dyn HirDatabase) -> bool {
+    if f.name(db).as_str() != name {
         return false;
     }
     let hir::ItemContainer::Impl(impl_) = f.container(db) else {

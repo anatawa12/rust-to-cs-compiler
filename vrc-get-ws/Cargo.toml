@@ -14,6 +14,9 @@ vrc-get-vpm = { path = "../vrc-get/vrc-get-vpm", default-features = false }
 # are compiled out, as the transpiler follows the static max level of the log crate (about 10 KB of
 # the DLL)
 log = { version = "0.4", features = ["max_level_info"] }
+# the functions that the transpiler calls in place of parts of the expansions of serde_derive (see
+# CLAUDE.md): only in the crate graph, not used by the code
+r2cs_serde = { path = "../exstd/r2cs_serde" }
 
 [workspace]
 members = ["vpai", "net-http"]

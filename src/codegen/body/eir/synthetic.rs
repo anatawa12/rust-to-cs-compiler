@@ -141,6 +141,14 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         }))
     }
 
+    /// An expression `expr?` of the type (of the value).
+    pub fn try_expr(&self, expr: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::TryExpr(new_eir_node!(TryExpr {
+            expr,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
     /// A `return expr` expression.
     pub fn return_expr(&self, expr: Option<Expr>) -> Expr {
         Expr::ReturnExpr(new_eir_node!(ReturnExpr {
