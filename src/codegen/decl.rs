@@ -203,7 +203,11 @@ impl<'db> CodeGenerator<'db> {
         out.blank_line();
 
         if split {
-            self.emit_split_bundle(out, t, &cs_iface, &all_params, &constraints);
+            self.emit_split_bundle(out, t, &cs_iface, &all_params, &constraints, None);
+            // the small bundles of the impls with one default method (see `split_bundle_methods`)
+            for f in self.split_bundle_methods(t) {
+                self.emit_split_bundle(out, t, &cs_iface, &all_params, &constraints, Some(f));
+            }
         } else {
             self.emit_witness_bundle(out, t, &all_params, &constraints);
         }
@@ -315,15 +319,27 @@ impl<'db> CodeGenerator<'db> {
 
     /// Emits `w_Trait<.., W_Required, W_F..>` of a trait with `r2cs_split_defaults` (see
     /// `is_split_defaults_trait`): the witness of an impl, which implements the interface of the
-    /// trait with `W_Required` and the `W_F` of each default method.
-    fn emit_split_bundle(&self, out: &mut Code, t: Trait, cs_iface: &str, all_params: &[String], constraints: &[String]) {
+    /// trait with `W_Required` and the `W_F` of each default method. With `only`, emits the small
+    /// bundle of an impl with that default method only (`split_bundle_methods`), which calls
+    /// `DefaultMethods` for the other default methods.
+    fn emit_split_bundle(
+        &self,
+        out: &mut Code,
+        t: Trait,
+        cs_iface: &str,
+        all_params: &[String],
+        constraints: &[String],
+        only: Option<hir::Function>,
+    ) {
         let db = self.db;
         let iface = format!("{cs_iface}{}", self.format_generics(all_params));
-        let defaults = self.split_default_methods(t);
+        let defaults = (self.split_default_methods(t).into_iter())
+            .filter(|&f| only.is_none_or(|only| only == f))
+            .collect::<Vec<_>>();
         let slot_of = |f: hir::Function| format!("W_{}", &self.split_method_iface_name(f)["Method_".len()..]);
         let slots = std::iter::once("W_Required".to_string()).chain(defaults.iter().map(|&f| slot_of(f))).collect::<Vec<_>>();
         let type_params = all_params.iter().cloned().chain(slots.iter().cloned()).collect::<Vec<_>>();
-        let bundle = format!("{}{}", Self::bundle_name(t, db), self.format_generics(&type_params));
+        let bundle = format!("{}{}", self.split_bundle_name(t, only), self.format_generics(&type_params));
         out.wln(format!("public struct {bundle} : {iface}"));
         out.indent();
         for constraint in constraints {
@@ -347,7 +363,8 @@ impl<'db> CodeGenerator<'db> {
                 .chain(self.param_names_cs(f))
                 .join(", ");
             let (slot, generics) = if f.has_body(db) {
-                (slot_of(f), std::iter::once(bundle.clone()).chain(tp_names).collect::<Vec<_>>())
+                let slot = if defaults.contains(&f) { slot_of(f) } else { format!("{iface}.DefaultMethods") };
+                (slot, std::iter::once(bundle.clone()).chain(tp_names).collect::<Vec<_>>())
             } else {
                 ("W_Required".to_string(), tp_names)
             };

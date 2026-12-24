@@ -885,11 +885,48 @@ impl<'db> CodeGenerator<'db> {
         };
         let iface = super::generic_args(super::ty::CsPathWithArgsMember::cs_path(trait_, self), &iface_args);
         let iface_args = (!iface_args.is_empty()).then(|| iface_args.join(", "));
-        let slots = std::iter::once(raw.clone()).chain(self.split_default_methods(trait_).into_iter().map(|f| {
-            if self.impl_overrides(impl_, f) { raw.clone() } else { format!("{iface}.DefaultMethods") }
+        let defaults = self.split_default_methods(trait_);
+        let overridden = defaults.iter().copied().filter(|&f| self.impl_overrides(impl_, f)).collect::<Vec<_>>();
+        let module = self.module_class_cs(trait_.module(db));
+        // the small bundle of an impl with that default method only
+        if let [f] = overridden[..]
+            && self.split_bundle_methods(trait_).contains(&f)
+        {
+            let bundle = format!("{module}.{}", self.split_bundle_name(trait_, Some(f)));
+            return super::generic_args(bundle, iface_args.into_iter().chain([raw.clone(), raw]));
+        }
+        let slots = std::iter::once(raw.clone()).chain(defaults.into_iter().map(|f| {
+            if overridden.contains(&f) { raw.clone() } else { format!("{iface}.DefaultMethods") }
         }));
-        let bundle = format!("{}.{}", self.module_class_cs(trait_.module(db)), Self::bundle_name(trait_, db));
+        let bundle = format!("{module}.{}", self.split_bundle_name(trait_, None));
         super::generic_args(bundle, iface_args.into_iter().chain(slots))
+    }
+
+    /// The name of a bundle of a trait with `r2cs_split_defaults`: `w_Trait` with a slot for each
+    /// default method, or, with `only`, `w_Trait__F` with one for `m_F` only (`split_bundle_methods`).
+    pub fn split_bundle_name(&self, trait_: hir::Trait, only: Option<hir::Function>) -> String {
+        let name = Self::bundle_name(trait_, self.db);
+        match only {
+            None => name,
+            Some(f) => format!("{name}__{}", &self.split_method_iface_name(f)["Method_".len()..]),
+        }
+    }
+
+    /// The default methods of a trait with `r2cs_split_defaults` with a small bundle
+    /// (`r2cs_split_bundles = "visit_map, .."`): `w_Trait__F<.., W_Required, W_F>`, the witness
+    /// of an impl that has that default method only, which calls `DefaultMethods` for the others.
+    /// Its arguments are shorter than those of `w_Trait` in the metadata, where they are written at
+    /// each use, but its methods cost about as much as those of `w_Trait`: it is for the methods
+    /// that many impls have alone (`visit_map` of the visitors of serde_derive for structs).
+    pub fn split_bundle_methods(&self, trait_: hir::Trait) -> Vec<hir::Function> {
+        let db = self.db;
+        let Some(names) = super::item_exclusion::attr_value(trait_, "r2cs_split_bundles", db) else {
+            return vec![];
+        };
+        let names = names.split(',').map(str::trim).collect::<Vec<_>>();
+        (self.split_default_methods(trait_).into_iter())
+            .filter(|f| names.contains(&f.name(db).as_str()))
+            .collect()
     }
 
     /// The C# type arguments of the interface of the trait of the impl with the type arguments of

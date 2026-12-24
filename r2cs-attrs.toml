@@ -60,8 +60,8 @@
 
 [serde_core]
 # the witness structs of its impls have only the methods of the impl (most have one or two of the
-# 28 default methods)
-"de::Visitor" = ["r2cs_split_defaults"]
+# 28 default methods). The visitors of serde_derive for structs have `visit_map` only.
+"de::Visitor" = ["r2cs_split_defaults", 'r2cs_split_bundles = "visit_map"']
 # called only by the expansion of serde_derive with its `deserialize_in_place` feature (and by the
 # `deserialize_in_place` of the impls), and C# cannot replace the value behind `place`: not in the
 # interface, nor in the witnesses of the impls
