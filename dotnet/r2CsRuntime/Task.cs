@@ -16,7 +16,7 @@ namespace r2CsRuntime;
 /// </remarks>
 /// <typeparam name="TResult"></typeparam>
 [AsyncMethodBuilder(typeof(RustTaskBuilder<>))]
-public class RustTask<TResult> : IRustTaskHandle
+public class RustTask<TResult> : IRustTaskHandle, IRustAwaiter
 {
     internal TaskState State;
     internal IAsyncStateMachine? StateMachine { get; set; }
@@ -33,7 +33,9 @@ public class RustTask<TResult> : IRustTaskHandle
         Cancelled,
     }
 
-    public RustAwaiter<TResult> GetAwaiter()
+    // The task is its own awaiter (a class): an `await` stores it in a field of the type that the
+    // state machine has anyway, and clears the field with `ldnull` instead of `initobj` of a struct
+    public RustTask<TResult> GetAwaiter()
     {
         if (State == TaskState.Created)
         {
@@ -41,7 +43,7 @@ public class RustTask<TResult> : IRustTaskHandle
             StartTask();
         }
 
-        return new RustAwaiter<TResult>(this);
+        return this;
     }
 
     public void Cancel()
@@ -81,15 +83,15 @@ public class RustTask<TResult> : IRustTaskHandle
 
     #region Awaiter Implementation
 
-    internal bool IsCompleted => State is TaskState.CompletedSuccessfully or TaskState.Failed or TaskState.Cancelled;
+    public bool IsCompleted => State is TaskState.CompletedSuccessfully or TaskState.Failed or TaskState.Cancelled;
 
-    internal void OnCompleted(Action completion)
+    public void OnCompleted(Action completion)
     {
         if (_onCompleted != null) throw new InvalidOperationException("Task already has an onCompleted method");
         _onCompleted = completion;
     }
 
-    internal TResult GetResult()
+    public TResult GetResult()
     {
         switch (State)
         {
@@ -264,16 +266,6 @@ public interface INeverImplemented
 public interface IRustAwaiter : INotifyCompletion
 {
     public void Cancel();
-}
-
-public struct RustAwaiter<T> : IRustAwaiter
-{
-    private RustTask<T> _rustTask;
-    public RustAwaiter(RustTask<T> rustTask) => _rustTask = rustTask;
-    public bool IsCompleted => _rustTask.IsCompleted;
-    public void OnCompleted(Action completion) => _rustTask.OnCompleted(completion);
-    public T GetResult() => _rustTask.GetResult();
-    public void Cancel() => _rustTask.Cancel();
 }
 
 public struct RustTaskBuilder<T>

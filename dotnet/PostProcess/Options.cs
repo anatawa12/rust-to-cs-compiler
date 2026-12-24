@@ -9,6 +9,8 @@ sealed class Options
 
     public bool StripAttributes { get; private set; }
 
+    public bool StubSetStateMachine { get; private set; }
+
     public bool StubUnreached { get; private set; }
 
     public bool DropWitnessInit { get; private set; }
@@ -30,6 +32,9 @@ sealed class Options
                     break;
                 case "--strip-attributes":
                     options.StripAttributes = true;
+                    break;
+                case "--stub-set-state-machine":
+                    options.StubSetStateMachine = true;
                     break;
                 case "--stub-unreached":
                     options.StubUnreached = true;

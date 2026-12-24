@@ -1,13 +1,14 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-unreached] [--tree-shake] [--drop-witness-init] [--rename]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--tree-shake] [--drop-witness-init] [--rename]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
 //
 // --keep-public <namespace>: Internalize. See Internalize.cs.
 // --strip-attributes: StripAttributes. See StripAttributes.cs.
+// --stub-set-state-machine: StubSetStateMachine. See StubSetStateMachine.cs.
 // --stub-unreached: StubUnreached, from the --keep-public namespaces. See StubUnreached.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --drop-witness-init: DropWitnessInit. See DropWitnessInit.cs.
@@ -18,6 +19,7 @@ var options = Options.Parse(args);
 var passes = new List<IPass>();
 if (options.KeepPublic.Count != 0) passes.Add(new Internalize(options.KeepPublic));
 if (options.StripAttributes) passes.Add(new StripAttributes());
+if (options.StubSetStateMachine) passes.Add(new StubSetStateMachine());
 if (options.StubUnreached) passes.Add(new StubUnreached(options.KeepPublic));
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
