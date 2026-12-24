@@ -347,12 +347,25 @@ pub mod injected_attrs {
     pub fn renamed() -> i32 {
         42
     }
+
+    // `r2cs_cs` on a function in the body of a function (not on the one of the same name in the
+    // function in it)
+    pub fn with_nested() -> i32 {
+        fn nested() -> i32 {
+            fn nested() -> i32 {
+                1
+            }
+            nested() + 1
+        }
+        nested()
+    }
 }
 
 #[cfg_attr(test, test)]
 pub fn test_injected_attrs() {
     let _ = injected_attrs::Skipped;
     assert!(injected_attrs::renamed() == 42);
+    assert!(injected_attrs::with_nested() == 2);
 }
 
 // `concat!` and `stringify!`, also in the expansion of a macro (as serde_core's `expecting`)

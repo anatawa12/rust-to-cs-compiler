@@ -311,6 +311,9 @@ public static class RustTask
 {
     public static RustTask<T> New<T>(Func<RustTask<T>> closure) => closure();
 
+    // a task that has completed with the value
+    public static RustTask<T> Ready<T>(T value) => new() { State = RustTask<T>.TaskState.CompletedSuccessfully, Result = value };
+
     // try_join! macro
     public static RustTask<crt_Core.mod_Result.s_Result<(T1, T2), TE>> TryJoin<T1, T2, TE>(RustTask<crt_Core.mod_Result.s_Result<T1, TE>> t1, RustTask<crt_Core.mod_Result.s_Result<T2, TE>> t2) =>
         crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<T1, TE, T2>(t1, t2);

@@ -229,6 +229,8 @@
 "utils::sha256_async_write" = ["r2cs_native"]
 # what VPAI does not use
 "repositories_file" = ["r2cs_skip"]
+# the fix of vpm-manifest.json written by an old vrc-get ("3.2-3.8"), which VPAI leaves to vrc-get
+"unity_project::{impl UnityProject}::load::fix_for_previous_vrc_get_bug" = ['r2cs_cs = "r2CsRuntime.RustTask.Ready(crt_Core.mod_Result.s_Result<global::System.ValueTuple, crt_Core.mod_Io.mod_Error.s_Error>.v_Ok.ctor(default))"']
 "unity_project::migrate_vpm" = ["r2cs_skip"]
 "environment::settings::{impl Settings}::export_repositories" = ["r2cs_skip"]
 "version::version::StrictEqVersion" = ["r2cs_skip"]

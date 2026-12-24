@@ -3,4 +3,5 @@
 "injected_attrs::{impl Skipped}" = ["r2cs_skip"]
 "injected_attrs::skipped" = ["r2cs_skip"]
 "injected_attrs::renamed" = ['r2cs_name_override = "m_RenamedByAttrs"']
+"injected_attrs::with_nested::nested" = ['r2cs_cs = "1 + 1"']
 

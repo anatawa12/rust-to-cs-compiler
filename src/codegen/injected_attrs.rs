@@ -16,7 +16,8 @@
 //! them, without the lifetimes and the parameters of the impl. A name in it can be given with its
 //! path (`ffi::os_str::OsStr`), which must be the end of the path of the item. The items of an impl
 //! or a trait follow it (`..::{impl Visitor for V}::visit_str`). Of the impls with the same
-//! header (inherent impls with different bounds), the one that has the item is taken.
+//! header (inherent impls with different bounds), the one that has the item is taken. A function
+//! declared in the body of a function follows it (`..::{impl UnityProject}::load::fix`).
 //!
 //! A path that names no item, or more than one, is an error: the transpiler lists the impls of
 //! the module, as they are written here.
@@ -27,6 +28,7 @@ use hir::{HasSource, HirFileId};
 use ra_internal::DebugDisplay;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
+use syntax::ast::HasName;
 use syntax::{AstNode, TextRange};
 
 /// An item that attributes can be added to.
@@ -210,6 +212,7 @@ enum Scope {
     Module(hir::Module),
     Impl(hir::Impl),
     Trait(hir::Trait),
+    Function(hir::Function),
 }
 
 fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKey, String> {
@@ -229,11 +232,13 @@ fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKe
             }
             Scope::Impl(impl_) => resolve_assoc(db, impl_.items(db), segment)?,
             Scope::Trait(trait_) => resolve_assoc(db, trait_.items(db), segment)?,
+            Scope::Function(function) => resolve_in_body(db, function, segment)?,
         };
         scope = match key {
             ItemKey::Module(m) => Scope::Module(m),
             ItemKey::Impl(i) => Scope::Impl(i),
             ItemKey::Trait(t) => Scope::Trait(t),
+            ItemKey::Function(f) => Scope::Function(f),
             _ => Scope::Module(root), // nothing is in the others: the next segment is not found
         };
     }
@@ -257,6 +262,32 @@ fn resolve_in_module(db: &dyn HirDatabase, module: hir::Module, name: &str) -> R
         [key] => Ok(*key),
         [] => Err(format!("no `{name}` in `{}`", module_path(db, module))),
         _ => Err(format!("more than one `{name}` in `{}`", module_path(db, module))),
+    }
+}
+
+/// A function declared in the body of the function, not in a nested function
+fn resolve_in_body(db: &dyn HirDatabase, function: hir::Function, name: &str) -> Result<ItemKey, String> {
+    let sema = hir::Semantics::new_dyn(db);
+    let not_found = || format!("no fn `{name}` in the body of `{}`", function.name(db).as_str());
+    let source = sema.source(function).ok_or_else(not_found)?;
+    let body = source.value.body().ok_or_else(not_found)?;
+    let mut found = (body.syntax().descendants())
+        .filter_map(syntax::ast::Fn::cast)
+        .filter(|f| f.name().is_some_and(|n| n.text() == name))
+        // declared in this function, not in a function in it
+        .filter(|f| {
+            (f.syntax().ancestors().skip(1))
+                .find_map(syntax::ast::Fn::cast)
+                .is_some_and(|outer| outer.syntax() == source.value.syntax())
+        })
+        .filter_map(|f| sema.to_def(&f))
+        .map(ItemKey::Function)
+        .collect::<Vec<_>>();
+    found.dedup();
+    match found.as_slice() {
+        [key] => Ok(*key),
+        [] => Err(not_found()),
+        _ => Err(format!("more than one fn `{name}` in the body of `{}`", function.name(db).as_str())),
     }
 }
 
