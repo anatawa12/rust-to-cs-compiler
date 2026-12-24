@@ -5,8 +5,10 @@ namespace PostProcess;
 // Shortens the names of the types and members outside the given namespaces (VPAI's entry points),
 // keeping the names that show in a stack trace readable:
 // - types: the transpiler's prefixes (crt_, mod_, s_, v_, t_, d_, e_) go; a block of a function body
-//   (`block_1_0_..`) is `b<n>`; a witness `Impl_<qualified trait>_for_<Self>` is `Impl_<Trait>_for_<Self>`,
-//   with the trait from the interface it implements. A name taken in its scope gets a number.
+//   (`block_1_0_..`) is `b<n>`; a witness `Impl_<qualified trait>_for_<Self>` is `<Trait>_for_<Self>`,
+//   with the trait from the interface it implements; the state machine of an async method
+//   (`<m_F>d__3`) is the name of the method (`F`, the same string as the method's). A name taken in
+//   its scope gets a number.
 // - methods: the `m_` prefix goes, in every type (so that the interfaces and their implementations
 //   still match by name), unless a method of the module or outside (MoveNext, ...) already has the
 //   name without it: decided per name for the whole module, as an implicit implementation matches by
@@ -15,7 +17,9 @@ namespace PostProcess;
 // - fields and generic parameters: short ids per type or method (a, b, ...). Fields of enums
 //   (Enum.ToString uses them) and `value__` keep their names.
 // - parameters: no name, so that most need no Param row.
-// Compiler-generated names (`<m_F>d__3`, `<>c`) are kept.
+// - lambdas and local functions (`<m_F>b__3_0`, `<m_F>g__G|3_0`): the name of the method they are in
+//   (`F`, `F_G`), with a number if taken in the type.
+// The other compiler-generated names (`<>c`, `<>c__DisplayClass3_0`, the same in many types) are kept.
 //
 // The old names of the types, methods and fields are written to a tab-separated file (namesPath):
 // `type <new full name> <old full name>`, `method <new type>::<new name> <old name>`, and the same for
@@ -40,6 +44,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
             return type.Name == "<Module>" || keepNamespaces.Contains(type.Namespace);
         }
 
+        var reserved = ReservedMethodNames(module, types);
         // the new names of all the types first: a witness takes its name from the old name of its interface
         var typeNames = new Dictionary<TypeDefinition, string>();
         foreach (var scope in types.Where(t => !Kept(t)).GroupBy(t => t.DeclaringType is { } d ? d.FullName : "ns:" + t.Namespace))
@@ -50,14 +55,13 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
             var renamed = new List<(TypeDefinition Type, string Name)>();
             foreach (var type in scope)
             {
-                var name = TypeName(type, ref blocks);
+                var name = TypeName(type, reserved, ref blocks);
                 if (name == type.Name) taken.Add(name);
                 else renamed.Add((type, name));
             }
             foreach (var (type, name) in renamed) typeNames[type] = Unique(name, taken);
         }
 
-        var reserved = ReservedMethodNames(module, types);
         // a reference to a member of this module through a generic instance (`Result<T, E>.m_Map`) has
         // its own name: resolved before the renaming, renamed after
         var references = References(module, types);
@@ -69,10 +73,11 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
             var methodNames = new HashSet<string>(type.Methods.Select(m => m.Name));
             foreach (var method in type.Methods)
             {
-                var name = MethodName(method, reserved);
+                var name = kept ? MethodName(method, reserved) : MethodName(method, reserved) ?? CompilerMethodName(method.Name, reserved);
                 if (name == null) continue;
-                // an explicit implementation is called through its .override: any unique name does
-                if (method.HasOverrides && method.Name.Contains('.')) name = Unique(name, methodNames);
+                // an explicit implementation is called through its .override, and a lambda through
+                // ldftn: any unique name does
+                if (method.HasOverrides && method.Name.Contains('.') || method.Name.StartsWith('<')) name = Unique(name, methodNames);
                 renamedMembers.Add((method, method.Name));
                 method.Name = name;
                 methodNames.Add(name);
@@ -159,13 +164,18 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
         File.WriteAllLines(namesPath, lines);
     }
 
-    static string TypeName(TypeDefinition type, ref int blocks)
+    static string TypeName(TypeDefinition type, HashSet<string> reserved, ref int blocks)
     {
         var name = type.Name;
-        if (name.StartsWith('<')) return name;
         var tick = name.IndexOf('`');
         var arity = tick < 0 ? "" : name[tick..];
         var bare = tick < 0 ? name : name[..tick];
+        if (name.StartsWith('<'))
+        {
+            // the state machine of an async method
+            var close = bare.IndexOf('>');
+            return close > 1 && bare[(close + 1)..].StartsWith("d__") ? BareMethodName(bare[1..close], reserved) + arity : name;
+        }
         if (bare.StartsWith("block_")) return $"b{blocks++}{arity}";
         if (bare.StartsWith("Impl_"))
         {
@@ -174,7 +184,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
             if (self < 0 || trait == null) return name;
             var traitTick = trait.IndexOf('`');
             trait = traitTick < 0 ? trait[2..] : trait[2..traitTick];
-            return $"Impl_{trait}{bare[self..]}{arity}";
+            return $"{trait}{bare[self..]}{arity}";
         }
         foreach (var prefix in TypePrefixes)
         {
@@ -195,6 +205,30 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
         }
         if (!name.StartsWith("m_") || name.Length <= 2 || method.IsRuntimeSpecialName) return null;
         return reserved.Contains(name[2..]) ? null : name[2..];
+    }
+
+    // a method of the transpiled code without `m_`, unless reserved; `.ctor` and `.cctor` without the dot
+    static string BareMethodName(string name, HashSet<string> reserved)
+    {
+        if (name.StartsWith('.')) return name[1..];
+        return name.StartsWith("m_") && name.Length > 2 && !reserved.Contains(name[2..]) ? name[2..] : name;
+    }
+
+    // `<m_F>b__3_0` (a lambda) is `F`, `<m_F>g__G|3_0` (a local function) `F_G`; null to keep the name
+    static string? CompilerMethodName(string name, HashSet<string> reserved)
+    {
+        if (!name.StartsWith('<')) return null;
+        var close = name.IndexOf('>');
+        if (close <= 1) return null;
+        var outer = BareMethodName(name[1..close], reserved);
+        var rest = name[(close + 1)..];
+        if (rest.StartsWith("b__")) return outer;
+        if (rest.StartsWith("g__"))
+        {
+            var bar = rest.IndexOf('|');
+            return bar > 3 ? $"{outer}_{rest[3..bar]}" : null;
+        }
+        return null;
     }
 
     // the names of the methods that are not `m_` ones: of the module, the ones it calls outside, and
