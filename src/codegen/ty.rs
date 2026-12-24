@@ -117,8 +117,14 @@ impl<'db> CodeGenerator<'db> {
 
         // an identifier of serde_derive (see `serde_identifier`)
         if let Some(adt) = ty.as_adt()
-            && super::serde_identifier::serde_identifier_of_adt(adt, db).is_some()
+            && let Some(identifier) = super::serde_identifier::serde_identifier_of_adt(adt, db)
         {
+            if identifier.flat
+                && let hir::Adt::Enum(e) = adt
+                && let Some(flat) = self.flat_identifier_type(e)
+            {
+                return self.rust_type_to_cs_options(&flat, option);
+            }
             return "uint".to_string();
         }
         // the wrapper of a field with `deserialize_with` of serde_derive (see `serde_deserialize_with`)

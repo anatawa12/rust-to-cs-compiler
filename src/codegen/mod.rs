@@ -123,6 +123,24 @@ impl<'db> CodeGenerator<'db> {
 }
 
 impl<'db> CodeGenerator<'db> {
+    /// `r2cs_serde::FlatIdentifier<Content>`, the C# type of a flat identifier enum of serde_derive
+    /// (see `serde_identifier`).
+    pub fn flat_identifier_type(&self, e: hir::Enum) -> Option<hir::Type<'db>> {
+        let db = self.db;
+        let flat = serde_identifier::r2cs_serde_enum("FlatIdentifier", db)?;
+        let other = serde_identifier::flat_other_type(e, db)?;
+        Some(hir::Adt::Enum(flat).ty(db).instantiate(db, [other]))
+    }
+
+    /// The variant of `r2cs_serde::FlatIdentifier` of the name (`Field` or `Other`).
+    pub fn flat_identifier_variant(&self, name: &str) -> Option<hir::EnumVariant> {
+        let db = self.db;
+        let flat = serde_identifier::r2cs_serde_enum("FlatIdentifier", db)?;
+        flat.variants(db).into_iter().find(|v| v.name(db).as_str() == name)
+    }
+}
+
+impl<'db> CodeGenerator<'db> {
     pub fn new(db: &'db dyn HirDatabase, vfs: &'db Vfs, krate: Crate) -> Self {
         let lang_items = LangItems::new(db, krate);
         let mut trait_first_traits = (krate.modules(db).into_iter())

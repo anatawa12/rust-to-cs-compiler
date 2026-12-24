@@ -1112,7 +1112,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                 {
                     let expr_type = self.eir_sem.type_of_expr(expr).original;
-                    if let Some(constant) = identifier_constant(&def, self.db) {
+                    if let Some(constant) = self.identifier_constant(&def, false) {
                         return constant.into();
                     }
                     match def.kind(self.db) {
@@ -2788,6 +2788,35 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         Some(name)
     }
 
+    /// A unit variant of an identifier enum of serde_derive (see `serde_identifier`): `3u` for
+    /// `__field3`, or `FlatIdentifier::Field(3)` of a flat one, as a pattern or a value.
+    fn identifier_constant(&self, def: &ConstructableDef, pattern: bool) -> Option<String> {
+        use crate::codegen::serde_identifier;
+        let db = self.db;
+        let ConstructableDef::EnumVariant(variant) = *def else { return None };
+        let index = serde_identifier::identifier_variant_index(variant, db)?;
+        let e = variant.parent_enum(db);
+        if !serde_identifier::serde_identifier(e, db)?.flat {
+            return Some(format!("{index}u"));
+        }
+        let field = self.flat_identifier_variant("Field")?;
+        let other = serde_identifier::flat_other_type(e, db)?;
+        let name = self.constructable_name_cs(&Constructable::new(field.into(), vec![other]));
+        Some(if pattern { format!("{name}{{f_0: {index}u}}") } else { format!("{name}.ctor({index}u)") })
+    }
+
+    /// `FlatIdentifier::Other` for `__other` of a flat identifier enum of serde_derive (see
+    /// `serde_identifier`), with its type arguments.
+    fn flat_identifier_other(&self, def: &ConstructableDef) -> Option<(ConstructableDef, Vec<hir::Type<'db>>)> {
+        use crate::codegen::serde_identifier;
+        let ConstructableDef::EnumVariant(variant) = *def else { return None };
+        if !serde_identifier::is_flat_other_variant(variant, self.db) {
+            return None;
+        }
+        let other = serde_identifier::flat_other_type(variant.parent_enum(self.db), self.db)?;
+        Some((self.flat_identifier_variant("Other")?.into(), vec![other]))
+    }
+
     fn emit_pattern_ast(&self, pat: &eir::Pat) -> Code {
         match pat {
             eir::Pat::WildcardPat(_w) => "var _".into(),
@@ -2799,7 +2828,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         if let Some(constructable) =
                             ConstructableDef::from_module_def(const_ref) =>
                     {
-                        if let Some(constant) = identifier_constant(&constructable, self.db) {
+                        if let Some(constant) = self.identifier_constant(&constructable, true) {
                             return constant.into();
                         }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
@@ -2842,9 +2871,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
-                        let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
-                            .expect_adt_of(def.adt(self.db));
                         let field_count = def.fields(self.db).len();
+                        let (def, ty_args) = match self.flat_identifier_other(&def) {
+                            Some(other) => other,
+                            None => {
+                                let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
+                                    .expect_adt_of(def.adt(self.db));
+                                (def, ty_args)
+                            }
+                        };
                         let cs_variant =
                             self.constructable_name_cs(&Constructable::new(def, ty_args));
                         (cs_variant, field_count)
@@ -2887,7 +2922,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
-                        if let Some(constant) = identifier_constant(&def, self.db) {
+                        if let Some(constant) = self.identifier_constant(&def, true) {
                             return constant.into();
                         }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
@@ -3226,12 +3261,4 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 }
 
-/// A variant of an identifier enum of serde_derive, which is a `uint` (see `serde_identifier`).
-fn identifier_constant(def: &ConstructableDef, db: &dyn hir::db::HirDatabase) -> Option<String> {
-    match *def {
-        ConstructableDef::EnumVariant(variant) => {
-            crate::codegen::serde_identifier::identifier_variant_index(variant, db).map(|i| format!("{i}u"))
-        }
-        _ => None,
-    }
-}
+

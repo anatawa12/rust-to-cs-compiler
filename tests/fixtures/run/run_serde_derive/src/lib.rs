@@ -96,6 +96,34 @@ pub fn test_flatten() {
     assert!(json == r#"{"name":"n","a":1,"b":[true]}"#);
 }
 
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct WithRestAlias {
+    #[serde(alias = "title")]
+    name: String,
+    count: u32,
+    #[serde(flatten)]
+    rest: serde_json::Map<String, serde_json::Value>,
+}
+
+#[cfg_attr(test, test)]
+pub fn test_flatten_identifiers() {
+    // an alias, and an escaped key (`visit_str`, not `visit_borrowed_str`)
+    let parsed: WithRestAlias = serde_json::from_str(r#"{"title":"t","c\u006fx":2,"count":3,"nam":4}"#).unwrap();
+    assert!(parsed.name == "t");
+    assert!(parsed.count == 3);
+    assert!(parsed.rest.len() == 2);
+    assert!(parsed.rest["cox"] == serde_json::json!(2));
+    assert!(parsed.rest["nam"] == serde_json::json!(4));
+    // an escaped name of a field is the field
+    let parsed: WithRestAlias = serde_json::from_str(r#"{"n\u0061me":"n","count":1}"#).unwrap();
+    assert!(parsed.name == "n");
+    assert!(parsed.rest.is_empty());
+    let error = serde_json::from_str::<WithRestAlias>(r#"{"name":"a","count":1,"title":"b"}"#).unwrap_err();
+    assert!(error.to_string().starts_with("duplicate field `name`"));
+    let error = serde_json::from_str::<WithRestAlias>(r#"{"name":"a"}"#).unwrap_err();
+    assert!(error.to_string().starts_with("missing field `count`"));
+}
+
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum StringOrList {

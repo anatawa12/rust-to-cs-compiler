@@ -5,13 +5,20 @@
 //! [`deserialize_identifier`] with the names (see `serde_identifier` of the transpiler), in place of
 //! a `__FieldVisitor` for each type.
 //!
+//! The identifier of a struct with `#[serde(flatten)]` fields has a variant for the other keys
+//! (`__other(Content)`, kept for the flattened fields): it is a [`FlatIdentifier`], read by
+//! [`deserialize_flat_identifier`].
+//!
 //! In the `visit_map` of the visitor of a struct, the arm of each field, which checks for a
 //! duplicate and reads the value, is a call of [`next_field`] (see `serde_visit_map` of the
 //! transpiler).
 #![cfg_attr(r2cs, r2cs_name_override = "crt_R2csSerde")]
 
 use core::fmt;
-use serde_core::de::{Deserialize, Deserializer, Error, MapAccess, Unexpected, Visitor};
+use serde_core::de::value::{BorrowedBytesDeserializer, BorrowedStrDeserializer, BytesDeserializer};
+use serde_core::de::{
+    Deserialize, DeserializeSeed, Deserializer, Error, IntoDeserializer, MapAccess, Unexpected, Visitor,
+};
 
 /// Reads the value of the field `name` of a struct into `slot`, or fails if it was read already,
 /// as an arm of the `visit_map` of serde_derive does:
@@ -116,6 +123,139 @@ impl<'de> Visitor<'de> for IdentifierVisitor {
             Some(index) => Ok(index),
             None if self.fallthrough != NO_FALLTHROUGH => Ok(self.fallthrough),
             None => self.unknown(&String::from_utf8_lossy(value)),
+        }
+    }
+}
+
+/// The identifier of a key of a struct with `#[serde(flatten)]` fields (serde_derive's `__Field`
+/// with `__other(Content)`): a field, the index of its variant, or another key, as `O` (serde's
+/// `Content`, private to serde_derive's expansions).
+pub enum FlatIdentifier<O> {
+    Field(u32),
+    Other(O),
+}
+
+/// Deserializes the identifier of a key of a struct with `#[serde(flatten)]` fields as
+/// serde_derive's `__FieldVisitor` does: `names[i]` is a name of the field `indexes[i]`. Any other
+/// key is deserialized with `seed` (serde's `ContentVisitor`) from the value that the visitor is
+/// given, which makes the same `Content` as the visitor (`Content::String` from `visit_str`,
+/// `Content::Str` from `visit_borrowed_str`, `Content::U8` from `visit_u8`, ..).
+pub fn deserialize_flat_identifier<'de, D: Deserializer<'de>, S: DeserializeSeed<'de>>(
+    deserializer: D,
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    seed: S,
+) -> Result<FlatIdentifier<S::Value>, D::Error> {
+    deserializer.deserialize_identifier(FlatIdentifierVisitor { names, indexes, seed })
+}
+
+struct FlatIdentifierVisitor<S> {
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    seed: S,
+}
+
+impl<'de, S: DeserializeSeed<'de>> FlatIdentifierVisitor<S> {
+    fn find(&self, name: &[u8]) -> Option<u32> {
+        let mut i = 0;
+        while i < self.names.len() {
+            if self.names[i].as_bytes() == name {
+                return Some(self.indexes[i]);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    fn other<D: Deserializer<'de>>(self, deserializer: D) -> Result<FlatIdentifier<S::Value>, D::Error> {
+        Ok(FlatIdentifier::Other(self.seed.deserialize(deserializer)?))
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for FlatIdentifierVisitor<S> {
+    type Value = FlatIdentifier<S::Value>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("field identifier")
+    }
+
+    fn visit_bool<E: Error>(self, value: bool) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_i8<E: Error>(self, value: i8) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_i16<E: Error>(self, value: i16) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_i32<E: Error>(self, value: i32) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_i64<E: Error>(self, value: i64) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_u8<E: Error>(self, value: u8) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_u16<E: Error>(self, value: u16) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_u32<E: Error>(self, value: u32) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_u64<E: Error>(self, value: u64) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_f32<E: Error>(self, value: f32) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_f64<E: Error>(self, value: f64) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_char<E: Error>(self, value: char) -> Result<Self::Value, E> {
+        self.other(value.into_deserializer())
+    }
+
+    fn visit_unit<E: Error>(self) -> Result<Self::Value, E> {
+        self.other(().into_deserializer())
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<Self::Value, E> {
+        match self.find(value.as_bytes()) {
+            Some(index) => Ok(FlatIdentifier::Field(index)),
+            None => self.other(value.to_string().into_deserializer()),
+        }
+    }
+
+    fn visit_borrowed_str<E: Error>(self, value: &'de str) -> Result<Self::Value, E> {
+        match self.find(value.as_bytes()) {
+            Some(index) => Ok(FlatIdentifier::Field(index)),
+            None => self.other(BorrowedStrDeserializer::new(value)),
+        }
+    }
+
+    fn visit_bytes<E: Error>(self, value: &[u8]) -> Result<Self::Value, E> {
+        match self.find(value) {
+            Some(index) => Ok(FlatIdentifier::Field(index)),
+            None => self.other(BytesDeserializer::new(value)),
+        }
+    }
+
+    fn visit_borrowed_bytes<E: Error>(self, value: &'de [u8]) -> Result<Self::Value, E> {
+        match self.find(value) {
+            Some(index) => Ok(FlatIdentifier::Field(index)),
+            None => self.other(BorrowedBytesDeserializer::new(value)),
         }
     }
 }

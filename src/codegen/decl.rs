@@ -644,7 +644,11 @@ impl<'db> CodeGenerator<'db> {
             && let Some(adt) = impl_.self_ty(db).as_adt()
             && let Some(identifier) = super::serde_identifier::serde_identifier_of_adt(adt, db)
         {
-            self.emit_identifier_deserialize(out, f, cs_type, &identifier);
+            let flat = match adt {
+                hir::Adt::Enum(e) if identifier.flat => super::serde_identifier::flat_other_type(e, db),
+                _ => None,
+            };
+            self.emit_identifier_deserialize(out, f, cs_type, &identifier, flat);
             return;
         }
 
@@ -722,6 +726,8 @@ impl<'db> CodeGenerator<'db> {
         f: hir::Function,
         cs_type: CsFunctionType,
         identifier: &super::serde_identifier::SerdeIdentifier,
+        // `Content`, for a flat identifier
+        flat: Option<Type<'db>>,
     ) {
         let names = identifier.names.iter().map(|(name, _)| self.string_literal(name)).join(", ");
         let indexes = identifier.names.iter().map(|(_, index)| format!("{index}u")).join(", ");
@@ -732,6 +738,34 @@ impl<'db> CodeGenerator<'db> {
         let deserializer = self.param_names_cs(f).join(", ");
         out.wln("");
         out.indent();
+        if let Some(other) = flat {
+            let Some((seed, seed_trait)) = super::serde_identifier::content_visitor(self.db) else {
+                out.wln("=> r2cs_unsupported_flat_identifier;");
+                out.dedent();
+                crate::codegen::diagnostics::error(
+                    "r2cs_unsupported_flat_identifier",
+                    "serde's `ContentVisitor` to read the other keys of a struct with flattened fields is not found",
+                    "<unknown>",
+                );
+                return;
+            };
+            // <P_D, P_D_Error, P_S, P_S_Value, W_D_Deserializer_D, W_D_Error_Error,
+            // W_S_DeserializeSeed_S> of `deserialize_flat_identifier<'de, D: Deserializer<'de>,
+            // S: DeserializeSeed<'de>>`, from those of `deserialize<__D: Deserializer<'de>>`
+            let seed_ty = hir::Adt::Struct(seed).ty(self.db);
+            let witness = self.witness_cs(&super::witness::WitnessGoal::new(seed_trait, vec![seed_ty.clone()]));
+            let seed_cs = self.rust_type_to_cs(&seed_ty);
+            let mut args = tp_names.clone();
+            args.splice(2..2, [seed_cs.clone(), self.rust_type_to_cs(&other)]);
+            args.push(witness);
+            out.wln(format!(
+                "=> crt_R2csSerde.m_DeserializeFlatIdentifier{}({deserializer}, s_identifier_names, s_identifier_indexes, {seed_cs}.m_New());",
+                self.format_generics(&args),
+            ));
+            out.dedent();
+            out.blank_line();
+            return;
+        }
         out.wln(format!(
             "=> crt_R2csSerde.m_DeserializeIdentifier{}({deserializer}, s_identifier_names, s_identifier_indexes, {}u, {}u, {});",
             self.format_generics(&tp_names),
