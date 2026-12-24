@@ -25,6 +25,12 @@ pub struct TraitTypeAlias<'db> {
     generics: Vec<hir::Type<'db>>,
 }
 
+impl TraitTypeAlias<'_> {
+    pub fn alias(&self) -> hir::TypeAlias {
+        self.alias
+    }
+}
+
 impl<'db> TraitTypeAlias<'db> {
     fn new(alias: TypeAlias, generics: Vec<hir::Type<'db>>) -> Self {
         Self { alias, generics }

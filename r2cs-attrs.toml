@@ -59,6 +59,9 @@
 "path::Segments" = ["r2cs_no_trait_first"]
 
 [serde_core]
+# the witness structs of its impls have only the methods of the impl (most have one or two of the
+# 28 default methods)
+"de::Visitor" = ["r2cs_split_defaults"]
 # not written in Rust (the ex crate threw too): hand-written in SerdeCore/Deserialize.cs
 "de::Deserialize::deserialize_in_place" = ["r2cs_native"]
 # `str::from_utf8_unchecked` (unsafe): hand-written in SerdeCore/Format.cs

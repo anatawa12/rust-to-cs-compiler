@@ -194,10 +194,19 @@ impl<'db> CodeGenerator<'db> {
 
         self.emit_witness_via(out, t, &cs_iface, &all_params);
 
+        let split = self.is_split_defaults_trait(t);
+        if split {
+            self.emit_split_default_ifaces(out, t, &cs_iface, &all_params, &env);
+        }
+
         out.close_brace();
         out.blank_line();
 
-        self.emit_witness_bundle(out, t, &all_params, &constraints);
+        if split {
+            self.emit_split_bundle(out, t, &cs_iface, &all_params, &constraints);
+        } else {
+            self.emit_witness_bundle(out, t, &all_params, &constraints);
+        }
 
         if self.dyn_witness_unsupported(t).is_none() {
             self.emit_dyn_witness_trait(out, t);
@@ -235,6 +244,120 @@ impl<'db> CodeGenerator<'db> {
             out.dedent();
         }
         out.close_brace();
+    }
+
+    /// Emits the nested interfaces `Required` and `Method_F`, and `DefaultMethods`, of a trait with
+    /// `r2cs_split_defaults` (see `is_split_defaults_trait`).
+    fn emit_split_default_ifaces(
+        &self,
+        out: &mut Code,
+        t: Trait,
+        cs_iface: &str,
+        all_params: &[String],
+        env: &[crate::codegen::witness::WitnessGoal<'db>],
+    ) {
+        let db = self.db;
+        let w_self = format!("W_Self : struct, {cs_iface}{}", self.format_generics(all_params));
+        // `Defaults` takes the witness of `Self: Trait` only
+        if env.len() != 1 {
+            let id = "r2cs_unsupported_split_defaults";
+            super::diagnostics::error(
+                id,
+                format!("`{}`: r2cs_split_defaults of a trait with bounds", t.name(db).as_str()),
+                "<unknown>",
+            );
+            out.wln(format!("{id} m_SplitDefaults();"));
+            return;
+        }
+        let functions = (t.items(db).into_iter()).filter_map(|item| item.as_function()).collect::<Vec<_>>();
+        out.wln("public interface Required");
+        out.open_brace();
+        for &f in functions.iter().filter(|&&f| should_emit(f, db) && !f.has_body(db)) {
+            let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+            self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+            out.wln(";");
+        }
+        out.close_brace();
+        let defaults = self.split_default_methods(t);
+        for &f in &defaults {
+            out.wln(format!("public interface {}", self.split_method_iface_name(f)));
+            out.open_brace();
+            let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+            *self.next_signature_generic.borrow_mut() = Some(("W_Self".into(), w_self.clone()));
+            self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+            out.wln(";");
+            out.close_brace();
+        }
+        let ifaces = defaults.iter().map(|&f| self.split_method_iface_name(f)).collect::<Vec<_>>();
+        out.w("public struct DefaultMethods");
+        if !ifaces.is_empty() {
+            out.w(" : ").w(ifaces.join(", "));
+        }
+        out.wln("");
+        out.open_brace();
+        for &f in &defaults {
+            let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+            *self.next_signature_generic.borrow_mut() = Some(("W_Self".into(), w_self.clone()));
+            self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+            let (tp_names, _) = self.generic_def_params_cs(f.into());
+            let args = std::iter::once("self".to_string()).chain(self.param_names_cs(f)).join(", ");
+            out.wln("");
+            out.indent();
+            out.wln(format!(
+                "=> Defaults<W_Self>.{}{}({args});",
+                self.function_name(f),
+                self.format_generics(&tp_names)
+            ));
+            out.dedent();
+        }
+        out.close_brace();
+    }
+
+    /// Emits `w_Trait<.., W_Required, W_F..>` of a trait with `r2cs_split_defaults` (see
+    /// `is_split_defaults_trait`): the witness of an impl, which implements the interface of the
+    /// trait with `W_Required` and the `W_F` of each default method.
+    fn emit_split_bundle(&self, out: &mut Code, t: Trait, cs_iface: &str, all_params: &[String], constraints: &[String]) {
+        let db = self.db;
+        let iface = format!("{cs_iface}{}", self.format_generics(all_params));
+        let defaults = self.split_default_methods(t);
+        let slot_of = |f: hir::Function| format!("W_{}", &self.split_method_iface_name(f)["Method_".len()..]);
+        let slots = std::iter::once("W_Required".to_string()).chain(defaults.iter().map(|&f| slot_of(f))).collect::<Vec<_>>();
+        let type_params = all_params.iter().cloned().chain(slots.iter().cloned()).collect::<Vec<_>>();
+        let bundle = format!("{}{}", Self::bundle_name(t, db), self.format_generics(&type_params));
+        out.wln(format!("public struct {bundle} : {iface}"));
+        out.indent();
+        for constraint in constraints {
+            out.w("where ").wln(constraint);
+        }
+        out.wln(format!("where W_Required : struct, {iface}.Required"));
+        for &f in &defaults {
+            out.wln(format!("where {} : struct, {iface}.{}", slot_of(f), self.split_method_iface_name(f)));
+        }
+        out.dedent();
+        out.open_brace();
+        for f in (t.items(db).into_iter()).filter_map(|item| item.as_function()) {
+            if !should_emit(f, db) {
+                continue;
+            }
+            let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
+            self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
+            let (tp_names, _) = self.generic_def_params_cs(f.into());
+            let args = (f.has_self_param(db).then(|| "self".to_string()))
+                .into_iter()
+                .chain(self.param_names_cs(f))
+                .join(", ");
+            let (slot, generics) = if f.has_body(db) {
+                (slot_of(f), std::iter::once(bundle.clone()).chain(tp_names).collect::<Vec<_>>())
+            } else {
+                ("W_Required".to_string(), tp_names)
+            };
+            out.wln("");
+            out.indent();
+            out.wln(format!("=> default({slot}).{}{}({args});", self.function_name(f), self.format_generics(&generics)));
+            out.dedent();
+        }
+        out.close_brace();
+        out.blank_line();
     }
 
     /// Emits `w_Trait`, the bundle of a witness trait with supertraits: the witness of a concrete
@@ -633,7 +756,11 @@ impl<'db> CodeGenerator<'db> {
     ) {
         let db = self.db;
 
-        let (tp_names, constraints) = self.generic_def_params_cs(f.into());
+        let (mut tp_names, mut constraints) = self.generic_def_params_cs(f.into());
+        if let Some((name, constraint)) = self.next_signature_generic.borrow_mut().take() {
+            tp_names.insert(0, name);
+            constraints.insert(0, constraint);
+        }
         let generics = self.format_generics(&tp_names);
 
         let is_async = f.is_async(db);

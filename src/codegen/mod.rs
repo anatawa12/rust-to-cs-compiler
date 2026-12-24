@@ -75,6 +75,10 @@ pub struct CodeGenerator<'db> {
     witness_env: RefCell<Vec<Vec<(String, String)>>>,
     /// The goals that the witness type parameters of `witness_env` prove, by their names.
     witness_env_goals: RefCell<Vec<HashMap<String, Vec<witness::WitnessGoal<'db>>>>>,
+    /// A type parameter (its name and constraint) that the next `emit_function_signature` puts
+    /// first: `W_Self` of a default method of a trait with `r2cs_split_defaults` (see
+    /// `split_default_methods`).
+    next_signature_generic: RefCell<Option<(String, String)>>,
     /// The extension methods of inherent impls on concrete arguments of the ADT, by the name of
     /// their class (see `is_concrete_self_impl`).
     extension_methods: RefCell<BTreeMap<String, Code>>,
@@ -134,6 +138,7 @@ impl<'db> CodeGenerator<'db> {
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
+            next_signature_generic: RefCell::new(None),
             extension_methods: RefCell::new(BTreeMap::new()),
             extension_blocks: RefCell::new(BTreeMap::new()),
             hoisted_locals: RefCell::new(None),
@@ -440,9 +445,24 @@ impl<'db> CodeGenerator<'db> {
         let (tp_names, constraints) = self.generic_def_params_cs(impl_.into());
         let iface = self.cs_path_with_args(trait_, trait_ref.generic_types(db));
         let _env = self.witness_env_scope(&self.witness_goals(impl_.into(), &[], &[]));
+        // the struct implements the methods of the impl only (see `is_split_defaults_trait`)
+        let split = self.is_split_defaults_trait(trait_);
+        let split_defaults = if split { self.split_default_methods(trait_) } else { vec![] };
+        let ifaces = if split {
+            std::iter::once(format!("{iface}.Required"))
+                .chain(
+                    (split_defaults.iter())
+                        .filter(|&&f| self.impl_overrides(impl_, f))
+                        .map(|&f| format!("{iface}.{}", self.split_method_iface_name(f))),
+                )
+                .collect::<Vec<_>>()
+                .join(", ")
+        } else {
+            iface.clone()
+        };
 
         out.wln(format!(
-            "public partial struct {name}{} : {iface}",
+            "public partial struct {name}{} : {ifaces}",
             self.format_generics(&tp_names)
         ));
         out.indent();
@@ -469,7 +489,13 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("=> throw new System.InvalidOperationException(\"a value of !\");");
                 out.dedent();
             } else if let AssocItem::Function(f) = item {
+                // `W_Self` of the interface of the default method
+                if split_defaults.iter().any(|&d| d.name(db) == f.name(db)) && self.impl_overrides(impl_, f) {
+                    *self.next_signature_generic.borrow_mut() =
+                        Some(("W_Self".into(), format!("W_Self : struct, {iface}")));
+                }
                 self.emit_function_inner(out, f, Some(impl_), CsFunctionType::Witness);
+                self.next_signature_generic.borrow_mut().take();
             } else if let AssocItem::Const(c) = item {
                 self.emit_witness_const(out, c);
             } else if let AssocItem::TypeAlias(alias) = item {
@@ -479,6 +505,12 @@ impl<'db> CodeGenerator<'db> {
                     .w(self.rust_type_to_cs(&alias.ty(db)))
                     .wln("");
             }
+        }
+
+        if split {
+            out.close_brace();
+            out.blank_line();
+            return;
         }
 
         // the default methods not in the impl, forwarded to `Defaults`

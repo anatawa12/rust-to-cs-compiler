@@ -867,8 +867,101 @@ impl<'db> CodeGenerator<'db> {
         super::generic_args(path, args.iter().map(|x| self.rust_type_to_cs(x)))
     }
 
-    /// The C# type of the witness struct of an impl with the given type arguments.
+    /// The C# type of the witness of an impl with the given type arguments: its witness struct, in
+    /// the bundle `w_Trait` of a trait with `r2cs_split_defaults` (`split_default_methods`).
     pub fn impl_witness_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
+        let db = self.db;
+        let raw = self.impl_witness_struct_cs(impl_, args);
+        let trait_ref = impl_.trait_ref(db).expect("trait impl");
+        let trait_ = trait_ref.trait_();
+        if !self.is_split_defaults_trait(trait_) {
+            return raw;
+        }
+        let Some(iface_args) = self.split_bundle_iface_args(impl_, args) else {
+            return self.unsupported_witness(
+                &WitnessGoal::new(trait_, vec![impl_.self_ty(db)]),
+                "r2cs_split_defaults of a trait with arguments other than its parameters and associated types",
+            );
+        };
+        let iface = super::generic_args(super::ty::CsPathWithArgsMember::cs_path(trait_, self), &iface_args);
+        let iface_args = (!iface_args.is_empty()).then(|| iface_args.join(", "));
+        let slots = std::iter::once(raw.clone()).chain(self.split_default_methods(trait_).into_iter().map(|f| {
+            if self.impl_overrides(impl_, f) { raw.clone() } else { format!("{iface}.DefaultMethods") }
+        }));
+        let bundle = format!("{}.{}", self.module_class_cs(trait_.module(db)), Self::bundle_name(trait_, db));
+        super::generic_args(bundle, iface_args.into_iter().chain(slots))
+    }
+
+    /// The C# type arguments of the interface of the trait of the impl with the type arguments of
+    /// the impl: its type parameters and associated types, these from the impl (`type Value = ..`).
+    /// The trait's associated types of the instantiated self type are not normalized, which drops
+    /// the lifetimes (`'de` of `Visitor<'de>`).
+    fn split_bundle_iface_args(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> Option<Vec<String>> {
+        use super::ty::generic_params::CsTypeParamSource;
+        let db = self.db;
+        let trait_ref = impl_.trait_ref(db)?;
+        let trait_ = trait_ref.trait_();
+        let trait_types = (trait_ref.generic_types(db).flatten()).map(|ty| ty.instantiate(db, args)).collect::<Vec<_>>();
+        let sources = self.generic_params_cs_sources(trait_.into(), &[], &trait_types);
+        (sources.iter())
+            .map(|source| match source {
+                CsTypeParamSource::TypeParam(i) => Some(self.rust_type_to_cs(trait_types.get(*i)?)),
+                CsTypeParamSource::AliasOfParam(0, aliases) if aliases.len() == 1 => {
+                    let name = aliases[0].alias().name(db);
+                    let alias = (impl_.items(db).into_iter())
+                        .filter_map(|item| item.as_type_alias())
+                        .find(|alias| alias.name(db) == name)?;
+                    Some(self.rust_type_to_cs(&alias.ty(db).instantiate(db, args)))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether the default methods of the trait are not in the witness structs of its impls
+    /// (`r2cs_split_defaults`): the interface of the trait has the nested interfaces `Required`,
+    /// with the methods without a default, and `Method_F` for each default method `m_F`, which
+    /// takes the witness `W_Self` of the trait for `Self` as its first type parameter. A witness
+    /// struct implements `Required` and the `Method_F` of the methods its impl has.
+    /// `DefaultMethods`, in the interface, implements every `Method_F` with `Defaults`. The witness
+    /// of an impl is the bundle `w_Trait<.., W_Required, W_F..>` (`impl_witness_cs`), which
+    /// implements the interface of the trait with the witness struct, or `DefaultMethods` for the
+    /// default methods that the impl does not have. Most impls of serde's `Visitor` have one or
+    /// two of its 28 default methods.
+    pub fn is_split_defaults_trait(&self, trait_: hir::Trait) -> bool {
+        self.is_witness_trait(trait_) && super::item_exclusion::has_attr(trait_, "r2cs_split_defaults", self.db)
+    }
+
+    /// The default methods of a trait with `r2cs_split_defaults`, in the order of the type
+    /// parameters of its bundle.
+    pub fn split_default_methods(&self, trait_: hir::Trait) -> Vec<hir::Function> {
+        let db = self.db;
+        (trait_.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .filter(|&f| super::item_exclusion::should_emit(f, db) && f.has_body(db))
+            .collect()
+    }
+
+    /// The name of the interface of a default method of a trait with `r2cs_split_defaults`
+    /// (`Method_VisitStr` of `m_VisitStr`).
+    pub fn split_method_iface_name(&self, f: hir::Function) -> String {
+        let name = self.function_name(f);
+        format!("Method_{}", name.strip_prefix("m_").unwrap_or(&name))
+    }
+
+    /// Whether the impl has the method of its trait (in C#).
+    pub fn impl_overrides(&self, impl_: hir::Impl, f: hir::Function) -> bool {
+        let db = self.db;
+        (impl_.items(db).into_iter()).filter_map(|item| item.as_function()).any(|g| {
+            g.name(db) == f.name(db)
+                && super::item_exclusion::should_emit(g, db)
+                // dropped, so that the default method rejects a sequence
+                && !super::item_exclusion::is_derived_struct_visit_seq(g, db)
+        })
+    }
+
+    /// The C# type of the witness struct of an impl with the given type arguments.
+    pub fn impl_witness_struct_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
         let mut path = self.module_class_cs(impl_.module(self.db));
         path.push('.');
         path.push_str(&self.impl_witness_name(impl_));
