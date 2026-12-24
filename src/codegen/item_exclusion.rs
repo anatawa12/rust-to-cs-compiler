@@ -103,6 +103,8 @@ pub fn should_emit(
             return false;
         }
         ItemKey::Impl(impl_) if super::serde_identifier::is_identifier_visitor_impl(impl_, db) => return false,
+        // the witness of another wrapper of the same value is used for it
+        ItemKey::Impl(impl_) if super::serde_deserialize_with::canonical_impl(impl_, db) != impl_ => return false,
         _ => {}
     }
     !cfg_disabled(HasAttrs::attrs(adt, db), adt.krate(db), db)

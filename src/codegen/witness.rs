@@ -962,6 +962,7 @@ impl<'db> CodeGenerator<'db> {
 
     /// The C# type of the witness struct of an impl with the given type arguments.
     pub fn impl_witness_struct_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
+        let impl_ = super::serde_deserialize_with::canonical_impl(impl_, self.db);
         let mut path = self.module_class_cs(impl_.module(self.db));
         path.push('.');
         path.push_str(&self.impl_witness_name(impl_));

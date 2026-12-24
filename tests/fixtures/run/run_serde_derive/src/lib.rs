@@ -148,6 +148,45 @@ pub fn test_deserialize_with() {
     assert!(c.name.is_none());
 }
 
+// the wrappers of the same function and type share a witness in C#, those in another module with
+// a function of the same name do not
+#[derive(Deserialize, Debug, PartialEq)]
+pub struct WithFnTwice {
+    #[serde(default, deserialize_with = "non_empty")]
+    first: Option<String>,
+    #[serde(default, deserialize_with = "non_empty")]
+    second: Option<String>,
+}
+
+pub mod other_non_empty {
+    use serde::Deserialize;
+
+    // the same name as the function outside, but in brackets
+    fn non_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(if value.is_empty() { None } else { Some(format!("<{value}>")) })
+    }
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    pub struct WithOtherFn {
+        #[serde(default, deserialize_with = "non_empty")]
+        pub name: Option<String>,
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_deserialize_with_shared() {
+    let a: WithFnTwice = serde_json::from_str(r#"{"first":"","second":"y"}"#).unwrap();
+    assert!(a.first.is_none());
+    assert!(a.second == Some("y".to_string()));
+    let b: WithFn = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+    assert!(b.name == Some("x".to_string()));
+    let c: other_non_empty::WithOtherFn = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+    assert!(c.name == Some("<x>".to_string()));
+    let d: other_non_empty::WithOtherFn = serde_json::from_str(r#"{"name":""}"#).unwrap();
+    assert!(d.name.is_none());
+}
+
 // derives in a declarative macro's expansion (as vrc-get's package_manifest): two structs from a
 // call, and two calls
 macro_rules! two_structs {
