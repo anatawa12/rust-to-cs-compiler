@@ -140,6 +140,9 @@ pub enum FlatIdentifier<O> {
 /// key is deserialized with `seed` (serde's `ContentVisitor`) from the value that the visitor is
 /// given, which makes the same `Content` as the visitor (`Content::String` from `visit_str`,
 /// `Content::Str` from `visit_borrowed_str`, `Content::U8` from `visit_u8`, ..).
+// (with `--serde-json`, the deserializers of serde_core's `value` that it reads the other keys with
+// are left out: `deserialize_json_flat_identifier` is called)
+#[cfg_attr(r2cs_serde_json, r2cs_skip)]
 pub fn deserialize_flat_identifier<'de, D: Deserializer<'de>, S: DeserializeSeed<'de>>(
     deserializer: D,
     names: &'static [&'static str],
@@ -167,11 +170,13 @@ impl<'de, S: DeserializeSeed<'de>> FlatIdentifierVisitor<S> {
         None
     }
 
+    #[cfg_attr(r2cs_serde_json, r2cs_skip)]
     fn other<D: Deserializer<'de>>(self, deserializer: D) -> Result<FlatIdentifier<S::Value>, D::Error> {
         Ok(FlatIdentifier::Other(self.seed.deserialize(deserializer)?))
     }
 }
 
+#[cfg_attr(r2cs_serde_json, r2cs_skip)]
 impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for FlatIdentifierVisitor<S> {
     type Value = FlatIdentifier<S::Value>;
 
@@ -256,6 +261,52 @@ impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for FlatIdentifierVisitor<S> {
         match self.find(value) {
             Some(index) => Ok(FlatIdentifier::Field(index)),
             None => self.other(BorrowedBytesDeserializer::new(value)),
+        }
+    }
+}
+
+/// `deserialize_flat_identifier` with the deserializer fixed to r2cs_json's (`--serde-json`): the
+/// keys of JSON are strings, and the others are read from a string node.
+#[cfg_attr(all(r2cs, not(r2cs_serde_json)), r2cs_skip)]
+pub fn deserialize_json_flat_identifier<'de, S: DeserializeSeed<'de>>(
+    deserializer: r2cs_json::Deserializer,
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    seed: S,
+) -> Result<FlatIdentifier<S::Value>, serde_json::Error> {
+    deserializer.deserialize_identifier(JsonFlatIdentifierVisitor { names, indexes, seed })
+}
+
+struct JsonFlatIdentifierVisitor<S> {
+    names: &'static [&'static str],
+    indexes: &'static [u32],
+    seed: S,
+}
+
+#[cfg_attr(all(r2cs, not(r2cs_serde_json)), r2cs_skip)]
+impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for JsonFlatIdentifierVisitor<S> {
+    type Value = FlatIdentifier<S::Value>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("field identifier")
+    }
+
+    fn visit_string<E: Error>(self, value: String) -> Result<Self::Value, E> {
+        self.visit_str(&value)
+    }
+
+    fn visit_str<E: Error>(self, value: &str) -> Result<Self::Value, E> {
+        let mut i = 0;
+        while i < self.names.len() {
+            if self.names[i] == value {
+                return Ok(FlatIdentifier::Field(self.indexes[i]));
+            }
+            i += 1;
+        }
+        let node = r2cs_json::Node::String(value.to_string());
+        match self.seed.deserialize(r2cs_json::Deserializer::of_node(node)) {
+            Ok(value) => Ok(FlatIdentifier::Other(value)),
+            Err(e) => Err(E::custom(e)),
         }
     }
 }

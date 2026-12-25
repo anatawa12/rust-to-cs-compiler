@@ -5,3 +5,5 @@ edition = "2024"
 
 [dependencies]
 serde_core = "1"
+serde_json = "1"
+r2cs_json = { path = "../r2cs_json" }

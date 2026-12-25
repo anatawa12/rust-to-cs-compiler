@@ -8,6 +8,8 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+# the JSON reader of `--serde-json`
+r2cs_json = { path = "../../../../exstd/r2cs_json" }
 serde = "1"
 
 # not part of the transpiler workspace

@@ -674,6 +674,17 @@ impl<'db> CodeGenerator<'db> {
     /// `ignored_impl_params_as_defaults`).
     fn map_witness_goal(&self, goal: &WitnessGoal<'db>) -> WitnessGoal<'db> {
         let db = self.db;
+        // the fixed type parameters (see `fixed`)
+        let fixed;
+        let goal = if goal.args.iter().any(|arg| self.map_fixed(arg).is_some()) {
+            fixed = WitnessGoal::new(
+                goal.trait_,
+                (goal.args.iter()).map(|arg| self.map_fixed(arg).unwrap_or_else(|| arg.clone())).collect(),
+            );
+            &fixed
+        } else {
+            goal
+        };
         if goal.args.iter().any(|arg| self.type_map.map_type_recursively(arg, db).is_some_and(|x| x != *arg)) {
             WitnessGoal::new(
                 goal.trait_,

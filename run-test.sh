@@ -13,13 +13,21 @@ done
 
 cargo build --release
 
+# R2CS_SERDE_JSON=0 transpiles serde generic over its input traits, as the real one is; 1 (the
+# default) fixes them to the JSON reader of exstd/r2cs_json (`--serde-json`, r2cs-attrs-json.toml;
+# see CLAUDE.md). The runtime and the fixtures are transpiled the same way.
+serde_json_args=()
+if [ "${R2CS_SERDE_JSON:-1}" = 1 ]; then
+  serde_json_args=(--serde-json)
+fi
+
 # Transpiles a crate into $3. The transpiler exits with 1 when it reported unsupported constructs:
 # the output is still written (the C# build fails at them), and this script exits with 1 at the
 # end. Any other failure (a crash) keeps the previous output and stops here.
 errors=0
 transpile() {
   local status=0
-  time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler --manifest-path="$1" --crate-name="$2" > "$3.tmp" || status=$?
+  time RUST_BACKTRACE=1 ./target/release/rust-to-cs-compiler "${serde_json_args[@]}" --manifest-path="$1" --crate-name="$2" > "$3.tmp" || status=$?
   case $status in
     0) ;;
     1) errors=1 ;;
@@ -50,6 +58,9 @@ transpile ./vrc-get-ws/Cargo.toml serde_json dotnet/r2CsRuntime/SerdeJson/Genera
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
 transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
+# the JSON reader that serde reads with when its input traits are fixed (see above)
+mkdir -p dotnet/r2CsRuntime/R2csJson
+transpile ./vrc-get-ws/Cargo.toml r2cs_json dotnet/r2CsRuntime/R2csJson/Generated.cs
 # the real equivalent (indexmap's key lookup trait)
 mkdir -p dotnet/r2CsRuntime/Equivalent
 transpile ./vrc-get-ws/Cargo.toml equivalent dotnet/r2CsRuntime/Equivalent/Generated.cs
@@ -68,7 +79,7 @@ mkdir -p dotnet/r2CsFixture.Tests/Generated
 rm -f dotnet/r2CsFixture.Tests/Generated/*.cs
 for fixture in tests/fixtures/run/*/; do
   name=$(basename "$fixture")
-  ./target/release/rust-to-cs-compiler --manifest-path="$fixture/Cargo.toml" --crate-name="$name" \
+  ./target/release/rust-to-cs-compiler "${serde_json_args[@]}" --manifest-path="$fixture/Cargo.toml" --crate-name="$name" \
     > "dotnet/r2CsFixture.Tests/Generated/$name.cs" 2> "dotnet/r2CsFixture.Tests/Generated/$name.log" \
     || { cat "dotnet/r2CsFixture.Tests/Generated/$name.log"; exit 1; }
 done

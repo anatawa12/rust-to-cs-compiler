@@ -451,3 +451,26 @@ fn matches_tokens(written: &[Token], actual: &[Token]) -> bool {
             (w, a) => w == a,
         })
 }
+
+/// Whether an injected attribute is `name` (`r2cs_fixed = ".."`), cached for the first name asked.
+pub fn has_injected_attr_named(name: &str) -> bool {
+    static CACHE: OnceLock<(String, bool)> = OnceLock::new();
+    let (cached_name, has) = CACHE.get_or_init(|| {
+        let has = INJECTED.get().is_some_and(|injected| {
+            (injected.attrs.values().flatten())
+                .any(|attr| attr.trim_start().strip_prefix(name).is_some_and(|rest| rest.trim_start().starts_with(['=', '('])))
+        });
+        (name.to_string(), has)
+    });
+    assert_eq!(cached_name, name, "has_injected_attr_named caches one name");
+    *has
+}
+
+/// The item at the path, from the name of its crate (`r2cs_json::Deserializer`).
+pub fn resolve_path(db: &dyn HirDatabase, path: &str) -> Result<ItemKey, String> {
+    let (krate, rest) = path.split_once("::").ok_or_else(|| format!("`{path}` has no crate"))?;
+    let krate = (hir::Crate::all(db).into_iter())
+        .find(|c| c.display_name(db).is_some_and(|n| n.crate_name().as_str() == krate))
+        .ok_or_else(|| format!("no crate `{krate}`"))?;
+    resolve(db, krate.root_module(db), rest)
+}

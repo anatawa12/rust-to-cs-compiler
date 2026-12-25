@@ -103,6 +103,15 @@ pub fn should_emit(
             return false;
         }
         ItemKey::Impl(impl_) if super::serde_identifier::is_identifier_visitor_impl(impl_, db) => return false,
+        // an impl of a trait that is not emitted
+        ItemKey::Impl(impl_) if impl_.trait_(db).is_some_and(|t| has_attr(t, "r2cs_skip", db)) => return false,
+        // an ADT that is another type, and its impls (`r2cs_fixed`; see `fixed`)
+        ItemKey::Adt(adt) if attr_value(adt, "r2cs_fixed", db).is_some() => return false,
+        ItemKey::Impl(impl_)
+            if impl_.self_ty(db).as_adt().is_some_and(|adt| attr_value(adt, "r2cs_fixed", db).is_some()) =>
+        {
+            return false;
+        }
         // the witness of another wrapper of the same value is used for it
         ItemKey::Impl(impl_) if super::serde_deserialize_with::canonical_impl(impl_, db) != impl_ => return false,
         _ => {}

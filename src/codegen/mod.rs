@@ -9,6 +9,7 @@ mod constructable;
 pub mod decl;
 pub mod diagnostics;
 mod drop;
+mod fixed;
 mod dyn_compatibility;
 mod function_resolution;
 mod id_map;
@@ -70,6 +71,11 @@ pub struct CodeGenerator<'db> {
     param_cs_names: RefCell<HashMap<TypeParam, String>>,
     // This map holds 'replaced' types to map `Self` type in trait default impls.
     type_map: TyMap<'db>,
+    /// The types of `r2cs_fixed` of the traits (see `fixed`).
+    fixed_traits: RefCell<HashMap<hir::Trait, Option<hir::Type<'db>>>>,
+    /// The fixed types of the type parameters (see `fixed`).
+    fixed_params: RefCell<HashMap<TypeParam, Option<hir::Type<'db>>>>,
+    fixed_adts: RefCell<HashMap<hir::Adt, Option<hir::Type<'db>>>>,
     /// String literals by their C# field name (see `literals`).
     string_literals: RefCell<BTreeMap<String, String>>,
     /// The names of the witness type parameters in scope (see `witness`).
@@ -181,6 +187,9 @@ impl<'db> CodeGenerator<'db> {
             special_types: RefCell::new(HashMap::new()),
             param_cs_names: RefCell::new(HashMap::new()),
             type_map: TyMap::new(),
+            fixed_traits: RefCell::new(HashMap::new()),
+            fixed_params: RefCell::new(HashMap::new()),
+            fixed_adts: RefCell::new(HashMap::new()),
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
@@ -476,6 +485,10 @@ impl<'db> CodeGenerator<'db> {
     fn emit_witness_impl_inner(&self, out: &mut Code, impl_: Impl) {
         let db = self.db;
         if !should_emit(impl_, db) {
+            return;
+        }
+        // an impl of a fixed trait for another type, which nothing can be given (see `fixed`)
+        if self.is_unused_impl_of_fixed_trait(impl_) {
             return;
         }
         let _defaults = self.ignored_impl_params_as_defaults(impl_);

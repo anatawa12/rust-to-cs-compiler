@@ -1355,9 +1355,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 }
                             });
                             let into_iter_args = self.into_iterator_args(f, call_expr);
+                            let fixed_conversions = self.fixed_conversions(f, call_expr, expr);
                             let args_codes = args_codes.enumerate().map(|(i, code)| {
                                 if into_iter_args.contains(&i) {
                                     code!("(", code, ").m_IntoIter()")
+                                } else if let Some((before, after)) = fixed_conversions.get(&i) {
+                                    code!(before.clone(), code, after.clone())
                                 } else {
                                     code
                                 }
@@ -2202,6 +2205,41 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     || self.cg.is_arg_only_into_iterator(&ty))
             })
             .collect()
+    }
+
+    /// The conversions of the arguments of other types given to fixed type parameters (see
+    /// `fixed`), by their indices: the C# before and after the argument.
+    fn fixed_conversions(
+        &self,
+        f: hir::Function,
+        call_expr: &eir::CallExpr,
+        expr: &eir::Expr,
+    ) -> std::collections::HashMap<usize, (String, String)> {
+        let db = self.db;
+        let self_offset = usize::from(f.has_self_param(db));
+        let args = call_expr.arg_list().args().into_iter().collect::<Vec<_>>();
+        let mut conversions = std::collections::HashMap::new();
+        for (i, param) in f.params_without_self(db).iter().enumerate() {
+            let declared = Self::strip_references(param.ty().clone());
+            let Some(fixed) = declared.as_type_param(db).and_then(|p| self.cg.fixed_type_of_param(p)) else {
+                continue;
+            };
+            let Some(arg) = args.get(i + self_offset).and_then(|a| self.eir_sem.type_of_expr_opt(a)) else {
+                continue;
+            };
+            match self.cg.fixed_conversion(&arg.adjusted(), &fixed) {
+                None => {}
+                Some(Ok(template)) => {
+                    let (before, after) = template.split_once("{}").unwrap_or((&template, ""));
+                    conversions.insert(i + self_offset, (format!("({before}"), format!("{after})")));
+                }
+                Some(Err(message)) => {
+                    diagnostics::error("r2cs_unsupported_fixed_argument", &message, self.eir_sem.location(expr));
+                    conversions.insert(i + self_offset, ("r2cs_unsupported_fixed_argument(".into(), ")".into()));
+                }
+            }
+        }
+        conversions
     }
 
     fn strip_references(mut ty: Type<'db>) -> Type<'db> {

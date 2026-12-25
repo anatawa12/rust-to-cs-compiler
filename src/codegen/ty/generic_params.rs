@@ -98,7 +98,8 @@ impl<'db> CodeGenerator<'db> {
         }
 
         for (index, param) in generic_types(&def.params0(db)).enumerate() {
-            if param.is_ignored(db) {
+            // a fixed type parameter (see `fixed`) is its type
+            if param.is_ignored(db) || self.is_fixed_param(param) {
                 continue;
             }
 
@@ -156,7 +157,10 @@ impl<'db> CodeGenerator<'db> {
         {
             let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
             for (index, param) in impl_params.iter().enumerate() {
-                if param.is_ignored(db) || self.special_type_param(&param.ty(db)).is_special_impl() {
+                if param.is_ignored(db)
+                    || self.is_fixed_param(*param)
+                    || self.special_type_param(&param.ty(db)).is_special_impl()
+                {
                     continue;
                 }
                 let ty = if parent_generics.len() == impl_params.len() {
@@ -178,7 +182,7 @@ impl<'db> CodeGenerator<'db> {
         {
             let impl_params = generic_types(&hir::GenericDef::from(impl_).params0(db)).collect::<Vec<_>>();
             for (index, param) in impl_params.iter().enumerate() {
-                if param.is_ignored(db) {
+                if param.is_ignored(db) || self.is_fixed_param(*param) {
                     continue;
                 }
                 // the bounds of the impl, then those of the where clauses of the method
@@ -270,6 +274,10 @@ impl<'db> CodeGenerator<'db> {
         let mut result = vec![];
         for (goals, args) in groups {
             for goal in self.elaborate_witness_goals(goals) {
+                // the goals on fixed type parameters are of their types (see `fixed`)
+                if goal.args.iter().any(|arg| self.map_fixed(arg).is_some()) {
+                    continue;
+                }
                 if seen.insert(self.witness_key(&goal)) {
                     result.push(match &args {
                         Some(args) => goal.instantiate(db, args),

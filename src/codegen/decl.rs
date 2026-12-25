@@ -773,10 +773,13 @@ impl<'db> CodeGenerator<'db> {
             let witness = self.witness_cs(&super::witness::WitnessGoal::new(seed_trait, vec![seed_ty.clone()]));
             let seed_cs = self.rust_type_to_cs(&seed_ty);
             let mut args = tp_names.clone();
-            args.splice(2..2, [seed_cs.clone(), self.rust_type_to_cs(&other)]);
+            // none of `D` if the deserializer is fixed (`--serde-json`; see `fixed`)
+            let at = if args.is_empty() { 0 } else { 2 };
+            args.splice(at..at, [seed_cs.clone(), self.rust_type_to_cs(&other)]);
             args.push(witness);
+            let function = if at == 0 { "m_DeserializeJsonFlatIdentifier" } else { "m_DeserializeFlatIdentifier" };
             out.wln(format!(
-                "=> crt_R2csSerde.m_DeserializeFlatIdentifier{}({deserializer}, s_identifier_names, s_identifier_indexes, {seed_cs}.m_New());",
+                "=> crt_R2csSerde.{function}{}({deserializer}, s_identifier_names, s_identifier_indexes, {seed_cs}.m_New());",
                 self.format_generics(&args),
             ));
             out.dedent();

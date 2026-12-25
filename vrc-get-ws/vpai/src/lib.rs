@@ -77,15 +77,59 @@ struct RawConfig {
     vpm_dependencies: IndexMap<Box<str>, Box<str>>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
+/// A repository of config.json: its URL, or an object with the URL and the headers.
+///
+/// Read by hand rather than as `#[serde(untagged)]`, whose buffer (serde's `Content`) the transpiled
+/// serde does not have with its input fixed to JSON (`--serde-json` of the transpiler).
 enum RawRepository {
     Url(Box<str>),
     WithHeaders {
         url: Box<str>,
-        #[serde(default)]
         headers: IndexMap<Box<str>, Box<str>>,
     },
+}
+
+impl<'de> Deserialize<'de> for RawRepository {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, IgnoredAny, MapAccess, Visitor};
+        use std::fmt;
+
+        struct RepositoryVisitor;
+
+        impl<'de> Visitor<'de> for RepositoryVisitor {
+            type Value = RawRepository;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a repository url or an object with `url` and `headers`")
+            }
+
+            fn visit_str<E: Error>(self, v: &str) -> Result<RawRepository, E> {
+                Ok(RawRepository::Url(v.into()))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawRepository, A::Error> {
+                let mut url = None;
+                let mut headers = None;
+                while let Some(key) = map.next_key::<Box<str>>()? {
+                    match &*key {
+                        "url" if url.is_some() => return Err(A::Error::duplicate_field("url")),
+                        "url" => url = Some(map.next_value()?),
+                        "headers" if headers.is_some() => return Err(A::Error::duplicate_field("headers")),
+                        "headers" => headers = Some(map.next_value()?),
+                        _ => {
+                            map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(RawRepository::WithHeaders {
+                    url: url.ok_or_else(|| A::Error::missing_field("url"))?,
+                    headers: headers.unwrap_or_default(),
+                })
+            }
+        }
+
+        deserializer.deserialize_any(RepositoryVisitor)
+    }
 }
 
 impl VpaiConfig {

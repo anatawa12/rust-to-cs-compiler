@@ -73,6 +73,9 @@ impl<'db> CodeGenerator<'db> {
 
         let mapped = self.type_map.map_type_recursively(ty, db);
         let ty = mapped.as_ref().unwrap_or(ty);
+        // the type parameters with a bound of an `r2cs_fixed` trait (see `fixed`)
+        let fixed = self.map_fixed(ty);
+        let ty = fixed.as_ref().unwrap_or(ty);
         let ty = &{
             fn resolve_associated_type<'db>(
                 ty: Type<'db>,

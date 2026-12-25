@@ -16,6 +16,7 @@ use vfs::{AbsPathBuf, Vfs};
 fn load_workspace_from_cargo(
     path: &str,
     env: &FxHashMap<String, Option<String>>,
+    serde_json: bool,
 ) -> (RootDatabase, Vfs, Vec<Crate>) {
     let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert(path.into())).unwrap();
 
@@ -27,8 +28,12 @@ fn load_workspace_from_cargo(
         },
         ..CargoConfig::default()
     };
-    cargo_config.cfg_overrides.global =
-        CfgDiff::new(vec![CfgAtom::Flag(Symbol::intern("r2cs"))], vec![]);
+    // `r2cs_serde_json` with `--serde-json`, for the code that differs with it (the fixtures)
+    let mut cfgs = vec![CfgAtom::Flag(Symbol::intern("r2cs"))];
+    if serde_json {
+        cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_serde_json")));
+    }
+    cargo_config.cfg_overrides.global = CfgDiff::new(cfgs, vec![]);
     let mut ws = ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).unwrap();
 
     let load_config = LoadCargoConfig {
@@ -82,9 +87,12 @@ struct Args {
     /// `core::clone::Clone`) with their modules, for writing the ex crates of std.
     dump_impls: Option<String>,
     /// The r2cs attributes to add to the items of the crates (`r2cs-attrs.toml` of this repository
-    /// by default; see `codegen::injected_attrs`). `r2cs-attrs.toml` next to the manifest is read
-    /// too.
-    attrs: Option<String>,
+    /// by default; see `codegen::injected_attrs`), each `--attrs`. `r2cs-attrs.toml` next to the
+    /// manifest is read too.
+    attrs: Vec<String>,
+    /// Fixes serde's input traits to the JSON reader of `r2cs_json` (`r2cs-attrs-json.toml` of this
+    /// repository is read too, and `cfg(r2cs_serde_json)` is set; see CLAUDE.md).
+    serde_json: bool,
 }
 
 fn parse_args() -> Result<Args, lexopt::Error> {
@@ -93,7 +101,8 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut manifest_path = None;
     let mut crate_name = None;
     let mut dump_impls = None;
-    let mut attrs = None;
+    let mut attrs = vec![];
+    let mut serde_json = false;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -108,7 +117,10 @@ fn parse_args() -> Result<Args, lexopt::Error> {
                 dump_impls = Some(parser.value()?.parse()?);
             }
             Long("attrs") => {
-                attrs = Some(parser.value()?.parse()?);
+                attrs.push(parser.value()?.parse()?);
+            }
+            Long("serde-json") => {
+                serde_json = true;
             }
             Long("help") => {
                 println!(
@@ -126,6 +138,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         crate_name: crate_name.ok_or("missing argument --crate-name")?,
         dump_impls,
         attrs,
+        serde_json,
     })
 }
 
@@ -156,17 +169,23 @@ fn main() {
     let (db, vfs, crates) = load_workspace_from_cargo(
         manifest_path.to_string_lossy().as_ref(),
         &FxHashMap::default(),
+        args.serde_json,
     );
     let db: &dyn HirDatabase = &db;
 
     // the attributes for the registry crates (this repository's), and the ones of the transpiled
     // workspace (`r2cs-attrs.toml` next to the manifest; the fixtures have them for their items)
-    let attrs_path = (args.attrs.clone()).unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs.toml").into());
-    let mut attrs_files = vec![attrs_path.clone()];
+    let mut attrs_files = args.attrs.clone();
+    if attrs_files.is_empty() {
+        attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs.toml").into());
+    }
+    if args.serde_json {
+        attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs-json.toml").into());
+    }
     let manifest_dir = if manifest_path.is_dir() { manifest_path.as_path() } else { manifest_path.parent().unwrap() };
     let local = manifest_dir.join("r2cs-attrs.toml");
     let canonical = |p: &str| std::path::Path::new(p).canonicalize().ok();
-    if local.exists() && canonical(&local.to_string_lossy()) != canonical(&attrs_path) {
+    if local.exists() && !attrs_files.iter().any(|path| canonical(path) == canonical(&local.to_string_lossy())) {
         attrs_files.push(local.to_string_lossy().into_owned());
     }
     let attrs_files = (attrs_files.into_iter())

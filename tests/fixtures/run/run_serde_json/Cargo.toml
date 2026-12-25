@@ -8,6 +8,8 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+# the JSON reader of `--serde-json`
+r2cs_json = { path = "../../../../exstd/r2cs_json" }
 # the functions that the transpiler calls in place of parts of the expansions of serde_derive
 r2cs_serde = { path = "../../../../exstd/r2cs_serde" }
 # as vrc-get-vpm: serde_json, serde_path_to_error and serde-value are the real ones of vrc-get-ws

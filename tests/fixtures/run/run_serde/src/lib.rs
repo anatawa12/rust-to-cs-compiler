@@ -125,8 +125,25 @@ impl<'de> MapAccess<'de> for MapDeserializer {
     }
 }
 
+#[cfg(not(r2cs_serde_json))]
 fn from_value<'de, T: Deserialize<'de>>(value: Value) -> Result<T, ValueError> {
     T::deserialize(ValueDeserializer { value })
+}
+
+// with `--serde-json`, the deserializers are fixed to r2cs_json's, and ours are not transpiled
+#[cfg(r2cs_serde_json)]
+fn from_value<'de, T: Deserialize<'de>>(value: Value) -> Result<T, ValueError> {
+    fn node(value: Value) -> r2cs_json::Node {
+        match value {
+            Value::Null => r2cs_json::Node::Null,
+            Value::Bool(value) => r2cs_json::Node::Bool(value),
+            Value::Number(value) => r2cs_json::Node::U64(value),
+            Value::String(value) => r2cs_json::Node::String(value),
+            Value::Array(values) => r2cs_json::Node::Array(values.into_iter().map(node).collect()),
+            Value::Object(entries) => r2cs_json::Node::Object(entries.into_iter().map(|(k, v)| (k, node(v))).collect()),
+        }
+    }
+    T::deserialize(r2cs_json::Deserializer::of_node(node(value))).map_err(|e| ValueError { message: e.to_string() })
 }
 
 fn string(value: &str) -> Value {

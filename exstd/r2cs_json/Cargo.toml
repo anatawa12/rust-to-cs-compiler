@@ -1,0 +1,12 @@
+[package]
+name = "r2cs_json"
+version = "0.1.0"
+edition = "2024"
+
+# The JSON reader that the transpiled serde reads with when the transpiler fixes serde's input traits
+# to it (`--serde-json`; see CLAUDE.md). Transpiled in vrc-get-ws, with the versions of vrc-get.
+[dependencies]
+serde_core = "1"
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+serde-value = "0.7"

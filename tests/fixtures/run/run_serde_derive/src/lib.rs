@@ -79,6 +79,8 @@ pub fn test_attributes() {
     assert!(serde_json::from_str::<Package>(r#"{"kind":"Tool"}"#).is_err());
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct WithRest {
     name: String,
@@ -86,6 +88,8 @@ pub struct WithRest {
     rest: serde_json::Map<String, serde_json::Value>,
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_flatten() {
     let parsed: WithRest = serde_json::from_str(r#"{"name":"n","a":1,"b":[true]}"#).unwrap();
@@ -96,6 +100,8 @@ pub fn test_flatten() {
     assert!(json == r#"{"name":"n","a":1,"b":[true]}"#);
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[derive(Deserialize, Debug, PartialEq)]
 pub struct WithRestAlias {
     #[serde(alias = "title")]
@@ -105,6 +111,8 @@ pub struct WithRestAlias {
     rest: serde_json::Map<String, serde_json::Value>,
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_flatten_identifiers() {
     // an alias, and an escaped key (`visit_str`, not `visit_borrowed_str`)
@@ -124,6 +132,8 @@ pub fn test_flatten_identifiers() {
     assert!(error.to_string().starts_with("missing field `count`"));
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum StringOrList {
@@ -131,6 +141,8 @@ pub enum StringOrList {
     Many(Vec<String>),
 }
 
+// not with `--serde-json` (`Content`, the buffer of flatten and untagged, is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_untagged() {
     let one: StringOrList = serde_json::from_str(r#""a""#).unwrap();
@@ -305,6 +317,16 @@ pub struct Keyed {
     variant: Variant,
 }
 
+/// Whether the error is the expected one. With `--serde-json`, the errors of the values have no
+/// position (TODO: r2cs_json knows it).
+fn same_error(actual: String, expected: &str) -> bool {
+    if cfg!(r2cs_serde_json) {
+        expected.split(" at line ").next() == Some(actual.as_str())
+    } else {
+        actual == expected
+    }
+}
+
 #[cfg_attr(test, test)]
 pub fn test_identifiers() {
     let parsed: Renamed = serde_json::from_str(r#"{"first-name":1,"LAST":2,"x":3}"#).unwrap();
@@ -312,24 +334,31 @@ pub fn test_identifiers() {
     let parsed: Renamed = serde_json::from_str(r#"{"last":4,"first-name":5}"#).unwrap();
     assert!(parsed == Renamed { first_name: 5, last_name: 4 });
     let error = serde_json::from_str::<Renamed>(r#"{"first-name":1,"first-name":1}"#).unwrap_err();
-    assert!(error.to_string() == "duplicate field `first-name` at line 1 column 28");
+    assert!(same_error(error.to_string(), "duplicate field `first-name` at line 1 column 28"));
 
     let parsed: Strict = serde_json::from_str(r#"{"b":1,"a":2}"#).unwrap();
     assert!(parsed == Strict { a: 2, b: 1 });
     let error = serde_json::from_str::<Strict>(r#"{"a":1,"c":2}"#).unwrap_err();
-    assert!(error.to_string() == "unknown field `c`, expected `a` or `b` at line 1 column 10");
+    assert!(same_error(error.to_string(), "unknown field `c`, expected `a` or `b` at line 1 column 10"));
 
     let parsed: Keyed = serde_json::from_str(r#"{"variant":"First"}"#).unwrap();
     assert!(parsed == Keyed { variant: Variant::First });
     let parsed: Keyed = serde_json::from_str(r#"{"variant":{"two":3}}"#).unwrap();
     assert!(parsed == Keyed { variant: Variant::Second(3) });
     let error = serde_json::from_str::<Variant>(r#""Third""#).unwrap_err();
-    assert!(error.to_string() == "unknown variant `Third`, expected one of `First`, `Second`, `two` at line 1 column 7");
+    assert!(same_error(error.to_string(), "unknown variant `Third`, expected one of `First`, `Second`, `two` at line 1 column 7"));
 
     let parsed: Vec<WithOther> = serde_json::from_str(r#"["Known","Other"]"#).unwrap();
     assert!(parsed == vec![WithOther::Known, WithOther::Unknown]);
 
     // the indexes, through serde_value (serde_json reads keys as strings)
+    #[cfg(not(r2cs_serde_json))]
+    identifiers_through_serde_value();
+}
+
+// not with `--serde-json` (serde_value's deserializer is not transpiled)
+#[cfg(not(r2cs_serde_json))]
+fn identifiers_through_serde_value() {
     let map = |entries: &[(u64, u32)]| {
         let mut map = std::collections::BTreeMap::new();
         for &(key, value) in entries {

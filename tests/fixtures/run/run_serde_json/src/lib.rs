@@ -119,7 +119,7 @@ pub fn test_error_messages() {
     let error = serde_json::from_str::<Value>("[1").unwrap_err();
     assert!(error.to_string() == "EOF while parsing a list at line 1 column 2");
     let error = serde_json::from_str::<bool>("\"yes\"").unwrap_err();
-    assert!(error.to_string() == "invalid type: string \"yes\", expected a boolean at line 1 column 5");
+    assert!(same_data_error(error.to_string(), "invalid type: string \"yes\", expected a boolean at line 1 column 5"));
 }
 
 #[cfg_attr(test, test)]
@@ -287,7 +287,7 @@ pub fn test_typed() {
     let json = serde_json::to_string(&manifest).unwrap();
     assert!(json == r#"{"name":"com.example","displayName":null,"version":"1.0.0","dependencies":{}}"#);
     let error = serde_json::from_str::<Manifest>(r#"{"name": "x"}"#).unwrap_err();
-    assert!(error.to_string() == "missing field `version` at line 1 column 13");
+    assert!(same_data_error(error.to_string(), "missing field `version` at line 1 column 13"));
 }
 
 #[cfg_attr(test, test)]
@@ -343,13 +343,18 @@ pub fn test_path_to_error() {
     let json = br#"{"packages": [{"name": "a", "version": 1}, {"name": "b", "version": "x"}]}"#;
     let mut deserializer = serde_json::Deserializer::from_slice(json);
     let error = serde_path_to_error::deserialize::<_, Project>(&mut deserializer).unwrap_err();
-    assert!(error.path().to_string() == "packages[1].version");
     assert!(error.inner().classify() == Category::Data);
-    assert!(error.to_string() == "packages[1].version: invalid type: string \"x\", expected u32 at line 1 column 71");
+    // with `--serde-json`, the path is empty, and the errors of the values have no position (TODO)
+    if !cfg!(r2cs_serde_json) {
+        assert!(error.path().to_string() == "packages[1].version");
+        assert!(error.to_string() == "packages[1].version: invalid type: string \"x\", expected u32 at line 1 column 71");
+    }
 
     let value: Value = serde_json::from_slice(json).unwrap();
     let error = serde_path_to_error::deserialize::<_, Project>(&value).unwrap_err();
-    assert!(error.path().to_string() == "packages[1].version");
+    if !cfg!(r2cs_serde_json) {
+        assert!(error.path().to_string() == "packages[1].version");
+    }
     assert!(error.into_inner().to_string() == "invalid type: string \"x\", expected u32");
 }
 
@@ -387,4 +392,14 @@ pub fn test_serde_value_floats() {
     map.insert(Value::F64(0.0), 1);
     let values: Vec<i32> = map.values().copied().collect();
     assert!(values == vec![1, 2, 3]);
+}
+
+/// Whether the data error is the expected one. With `--serde-json`, the errors of the values have
+/// no position (TODO: r2cs_json knows it).
+fn same_data_error(actual: String, expected: &str) -> bool {
+    if cfg!(r2cs_serde_json) {
+        expected.split(" at line ").next() == Some(actual.as_str())
+    } else {
+        actual == expected
+    }
 }

@@ -1,0 +1,80 @@
+# The r2cs attributes added with `--serde-json` (run-test.sh: `R2CS_SERDE_JSON=1`, the default; see
+# CLAUDE.md), on top of r2cs-attrs.toml: serde's input traits are fixed to the JSON reader of
+# `exstd/r2cs_json`, and the other deserializers, which would give other types to them, are left
+# out or converted.
+
+[serde_core]
+"de::Deserializer" = ['r2cs_fixed = "r2cs_json::Deserializer"']
+"de::MapAccess" = ['r2cs_fixed = "r2cs_json::MapAccess"']
+"de::SeqAccess" = ['r2cs_fixed = "r2cs_json::SeqAccess"']
+"de::EnumAccess" = ['r2cs_fixed = "r2cs_json::EnumAccess"']
+"de::VariantAccess" = ['r2cs_fixed = "r2cs_json::VariantAccess"']
+"de::Error" = ['r2cs_fixed = "serde_json::error::Error"']
+# the deserializers of values (`IntoDeserializer`), and the impls for `&mut A`, which is `A` in C#
+"de::value" = ["r2cs_skip"]
+"de::IntoDeserializer" = ["r2cs_skip"]
+"de::{impl SeqAccess for &mut A}" = ["r2cs_skip"]
+"de::{impl MapAccess for &mut A}" = ["r2cs_skip"]
+# the reader has no 128-bit integers, which serde_json's `Value` reads with the deserializers above
+"de::Visitor::visit_i128" = ["r2cs_skip"]
+"de::Visitor::visit_u128" = ["r2cs_skip"]
+
+[serde_json]
+"value::Value" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
+"map::Map" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfMap({})"']
+"de::Deserializer" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfSlice({}.f_read.f_slice)"']
+# read by `from_slice` and `from_str` (below) without it
+"de::from_trait" = ["r2cs_skip"]
+"de::{impl Deserializer<R>}::do_deserialize_i128" = ["r2cs_skip"]
+"de::{impl Deserializer<R>}::do_deserialize_u128" = ["r2cs_skip"]
+"de::from_slice" = ['r2cs_cs = "crt_R2csJson.m_FromSlice<P_T, W_T_Deserialize_T>({v})"']
+"de::from_str" = ['r2cs_cs = "crt_R2csJson.m_FromStr<P_T, W_T_Deserialize_T>({s})"']
+# the visits of the deserializers of `Value`, which are left out
+"value::de::visit_array" = ["r2cs_skip"]
+"value::de::visit_array_ref" = ["r2cs_skip"]
+
+[serde_value]
+"Value" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfSerdeValue({})"']
+# the error of its deserializer, which is left out
+"de::DeserializerError" = ['r2cs_fixed = "serde_json::error::Error"']
+
+[serde]
+# the deserializer of the flattened fields, which takes the entries of the others
+"private::de::FlatMapDeserializer" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfFlat({}.f_0)"']
+# the visits of the deserializers of the buffered values (`Content`), which are left out, and the
+# visitor of the internally tagged enums, which reads them
+"private::de::content::visit_content_seq" = ["r2cs_skip"]
+"private::de::content::visit_content_map" = ["r2cs_skip"]
+"private::de::content::visit_content_seq_ref" = ["r2cs_skip"]
+"private::de::content::visit_content_map_ref" = ["r2cs_skip"]
+"private::de::content::{impl Visitor for TaggedContentVisitor<T>}" = ["r2cs_skip"]
+# the deserializers of the identifiers of the buffered values (`Content`) of untagged enums
+"private::de::IdentifierDeserializer" = ["r2cs_skip"]
+"private::de::{impl IdentifierDeserializer for u64}" = ["r2cs_skip"]
+"private::de::{impl IdentifierDeserializer for &str}" = ["r2cs_skip"]
+"private::de::{impl IdentifierDeserializer for Borrowed<str>}" = ["r2cs_skip"]
+"private::de::{impl IdentifierDeserializer for &[u8]}" = ["r2cs_skip"]
+"private::de::{impl IdentifierDeserializer for Borrowed<[u8]>}" = ["r2cs_skip"]
+"private::de::missing_field" = ['r2cs_cs = "crt_R2csJson.m_MissingField<P_V, W_V_Deserialize_V>({field})"']
+
+[serde_path_to_error]
+# its wrappers of the visitors, which give its deserializers (left out) to them
+"de::{impl Visitor for Wrap<X>}" = ["r2cs_skip"]
+"de::{impl DeserializeSeed for CaptureKey<X>}" = ["r2cs_skip"]
+"de::{impl Visitor for CaptureKey<X>}" = ["r2cs_skip"]
+"de::{impl DeserializeSeed for TrackedSeed<X>}" = ["r2cs_skip"]
+# the path of the error is empty (TODO: the reader knows it)
+"de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer}) switch {{ crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Ok {{ f_0: var ok }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Ok.ctor(ok), crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Err {{ f_0: var err }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Err.ctor(new crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>() {{ f_path = crt_SerdePathToError.s_Track.m_New().m_Path(), f_original = err }}), _ => throw null! }}"']
+
+[vrc_get_vpm]
+"utils::deup_deserializer::DedupForwarder" = ['r2cs_to_fixed = "({}).f_inner.m_Dedup()"']
+"utils::deup_deserializer::{impl DeserializeSeed for DedupForwarder<T>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl Deserializer for DedupForwarder<D>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl Visitor for DedupForwarder<V>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl SeqAccess for DedupForwarder<A>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl EnumAccess for DedupForwarder<A>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl VariantAccess for DedupForwarder<A>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl MapAccess for DedupMapAccess<A>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl DeserializeSeed for MapKeySeed<T>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl Deserializer for MapKeyDeserializer<T>}" = ["r2cs_skip"]
+"utils::deup_deserializer::{impl Visitor for MapKeyVisitor<T>}" = ["r2cs_skip"]

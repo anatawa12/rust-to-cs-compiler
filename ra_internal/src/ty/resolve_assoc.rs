@@ -120,7 +120,9 @@ fn resolve_assoc_of_impl_impl<'db>(
             if matches!(normalized.kind(), TyKind::Alias(_)) {
                 // normalized to a projection on another type, e.g. `<&mut A as SeqAccess>::Error`
                 // to `<A as SeqAccess>::Error` by `impl SeqAccess for &mut A`
-                if normalized != ty {
+                // (compared with the type before its error regions became inference variables:
+                // one that does not normalize comes back with error regions in place of them)
+                if normalized != ty && normalized != assoc_type.ns_ty().skip_binder() {
                     return resolve_assoc_of_impl_impl(&assoc_type.derived(normalized), db);
                 }
                 panic!("{self_ty:?} = {}", assoc_type.debug_display(db));

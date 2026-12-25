@@ -17,6 +17,8 @@ log = { version = "0.4", features = ["max_level_info"] }
 # the functions that the transpiler calls in place of parts of the expansions of serde_derive (see
 # CLAUDE.md): only in the crate graph, not used by the code
 r2cs_serde = { path = "../exstd/r2cs_serde" }
+# the JSON reader that the transpiler fixes serde's input traits to with `--serde-json` (see CLAUDE.md)
+r2cs_json = { path = "../exstd/r2cs_json" }
 
 [workspace]
 members = ["vpai", "net-http"]
