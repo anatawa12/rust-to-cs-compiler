@@ -17,6 +17,8 @@
 use serde_core::de::{self, Deserialize, DeserializeSeed, Error as _, Unexpected, Visitor};
 pub use serde_json::Error;
 
+pub mod ser;
+
 /// A JSON value. The entries of an object keep their order and the duplicate keys.
 pub enum Node {
     Null,

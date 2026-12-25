@@ -243,6 +243,8 @@ impl serde_json::ser::Formatter for CrlfFormatter {
     }
 }
 
+// not with `--serde-json` (serde_json's serializer of a writer is not transpiled)
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_formatter() {
     let value: Value = serde_json::from_str(r#"{"a": [1, 2], "b": {}}"#).unwrap();
