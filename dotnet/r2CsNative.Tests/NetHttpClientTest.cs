@@ -95,7 +95,7 @@ public sealed class NetHttpClientTest : IDisposable
         _server.Route("/error", LocalHttpServer.Response.Error(status));
         var error = Err(Run(() => _http.m_Get(_server.Url("error"), H())));
         // reqwest errors are NotFound (err_mapped in vrc-get-vpm src/utils/mod.rs)
-        Assert.Equal(s_ErrorKind.v_NotFound.instance, error.f_kind);
+        Assert.True(error.f_kind == s_ErrorKind.v_NotFound.instance, $"{error.f_kind}");
         Assert.Contains(status.ToString(), error.f_message.ToString());
     }
 
@@ -105,7 +105,7 @@ public sealed class NetHttpClientTest : IDisposable
         var url = _server.Url("a.json");
         _server.Dispose();
         var error = Err(Run(() => _http.m_Get(url, H())));
-        Assert.Equal(s_ErrorKind.v_NotFound.instance, error.f_kind);
+        Assert.True(error.f_kind == s_ErrorKind.v_NotFound.instance, $"{error.f_kind}");
     }
 
     [Fact]
@@ -145,6 +145,6 @@ public sealed class NetHttpClientTest : IDisposable
     {
         _server.Route("/vpm.json", LocalHttpServer.Response.Error(404));
         var error = Err(Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag("\"v1\""))));
-        Assert.Equal(s_ErrorKind.v_NotFound.instance, error.f_kind);
+        Assert.True(error.f_kind == s_ErrorKind.v_NotFound.instance, $"{error.f_kind}");
     }
 }

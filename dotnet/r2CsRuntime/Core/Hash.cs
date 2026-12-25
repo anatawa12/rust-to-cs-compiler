@@ -3,18 +3,6 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-public static class HashHelper
-{
-    /// Implementation of `GetHashCode` for types implementing Rust's `Hash`, with its witness `W`.
-    public static int HashCode<T, W>(T value) where W : struct, crt_Core.mod_Hash.t_Hash<T>
-    {
-        var hasher = crt_Std.mod_Hash.mod_Random.s_DefaultHasher.m_New();
-        default(W).m_Hash<crt_Std.mod_Hash.mod_Random.s_DefaultHasher, crt_Std.mod_Hash.mod_Random.Impl_Core_Hash_Hasher_for_DefaultHasher>(value, hasher);
-        var result = default(crt_Std.mod_Hash.mod_Random.Impl_Core_Hash_Hasher_for_DefaultHasher).m_Finish(hasher);
-        return (int)(result ^ (result >> 32));
-    }
-}
-
 // Native parts of exstd/excore/src/hash.rs
 public static partial class crt_Core
 {

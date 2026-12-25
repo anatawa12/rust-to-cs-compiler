@@ -353,15 +353,15 @@ impl<'db> CodeGenerator<'db> {
         impl_.trait_(self.db).is_some_and(|t| self.is_witness_trait(t))
     }
 
-    /// Whether the impl is of `PartialEq` / `PartialOrd` / `Ord` / `Hash` / `Display` and has no
-    /// type parameters, so that the C# operators (and `GetHashCode` / `ToString`) of the class can
-    /// call its witness (`emit_cmp_operators`). The impls
+    /// Whether the impl is of `PartialEq` / `PartialOrd` / `Ord` / `Display` / `Deref` and has no
+    /// type parameters, so that the C# operators (and `ToString` / `m_Deref`) of the class can
+    /// call its witness (`emit_cmp_operators`). Not `Equals` / `GetHashCode`: the BCL would call
+    /// them, but the values of the transpiled types are not given to its equality. The impls
     /// with type parameters have none: the operators cannot choose the witnesses of them.
     fn is_cmp_operator_impl(&self, impl_: Impl) -> bool {
         let db = self.db;
         impl_.trait_(db).is_some_and(|trait_| {
             self.core_cmp_trait_name(trait_).is_some_and(|name| name != "Eq")
-                || self.is_core_hash_trait(trait_)
                 || self.is_core_display_trait(trait_)
                 || self.is_core_deref_trait(trait_)
         }) && generic_types(&hir::GenericDef::from(impl_).params0(db))
@@ -372,7 +372,7 @@ impl<'db> CodeGenerator<'db> {
             })
     }
 
-    /// The C# operators, `Equals` and `CompareTo` of a class, which call the witnesses of the
+    /// The C# operators and `CompareTo` of a class, which call the witnesses of the
     /// impls (`is_cmp_operator_impl`), for the hand-written C# code.
     fn emit_cmp_operators(&self, out: &mut Code, impls: &[Impl]) {
         let db = self.db;
@@ -392,9 +392,6 @@ impl<'db> CodeGenerator<'db> {
                 }
                 out.wln(fcode!("public static bool operator==({self_cs} self, {rhs_cs} right) => default({witness}).m_Eq(self, right);"));
                 out.wln(fcode!("public static bool operator!=({self_cs} self, {rhs_cs} right) => default({witness}).m_Ne(self, right);"));
-                if rhs_cs == self_cs {
-                    out.wln(fcode!("public override bool Equals(object? obj) => obj is {self_cs} cast && default({witness}).m_Eq(this, cast);"));
-                }
             } else if trait_name == Some("PartialOrd") {
                 if args[1] != args[0] {
                     continue;
@@ -406,7 +403,7 @@ impl<'db> CodeGenerator<'db> {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other).CsOrder();"));
             } else if self.is_core_display_trait(trait_) {
                 out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
-            } else if self.is_core_deref_trait(trait_) {
+            } else {
                 let target = (impl_.items(db).into_iter())
                     .find_map(|item| match item {
                         hir::AssocItem::TypeAlias(alias) => Some(alias.ty(db)),
@@ -415,9 +412,6 @@ impl<'db> CodeGenerator<'db> {
                     .expect("Deref::Target");
                 let target_cs = self.rust_type_to_cs(&target);
                 out.wln(fcode!("public {target_cs} m_Deref() => default({witness}).m_Deref(this);"));
-            } else {
-                // Hash
-                out.wln(fcode!("public override int GetHashCode() => HashHelper.HashCode<{self_cs}, {witness}>(this);"));
             }
         }
     }
@@ -656,7 +650,7 @@ impl<'db> CodeGenerator<'db> {
     fn emit_adt_with_impls_inner(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
         let db = self.db;
         // the impls of the comparison traits without type parameters: the C# operators and
-        // `Equals` / `CompareTo` call their witnesses (see `emit_cmp_operators`)
+        // `CompareTo` call their witnesses (see `emit_cmp_operators`)
         let cmp_impls = &(impls.iter().copied())
             .filter(|&impl_| self.is_witness_impl(impl_) && self.is_cmp_operator_impl(impl_))
             .collect::<Vec<_>>();

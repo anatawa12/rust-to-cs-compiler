@@ -292,6 +292,7 @@ fn code_header(root_namespace: &str) -> Code {
     out.wln("#nullable enable");
     out.wln("#pragma warning disable CS0659 // Type overrides Object.Equals(object o) but does not override Object.GetHashCode()");
     out.wln("#pragma warning disable CS0661 // Type defines operator == or operator != but does not override Object.GetHashCode()");
+    out.wln("#pragma warning disable CS0660 // Type defines operator == or operator != but does not override Object.Equals(object o)");
     out.wln("#pragma warning disable CS0164 // This label has not been referenced");
     out.wln("using System;");
     out.wln("using System.Collections.Generic;");

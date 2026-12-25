@@ -1,3 +1,4 @@
+#pragma warning disable CS0660, CS0661 // the operators of the transpiled classes call the witnesses; Equals and GetHashCode are not emitted
 #nullable enable
 using System;
 using System.Collections;
