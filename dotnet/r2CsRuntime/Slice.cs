@@ -190,12 +190,13 @@ public partial struct Slice<T> : IEnumerable<T>
     }
 
     // TODO: `T: PartialEq` of `<[T]>::contains` is not passed as a witness, as the witnesses of the
-    // methods of the built-in types (hand-written) are not; compared by `Equals` as `m_StartsWith`
+    // methods of the built-in types (hand-written) are not; compared by `TraitHelper.Eq` (C#
+    // `Equals`, which PostProcess keeps for the types it is used with) as `==`
     public bool m_Contains(T x)
     {
         for (var i = 0; i < Length; i++)
         {
-            if (Equals(x, At(i))) return true;
+            if (TraitHelper.Eq(x, At(i))) return true;
         }
         return false;
     }
@@ -205,7 +206,7 @@ public partial struct Slice<T> : IEnumerable<T>
         if (slice.Length > Length) return false;
         for (var i = 0; i < slice.Length; i++)
         {
-            if (!Equals(slice.At(i), At(i))) return false;
+            if (!TraitHelper.Eq(slice.At(i), At(i))) return false;
         }
         return true;
     }
@@ -215,7 +216,7 @@ public partial struct Slice<T> : IEnumerable<T>
         if (slice.Length > Length) return false;
         for (var i = 0; i < slice.Length; i++)
         {
-            if (!Equals(slice.At(i), At(Length - slice.Length + i))) return false;
+            if (!TraitHelper.Eq(slice.At(i), At(Length - slice.Length + i))) return false;
         }
         return true;
     }

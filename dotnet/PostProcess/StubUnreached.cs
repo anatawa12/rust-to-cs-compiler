@@ -194,10 +194,89 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
         foreach (var method in definition.Methods.Where(m => m.IsVirtual && !m.IsAbstract))
         {
             var name = ExternalSlots.SlotName(method.Name);
-            if (external == null || external.Contains(name) || _externalCalls.Contains(name))
+            if (external == null || external.Contains(name) && !IsEqualitySlot(method) || _externalCalls.Contains(name))
                 Reach(method, typeArguments, OpenArguments(method));
         }
+        if (_equalityTypes.Contains(type.FullName)) ReachEquality(type);
         foreach (var (slot, methodArguments) in _slots.ToList()) ReachImplementations(type, slot, methodArguments);
+    }
+
+    // `object.Equals(object)` and `GetHashCode()` of the types of this module are not reached because
+    // the BCL may call them: they are reached only where a type is given to the equality of the BCL
+    // (EqualityOfArguments), or where this module calls them virtually (`_externalCalls`). The
+    // transpiled code compares and hashes with the witnesses, and the hand-written code keeps to
+    // `TraitHelper.Eq` (`EqualityComparer<T>`) for the elements of its collections.
+    static bool IsEqualitySlot(MethodDefinition method) =>
+        method.Name == "Equals" && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.MetadataType == MetadataType.Object
+        || method.Name == "GetHashCode" && method.Parameters.Count == 0;
+
+    // the types (by full name) whose equality the BCL may use, with those created later
+    readonly HashSet<string> _equalityTypes = [];
+
+    // the generic arguments of the BCL types and methods that compare or hash them: the comparer
+    // (`EqualityComparer<T>.Default`), the keys of the hash collections, and the methods that look a
+    // value up in a list or a sequence
+    void EqualityOfArguments(TypeReference declaringType, MethodDefinition callee, IList<TypeReference> methodArguments)
+    {
+        var name = declaringType.GetElementType().FullName;
+        var typeArguments = ArgumentsOf(declaringType);
+        switch (name)
+        {
+            case "System.Collections.Generic.EqualityComparer`1":
+            case "System.Collections.Generic.HashSet`1":
+            case "System.Collections.Generic.Dictionary`2":
+            case "System.Collections.Concurrent.ConcurrentDictionary`2":
+            case "System.Linq.Lookup`2":
+                if (typeArguments.Count > 0) EqualityOf(typeArguments[0]);
+                return;
+            case "System.Collections.Generic.List`1" when callee.Name is "Contains" or "IndexOf" or "LastIndexOf" or "Remove":
+                foreach (var argument in typeArguments) EqualityOf(argument);
+                return;
+            case "System.Array" or "System.Linq.Enumerable" or "System.MemoryExtensions"
+                when callee.Name is "IndexOf" or "LastIndexOf" or "Contains" or "Distinct" or "DistinctBy" or "SequenceEqual"
+                    or "ToHashSet" or "ToDictionary" or "ToLookup" or "GroupBy" or "GroupJoin" or "Join" or "Except"
+                    or "ExceptBy" or "Intersect" or "IntersectBy" or "Union" or "UnionBy" or "CountBy" or "AggregateBy":
+                foreach (var argument in methodArguments) EqualityOf(argument);
+                return;
+            case "System.Object" when callee.Name == "Equals" && callee.IsStatic:
+            case "System.Object" when callee.Name == "GetHashCode":
+                // `object.Equals(a, b)`: the types are not known
+                ExternalCall(callee.Name);
+                return;
+        }
+    }
+
+    // the equality of the type, of its generic arguments (`(A, B)` compares A and B), and of the
+    // types created later with its name
+    void EqualityOf(TypeReference type)
+    {
+        foreach (var argument in ArgumentsOf(type)) EqualityOf(argument);
+        if (Resolve(type) is not { } definition || definition.Module != _module) return;
+        if (!_equalityTypes.Add(type.FullName)) return;
+        CreateType(type);
+        ReachEquality(type);
+    }
+
+    void ReachEquality(TypeReference type)
+    {
+        for (var current = type; current != null;)
+        {
+            if (Resolve(current) is not { } definition || definition.Module != _module) break;
+            foreach (var method in definition.Methods.Where(m => m.IsVirtual && !m.IsAbstract && IsEqualitySlot(m)))
+                Reach(method, ArgumentsOf(current), None);
+            current = definition.BaseType == null ? null : Substitute(definition.BaseType, ArgumentsOf(current), None);
+        }
+    }
+
+    // a slot outside called virtually: the methods with its name in the types created so far and later
+    void ExternalCall(string name)
+    {
+        if (!_externalCalls.Add(name)) return;
+        foreach (var type in _created.ToList())
+        {
+            foreach (var method in Resolve(type)!.Methods.Where(m => m.IsVirtual && !m.IsAbstract && ExternalSlots.SlotName(m.Name) == name))
+                Reach(method, ArgumentsOf(type), OpenArguments(method));
+        }
     }
 
     void StaticConstructor(TypeReference type)
@@ -299,14 +378,12 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
         var isVirtual = opCode == OpCodes.Callvirt || opCode == OpCodes.Ldvirtftn;
         if (definition == null || definition.Module != _module)
         {
+            if (definition != null) EqualityOfArguments(declaringType, definition, methodArguments);
             if (definition == null || !isVirtual || !definition.IsVirtual) return;
-            // a slot outside: the methods with its name in the types created so far and later
-            if (!_externalCalls.Add(definition.Name)) return;
-            foreach (var type in _created.ToList())
-            {
-                foreach (var method in Resolve(type)!.Methods.Where(m => m.IsVirtual && !m.IsAbstract && ExternalSlots.SlotName(m.Name) == definition.Name))
-                    Reach(method, ArgumentsOf(type), OpenArguments(method));
-            }
+            // `EqualityComparer<T>.Equals(T, T)` and `GetHashCode(T)` are not the slots of `object` (they
+            // call them, which EqualityOfArguments follows)
+            if (declaringType.GetElementType().FullName == "System.Collections.Generic.EqualityComparer`1") return;
+            ExternalCall(definition.Name);
             return;
         }
         StaticConstructor(declaringType);
