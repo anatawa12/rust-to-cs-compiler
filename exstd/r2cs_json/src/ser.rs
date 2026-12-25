@@ -458,21 +458,17 @@ pub fn to_vec_pretty_os_eol<T: ?Sized + Serialize>(value: &T) -> std::io::Result
 
 /// The value as a serde_json `Value` (`serde_json::to_value`).
 pub fn to_value<T: Serialize>(value: T) -> Result<serde_json::Value, Error> {
-    Ok(into_value(node_of(&value)?))
+    Ok(crate::json_value(node_of(&value)?, false))
 }
 
-fn into_value(node: Node) -> serde_json::Value {
-    use serde_json::Value;
-    match node {
-        Node::Null => Value::Null,
-        Node::Bool(b) => Value::Bool(b),
-        Node::U64(n) => Value::from(n),
-        Node::I64(n) => Value::from(n),
-        Node::F64(f) => Value::from(f),
-        Node::String(s) => Value::String(s),
-        Node::Array(items) => Value::Array(items.into_iter().map(into_value).collect()),
-        Node::Object(entries) => Value::Object(entries.into_iter().map(|(k, v)| (k, into_value(v))).collect()),
-    }
+/// `Serialize` of serde_json's `Value` (without serializing its parts one by one).
+pub fn serialize_value(value: &serde_json::Value, serializer: Serializer<'_>) -> Result<Node, Error> {
+    done(serializer.flat, Node::of_value(value))
+}
+
+/// `Serialize` of serde_json's `Map`.
+pub fn serialize_map(map: &serde_json::Map<String, serde_json::Value>, serializer: Serializer<'_>) -> Result<Node, Error> {
+    done(serializer.flat, Node::of_map(map))
 }
 
 /// `Display` of serde_json's `Value`: compact, or pretty with `{:#}`.
@@ -519,7 +515,7 @@ mod tests {
         assert!(matches!(serde_core::Serialize::serialize(&rest, super::Serializer::flat(&mut map)), Ok(crate::Node::Null)));
         assert!(serde_core::Serialize::serialize(&1, super::Serializer::flat(&mut map)).is_err());
         let node = map.end().unwrap();
-        assert_eq!(super::into_value(node), json!({"a": 1, "b": 2, "c": [3]}));
+        assert_eq!(crate::json_value(node, false), json!({"a": 1, "b": 2, "c": [3]}));
     }
 
     struct Fmt<'a>(&'a serde_json::Value);

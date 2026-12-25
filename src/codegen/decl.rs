@@ -644,7 +644,10 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
-        if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db) {
+        // (a derived function: below, with the signature of the method of the trait)
+        if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db)
+            && !f.is_builtin_derive(db)
+        {
             self.emit_function_signature(out, f, "", cs_type, None);
             out.wln("");
             out.indent();
@@ -703,6 +706,16 @@ impl<'db> CodeGenerator<'db> {
                 cs_type,
                 Some((&generics, impl_.into())),
             );
+            // the derived functions have no parameters of their own: the names are those of the
+            // method of the trait
+            if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db) {
+                out.wln("");
+                out.indent();
+                out.w("=> ").w(self.cs_body_expr(base_method, &body, cs_type)).wln(";");
+                out.dedent();
+                out.blank_line();
+                return;
+            }
 
             out.wln("");
             out.open_brace();

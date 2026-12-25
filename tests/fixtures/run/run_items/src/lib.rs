@@ -359,6 +359,13 @@ pub mod injected_attrs {
         }
         nested()
     }
+
+    // `r2cs_cs` on a function of a derived impl, with the parameters of the method of the trait
+    // (the C# body writes what the derive does)
+    #[derive(Debug)]
+    pub struct Derived {
+        pub value: i32,
+    }
 }
 
 #[cfg_attr(test, test)]
@@ -366,6 +373,7 @@ pub fn test_injected_attrs() {
     let _ = injected_attrs::Skipped;
     assert!(injected_attrs::renamed() == 42);
     assert!(injected_attrs::with_nested() == 2);
+    assert!(format!("{:?}", injected_attrs::Derived { value: 1 }) == "Derived { value: 1 }");
 }
 
 // `concat!` and `stringify!`, also in the expansion of a macro (as serde_core's `expecting`)

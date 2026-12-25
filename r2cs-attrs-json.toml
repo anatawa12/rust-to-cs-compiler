@@ -49,6 +49,11 @@
 "ser::to_writer" = ["r2cs_skip"]
 "ser::to_writer_pretty" = ["r2cs_skip"]
 "value::{impl Display for Value}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {f})"']
+# `Value` and `Map` from and to the JSON tree, without the visitor and the serialization of the parts
+"value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonValue()"']
+"map::{impl Deserialize for Map<String, Value>}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonMap()"']
+"value::ser::{impl Serialize for Value}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeValue({self}, {serializer})"']
+"map::{impl Serialize for Map<String, Value>}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeMap({self}, {serializer})"']
 # the visits of the deserializers of `Value`, which are left out
 "value::de::visit_array" = ["r2cs_skip"]
 "value::de::visit_array_ref" = ["r2cs_skip"]
@@ -104,7 +109,10 @@
 "de::{impl DeserializeSeed for CaptureKey<X>}" = ["r2cs_skip"]
 "de::{impl Visitor for CaptureKey<X>}" = ["r2cs_skip"]
 "de::{impl DeserializeSeed for TrackedSeed<X>}" = ["r2cs_skip"]
-# the path of the error is empty (TODO: the reader knows it)
+# the path of the error is empty (TODO: the reader knows it): its formats, without those of the
+# segments
+"path::{impl Display for Path}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str(\".\"))"']
+"path::{impl Debug for Path}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Path {{ segments: [] }}\"))"']
 "de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer}) switch {{ crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Ok {{ f_0: var ok }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Ok.ctor(ok), crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Err {{ f_0: var err }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Err.ctor(new crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>() {{ f_path = crt_SerdePathToError.s_Track.m_New().m_Path(), f_original = err }}), _ => throw null! }}"']
 
 [vrc_get_vpm]

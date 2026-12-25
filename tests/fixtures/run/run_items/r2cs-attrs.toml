@@ -5,3 +5,4 @@
 "injected_attrs::renamed" = ['r2cs_name_override = "m_RenamedByAttrs"']
 "injected_attrs::with_nested::nested" = ['r2cs_cs = "1 + 1"']
 
+"injected_attrs::{impl Debug for Derived}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Derived {{ value: \" + {self}.f_value + \" }}\"))"']

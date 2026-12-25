@@ -270,6 +270,55 @@ impl Deserializer {
     }
 }
 
+impl Deserializer {
+    /// serde_json's `Value` of the input (`Value::deserialize`, without its visitor). Of the later
+    /// duplicate keys of an object, the last one is kept as by serde_json, or the first one with
+    /// vrc-get's `DedupForwarder`.
+    pub fn into_json_value(self) -> Result<serde_json::Value, Error> {
+        match self.kind {
+            Kind::Node(node) => Ok(json_value(node, self.dedup)),
+            Kind::Key(key) => Ok(serde_json::Value::String(key)),
+            Kind::Missing(field) => Err(Error::missing_field(field)),
+            Kind::Failed(e) => Err(e),
+        }
+    }
+
+    /// serde_json's `Map` of the input (`Map::deserialize`, without its visitor).
+    pub fn into_json_map(self) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
+        match self.kind {
+            Kind::Node(Node::Object(entries)) => Ok(json_map(entries, self.dedup)),
+            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &"a map")),
+            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &"a map")),
+            Kind::Missing(field) => Err(Error::missing_field(field)),
+            Kind::Failed(e) => Err(e),
+        }
+    }
+}
+
+pub(crate) fn json_value(node: Node, dedup: bool) -> serde_json::Value {
+    use serde_json::Value;
+    match node {
+        Node::Null => Value::Null,
+        Node::Bool(b) => Value::Bool(b),
+        Node::U64(n) => Value::from(n),
+        Node::I64(n) => Value::from(n),
+        Node::F64(f) => Value::from(f),
+        Node::String(s) => Value::String(s),
+        Node::Array(items) => Value::Array(items.into_iter().map(|item| json_value(item, dedup)).collect()),
+        Node::Object(entries) => Value::Object(json_map(entries, dedup)),
+    }
+}
+
+fn json_map(entries: Vec<(String, Node)>, dedup: bool) -> serde_json::Map<String, serde_json::Value> {
+    let mut map = serde_json::Map::new();
+    for (key, value) in entries {
+        if !(dedup && map.contains_key(&key)) {
+            map.insert(key, json_value(value, dedup));
+        }
+    }
+    map
+}
+
 /// The variant of an enum that the transpiler reads for `#[derive(Deserialize)]` (see `Fields`).
 pub struct Variant {
     index: u32,
@@ -1001,6 +1050,20 @@ impl<'de> de::VariantAccess<'de> for VariantAccess {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_value_as_serde_json() {
+        let input = br#"{"a": [1, -2, 3.5, "x", null, true], "b": {}, "a": 3}"#;
+        let of = |dedup: bool| {
+            let d = Deserializer::of_node(parse(input).unwrap());
+            if dedup { d.dedup() } else { d }
+        };
+        let serde_json: serde_json::Value = serde_json::from_slice(input).unwrap();
+        assert_eq!(of(false).into_json_value().unwrap(), serde_json);
+        assert_eq!(of(false).into_json_map().unwrap(), *serde_json.as_object().unwrap());
+        assert_eq!(of(true).into_json_value().unwrap(), serde_json::json!({"a": [1, -2, 3.5, "x", null, true], "b": {}}));
+        assert!(Deserializer::of_node(parse(b"[1]").unwrap()).into_json_map().is_err());
+    }
 
     #[test]
     fn parses() {
