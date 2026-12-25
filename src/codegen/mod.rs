@@ -17,6 +17,7 @@ pub mod injected_attrs;
 pub mod item_exclusion;
 pub mod names;
 pub mod serde_deserialize_with;
+mod serde_derive_json;
 pub mod serde_identifier;
 pub(crate) mod os_cfg;
 pub mod ty;

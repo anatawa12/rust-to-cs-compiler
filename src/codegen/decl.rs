@@ -654,6 +654,13 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        // `deserialize` of `#[derive(Deserialize)]` of a struct, with the deserializer fixed
+        if let Some(impl_) = impl_ctx
+            && self.try_emit_derived_struct_deserialize(out, f, impl_, cs_type)
+        {
+            return;
+        }
+
         // `deserialize` of an identifier of serde_derive (see `serde_identifier`)
         if let Some(impl_) = impl_ctx
             && f.name(db).as_str() == "deserialize"

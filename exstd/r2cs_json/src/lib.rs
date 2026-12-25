@@ -225,6 +225,90 @@ impl Deserializer {
     }
 }
 
+/// The entries of an object that a struct is read from, by the `Deserialize` impls that the
+/// transpiler writes for `#[derive(Deserialize)]` (`src/codegen/serde_derive_json.rs`) in place of
+/// serde_derive's visitor: each field takes its entry by its names (`value`).
+pub struct Fields {
+    entries: Vec<(String, Option<Node>)>,
+    dedup: bool,
+}
+
+struct ExpectedStruct(&'static str);
+
+impl de::Expected for ExpectedStruct {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
+        formatter.write_str("struct ")?;
+        formatter.write_str(self.0)
+    }
+}
+
+impl Deserializer {
+    /// The entries of the object of the struct of the name (an error for another value).
+    pub fn fields(self, name: &'static str) -> Result<Fields, Error> {
+        let dedup = self.dedup;
+        match self.kind {
+            Kind::Node(Node::Object(entries)) => {
+                let mut kept: Vec<(String, Option<Node>)> = Vec::new();
+                for (key, value) in entries {
+                    // the later ones of a key are skipped (vrc-get's `DedupForwarder`)
+                    if !(dedup && kept.iter().any(|(k, _)| *k == key)) {
+                        kept.push((key, Some(value)));
+                    }
+                }
+                Ok(Fields { entries: kept, dedup })
+            }
+            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &ExpectedStruct(name))),
+            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &ExpectedStruct(name))),
+            Kind::Missing(field) => Err(Error::missing_field(field)),
+            Kind::Failed(e) => Err(e),
+        }
+    }
+}
+
+impl Fields {
+    /// Whether the object has an entry of the field, with one of the names.
+    pub fn contains(&self, names: &'static [&'static str]) -> bool {
+        self.entries.iter().any(|(key, _)| names.contains(&key.as_str()))
+    }
+
+    /// The deserializer of the field, of the entry with one of the names (the first is the name of
+    /// the field): a missing field (`None` of an `Option`, a `missing field` error of the others)
+    /// without one, and a duplicate field error with more than one.
+    pub fn value(&mut self, names: &'static [&'static str]) -> Deserializer {
+        let mut found = None;
+        for (key, value) in self.entries.iter_mut() {
+            if names.contains(&key.as_str()) {
+                if found.is_some() {
+                    return Deserializer::new(Kind::Failed(Error::duplicate_field(names[0])), false);
+                }
+                found = Some(value.take());
+            }
+        }
+        match found {
+            Some(Some(node)) => Deserializer::new(Kind::Node(node), self.dedup),
+            _ => Deserializer::missing(names[0]),
+        }
+    }
+
+    /// The deserializer of the object of the entries that no field took (`#[serde(flatten)]`).
+    pub fn rest(&mut self) -> Deserializer {
+        let entries = (self.entries.iter_mut())
+            .filter_map(|(key, value)| Some((key.clone(), value.take()?)))
+            .collect();
+        Deserializer::new(Kind::Node(Node::Object(entries)), self.dedup)
+    }
+
+    /// An error for the first entry that is not of the fields (`#[serde(deny_unknown_fields)]`).
+    pub fn deny_unknown(&self, fields: &'static [&'static str]) -> Result<(), Error> {
+        for (key, _) in &self.entries {
+            if !fields.contains(&key.as_str()) {
+                return Err(Error::unknown_field(key, fields));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Parses the whole input as a JSON value.
 pub fn parse(input: &[u8]) -> Result<Node, Error> {
     let mut parser = Parser { input, pos: 0 };
