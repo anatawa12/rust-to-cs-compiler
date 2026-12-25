@@ -3,6 +3,7 @@ using static r2CsRuntime.Helpers;
 using PathMod = VrcGetVpm.crt_Std.mod_Path;
 using OsStrMod = VrcGetVpm.crt_Std.mod_Ffi.mod_OsStr;
 using Time = VrcGetVpm.crt_Std.mod_Time;
+using EqU8 = VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_u8;
 
 namespace r2CsRuntime.Tests;
 
@@ -32,15 +33,20 @@ public class StdStubsTest
     }
 
     [Fact]
-    public void SliceEqualityAndStripPrefix()
+    public void SliceComparisonsWithWitness()
     {
-        Assert.True(Bytes("abc") == Bytes("abc"));
-        Assert.True(Bytes("abc") != Bytes("abd"));
-        Assert.True(Bytes("abc") != Bytes("ab"));
+        Assert.True(Bytes("abc").m_StartsWith<EqU8>(Bytes("ab")));
+        Assert.False(Bytes("abc").m_StartsWith<EqU8>(Bytes("b")));
+        Assert.True(Bytes("abc").m_EndsWith<EqU8>(Bytes("bc")));
+        Assert.False(Bytes("ab").m_EndsWith<EqU8>(Bytes("abc")));
+        Assert.True(Bytes("abc").m_Contains<EqU8>((byte)'b'));
+        Assert.False(Bytes("abc").m_Contains<EqU8>((byte)'d'));
         Assert.True(default(OsStrMod.Impl_Core_Cmp_PartialEq_for_OsStr).m_Eq(OsStrMod.s_OsStr.Of(Str("a/b")), OsStrMod.s_OsStr.Of(Str("a/b"))));
-        Assert.Equal("c", Utf8(Bytes("abc").m_StripPrefix(Bytes("ab")).m_Unwrap()));
-        Assert.True(Bytes("abc").m_StripPrefix(Bytes("b")).m_IsNone());
-        Assert.True(Bytes("ab").m_StripPrefix(Bytes("abc")).m_IsNone());
+        Assert.Equal("c", Utf8(Bytes("abc").m_StripPrefix<EqU8>(Bytes("ab")).m_Unwrap()));
+        Assert.True(Bytes("abc").m_StripPrefix<EqU8>(Bytes("b")).m_IsNone());
+        Assert.True(Bytes("ab").m_StripPrefix<EqU8>(Bytes("abc")).m_IsNone());
+        Assert.Equal("a", Utf8(Bytes("abc").m_StripSuffix<EqU8>(Bytes("bc")).m_Unwrap()));
+        Assert.True(Bytes("abc").m_StripSuffix<EqU8>(Bytes("b")).m_IsNone());
     }
 
     [Fact]

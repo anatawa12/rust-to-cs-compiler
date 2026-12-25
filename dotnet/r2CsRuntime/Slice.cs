@@ -55,21 +55,22 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public (T[] array, int offset, int len) AsArrayWithOffsets() => (Array, _offset, _len);
 
-    // `[T] == [T]`: element-wise, like Rust's PartialEq for slices
-    public static bool operator ==(Slice<T> a, Slice<T> b)
+    // the methods that compare the elements take the witness of `T: PartialEq`
+    bool EqualAt<W_T_PartialEq>(int offset, Slice<T> other) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T>
     {
-        if (a.Length != b.Length) return false;
-        for (var i = 0; i < a.Length; i++)
-            if (!TraitHelper.Eq(a.At(i), b.At(i))) return false;
+        for (var i = 0; i < other.Length; i++)
+            if (!default(W_T_PartialEq).m_Eq(At(offset + i), other.At(i))) return false;
         return true;
     }
-    public static bool operator !=(Slice<T> a, Slice<T> b) => !(a == b);
-    public override bool Equals(object? obj) => obj is Slice<T> other && this == other;
-    public override int GetHashCode() => Length;
 
-    public crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix(Slice<T> prefix) =>
-        prefix.Length <= Length && Index(Range<nuint>.NewRangeTo((nuint)prefix.Length)) == prefix
+    public crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix<W_T_PartialEq>(Slice<T> prefix) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
+        prefix.Length <= Length && EqualAt<W_T_PartialEq>(0, prefix)
             ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeFrom((nuint)prefix.Length)))
+            : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
+
+    public crt_Core.mod_Option.s_Option<Slice<T>> m_StripSuffix<W_T_PartialEq>(Slice<T> suffix) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
+        suffix.Length <= Length && EqualAt<W_T_PartialEq>(Length - suffix.Length, suffix)
+            ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeTo((nuint)(Length - suffix.Length))))
             : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
 
     public IEnumerator<T> GetEnumerator() => m_Iter();
@@ -189,37 +190,20 @@ public partial struct Slice<T> : IEnumerable<T>
             (nuint)(subslice._offset - this._offset), (nuint)(subsliceEnd - this._offset)));
     }
 
-    // TODO: `T: PartialEq` of `<[T]>::contains` is not passed as a witness, as the witnesses of the
-    // methods of the built-in types (hand-written) are not; compared by `TraitHelper.Eq` (C#
-    // `Equals`, which PostProcess keeps for the types it is used with) as `==`
-    public bool m_Contains(T x)
+    public bool m_Contains<W_T_PartialEq>(T x) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T>
     {
         for (var i = 0; i < Length; i++)
         {
-            if (TraitHelper.Eq(x, At(i))) return true;
+            if (default(W_T_PartialEq).m_Eq(x, At(i))) return true;
         }
         return false;
     }
 
-    public bool m_StartsWith(Slice<T> slice)
-    {
-        if (slice.Length > Length) return false;
-        for (var i = 0; i < slice.Length; i++)
-        {
-            if (!TraitHelper.Eq(slice.At(i), At(i))) return false;
-        }
-        return true;
-    }
+    public bool m_StartsWith<W_T_PartialEq>(Slice<T> slice) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
+        slice.Length <= Length && EqualAt<W_T_PartialEq>(0, slice);
 
-    public bool m_EndsWith(Slice<T> slice)
-    {
-        if (slice.Length > Length) return false;
-        for (var i = 0; i < slice.Length; i++)
-        {
-            if (!TraitHelper.Eq(slice.At(i), At(Length - slice.Length + i))) return false;
-        }
-        return true;
-    }
+    public bool m_EndsWith<W_T_PartialEq>(Slice<T> slice) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
+        slice.Length <= Length && EqualAt<W_T_PartialEq>(Length - slice.Length, slice);
 
     // like Rust's splitn: at most maxCount pieces, the last one holds the rest
     public IEnumerator<Slice<T>> m_Splitn(nuint maxCount, Func<T, bool> func)

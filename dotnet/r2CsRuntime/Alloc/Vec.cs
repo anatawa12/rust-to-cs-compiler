@@ -222,19 +222,6 @@ public static partial class crt_Alloc
                 length = 0;
             }
 
-            public bool m_Eq(s_Vec<P_T> other)
-            {
-                if (length != other.length) return false;
-                for (var i = 0; i < length; i++)
-                    if (!TraitHelper.Eq(body[i], other.body[i])) return false;
-                return true;
-            }
-
-            // `==` of the hand-written C#, by C# `Equals` of the elements. The transpiled code
-            // compares and hashes `Vec` with the witnesses of exalloc's impls.
-            public static bool operator ==(s_Vec<P_T> self, s_Vec<P_T> right) => self.m_Eq(right);
-            public static bool operator !=(s_Vec<P_T> self, s_Vec<P_T> right) => !self.m_Eq(right);
-
             public void m_Truncate(nuint len)
             {
                 if (len > m_Len()) throw new PanicException("Length out of range");

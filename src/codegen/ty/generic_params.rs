@@ -352,13 +352,13 @@ impl<'db> CodeGenerator<'db> {
 
         let mut goals = vec![];
         // a method of an inherent impl may bound the type parameters of the impl in its where
-        // clauses (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`). Not those of builtin types
-        // (`fn to_vec(&self) where T: Clone` of `[T]`), whose methods are hand-written
-        // TODO: the witnesses of those
+        // clauses (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`). Of builtin types, whose methods
+        // are hand-written, only those of `builtin_methods_with_witnesses`
+        // TODO: the witnesses of the others (`fn to_vec(&self) where T: Clone` of `[T]`)
         if let hir::GenericDef::Function(f) = def
             && let hir::ItemContainer::Impl(impl_) = f.container(db)
             && impl_.trait_(db).is_none()
-            && impl_.self_ty(db).as_adt().is_some()
+            && (impl_.self_ty(db).as_adt().is_some() || builtin_method_with_witnesses(f, &impl_.self_ty(db), db))
         {
             for param in generic_types(&hir::GenericDef::from(impl_).params0(db)) {
                 if param.is_ignored(db) {
@@ -489,4 +489,12 @@ pub fn resolve_cs_type_param_source<'db>(
         CsTypeParamSource::Type(ref ty) => ty.clone(),
         CsTypeParamSource::Witness(_) => panic!("a witness has no type"),
     }
+}
+
+/// The hand-written methods of builtin types that take the witnesses of the bounds of their where
+/// clauses: those of `[T]` that compare the elements (`T: PartialEq`), which would otherwise
+/// compare them by C# `Equals`.
+fn builtin_method_with_witnesses(f: hir::Function, self_ty: &hir::Type<'_>, db: &dyn hir::db::HirDatabase) -> bool {
+    self_ty.as_slice().is_some()
+        && matches!(f.name(db).as_str(), "contains" | "starts_with" | "ends_with" | "strip_prefix" | "strip_suffix")
 }

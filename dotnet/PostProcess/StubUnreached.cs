@@ -204,8 +204,8 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
     // `object.Equals(object)` and `GetHashCode()` of the types of this module are not reached because
     // the BCL may call them: they are reached only where a type is given to the equality of the BCL
     // (EqualityOfArguments), or where this module calls them virtually (`_externalCalls`). The
-    // transpiled code compares and hashes with the witnesses, and the hand-written code keeps to
-    // `TraitHelper.Eq` (`EqualityComparer<T>`) for the elements of its collections.
+    // transpiled code compares and hashes with the witnesses, and so do the hand-written methods
+    // (they take the witnesses, as `<[T]>::contains`).
     static bool IsEqualitySlot(MethodDefinition method) =>
         method.Name == "Equals" && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.MetadataType == MetadataType.Object
         || method.Name == "GetHashCode" && method.Parameters.Count == 0;
@@ -445,6 +445,6 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
             }
             stubbed++;
         }
-        return $"{stubbed} methods stubbed ({constraints} constraints dropped) and {constructors} static constructors removed, {_instantiations.Count} instantiations of {_reached.Count} methods reached";
+        return $"{stubbed} methods stubbed ({constraints} constraints dropped) and {constructors} static constructors removed, {_instantiations.Count} instantiations of {_reached.Count} methods reached; given to the equality of the BCL: {(_equalityTypes.Count == 0 ? "none" : string.Join(", ", _equalityTypes))}";
     }
 }

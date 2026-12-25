@@ -61,19 +61,6 @@ public static class BuiltinTraitsExt
     public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this Rune self, Rune other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.v_Some.ctor(self.m_Cmp(other));
 }
 
-/// `PartialEq` for arrays (`[T; N]`), same as core's impls.
-public static class ArrayTraitsExt
-{
-    public static bool m_Eq<T>(this T[] self, T[] other)
-    {
-        if (self.Length != other.Length) return false;
-        for (var i = 0; i < self.Length; i++)
-            if (!TraitHelper.Eq(self[i], other[i])) return false;
-        return true;
-    }
-
-}
-
 internal static class OrderingHelper
 {
     public static crt_Core.mod_Cmp.s_Ordering FromInt(int order) => order switch
@@ -82,16 +69,6 @@ internal static class OrderingHelper
         0 => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
         > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
     };
-}
-
-/// Calls trait methods on a value of a generic type, dispatching at runtime.
-///
-/// C# cannot put the bounds of a Rust impl (e.g. `T: Clone` of `impl<T: Clone> Clone for Foo<T>`)
-/// on the type parameter of the class, so the transpiler calls these for such values.
-public static partial class TraitHelper
-{
-    /// `==` of the elements of the hand-written collections (`Slice`, `Vec`), with C# `Equals`.
-    public static bool Eq<T>(T self, T other) => EqualityComparer<T>.Default.Equals(self, other);
 }
 
 /// `Display` for builtin types that are formatted through a `Formatter` (e.g. `value.fmt(f)` in a Display impl).

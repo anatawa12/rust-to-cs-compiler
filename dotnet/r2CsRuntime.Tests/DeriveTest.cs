@@ -71,7 +71,6 @@ public class DeriveTest
     [Fact]
     public void HelperPrimitivesAndStr()
     {
-        Assert.True(TraitHelper.Eq(Str("x"), Str("x")));
         Assert.True(default(crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Ord_for_i32).m_Cmp(1, 2).m_IsLt());
     }
 
