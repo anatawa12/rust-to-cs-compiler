@@ -77,8 +77,10 @@ public sealed class InstallFlowTest : IDisposable
         new() { ["com.example.nonexistent"] = "^1.0.0" });
     private static readonly Package Broken = new("com.example.broken", "1.0.0", new() { ["c.txt"] = "c" });
     private static readonly Package Missing = new("com.example.missing", "1.0.0", new() { ["d.txt"] = "d" });
+    private static readonly Package Unreadable = new("com.example.b", "1.2.0", new() { ["b.txt"] = "1.2.0" });
 
-    // Serves the repository at /vpm.json and the zips. Broken has a wrong zipSHA256; Missing has no zip.
+    // Serves the repository at /vpm.json and the zips. Broken has a wrong zipSHA256; Missing has no
+    // zip; the manifest of Unreadable cannot be read (its name is not a string).
     private void ServeRepository(string etag = "\"r1\"", params Package[] packages)
     {
         if (packages.Length == 0) packages = [A, B100, B110, B200, Tool, NeedsNonexistent, Broken, Missing];
@@ -92,6 +94,7 @@ public sealed class InstallFlowTest : IDisposable
             manifest["zipSHA256"] = package == Broken
                 ? new string('0', 64)
                 : Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
+            if (package == Unreadable) manifest["name"] = 42;
             if (packagesJson[package.Name] is not JsonObject entry)
                 packagesJson[package.Name] = entry = new JsonObject { ["versions"] = new JsonObject() };
             entry["versions"]![package.Version] = manifest;
@@ -134,6 +137,18 @@ public sealed class InstallFlowTest : IDisposable
         Assert.True(File.Exists(Path.Combine(Env, "Repos/com.example.a/vrc-get-com.example.a-1.0.0.zip")));
         Assert.True(File.Exists(Path.Combine(Env, "Repos/com.example.b/vrc-get-com.example.b-1.1.0.zip")));
         Assert.Contains("com.example.repo", File.ReadAllText(Path.Combine(Env, "settings.json")));
+    }
+
+    [Fact]
+    public void SkipUnreadableManifest()
+    {
+        ServeRepository(packages: [A, B100, B110, Unreadable]);
+        AddRepository();
+        Install("com.example.a");
+
+        // B 1.2.0 is left out of the repository, and the others of it are read
+        Assert.Equal("1.1.0", ProjectFile("Packages/com.example.b/b.txt"));
+        Assert.Equal("1.1.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
     }
 
     [Fact]

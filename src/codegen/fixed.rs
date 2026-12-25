@@ -154,7 +154,8 @@ impl<'db> CodeGenerator<'db> {
             ty = inner;
         }
         let adt = ty.as_adt()?;
-        if fixed.as_adt() == Some(adt) {
+        // the fixed type, or an ADT that is it (`r2cs_fixed` of an ADT)
+        if fixed.as_adt() == Some(adt) || self.fixed_type_of_adt(adt).is_some_and(|t| t.as_adt() == fixed.as_adt()) {
             return None;
         }
         Some(attr_value(adt, "r2cs_to_fixed", db).ok_or_else(|| {

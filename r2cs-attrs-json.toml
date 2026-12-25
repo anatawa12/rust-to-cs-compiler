@@ -54,9 +54,21 @@
 "value::de::visit_array_ref" = ["r2cs_skip"]
 
 [serde_value]
-# its serializer
-"ser::to_value" = ["r2cs_skip"]
-"Value" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfSerdeValue({})"']
+# the rest, which makes and reads the values of the variants
+"de::ValueVisitor" = ["r2cs_skip"]
+"de::{impl Visitor for ValueVisitor}" = ["r2cs_skip"]
+"de::ValueDeserializer" = ["r2cs_skip"]
+"de::{impl ValueDeserializer<E>}" = ["r2cs_skip"]
+"de::{impl Deserializer for ValueDeserializer<E>}" = ["r2cs_skip"]
+"de::{impl IntoDeserializer for ValueDeserializer<E>}" = ["r2cs_skip"]
+"de::EnumDeserializer" = ["r2cs_skip"]
+"de::{impl EnumAccess for EnumDeserializer<E>}" = ["r2cs_skip"]
+"de::VariantDeserializer" = ["r2cs_skip"]
+"de::{impl VariantAccess for VariantDeserializer<E>}" = ["r2cs_skip"]
+"ser" = ["r2cs_skip"]
+# the value that vrc-get reads a manifest into, to read it again: the deserializer of it, which
+# is the parsed value already (the impls of `Value` are not emitted)
+"Value" = ['r2cs_fixed = "r2cs_json::Deserializer"']
 # the error of its deserializer, which is left out
 "de::DeserializerError" = ['r2cs_fixed = "serde_json::error::Error"']
 

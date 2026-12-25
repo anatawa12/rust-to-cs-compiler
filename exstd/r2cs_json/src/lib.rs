@@ -105,7 +105,9 @@ impl Node {
         Node::Object(map.iter().map(|(k, v)| (k.clone(), Node::of_value(v))).collect())
     }
 
-    /// The node of a serde-value value, whose keys are strings (as it is read from JSON).
+    /// The node of a serde-value value, whose keys are strings (as it is read from JSON). Not
+    /// with `--serde-json`, where serde-value's `Value` is this deserializer (below).
+    #[cfg_attr(all(r2cs, r2cs_serde_json), r2cs_skip)]
     pub fn of_serde_value(value: serde_value::Value) -> Node {
         use serde_value::Value;
         match value {
@@ -179,6 +181,7 @@ impl Deserializer {
     }
 
     /// The deserializer of a serde-value value.
+    #[cfg_attr(all(r2cs, r2cs_serde_json), r2cs_skip)]
     pub fn of_serde_value(value: serde_value::Value) -> Self {
         Self::of_node(Node::of_serde_value(value))
     }
@@ -727,6 +730,19 @@ impl Parser<'_> {
 #[cfg_attr(r2cs, r2cs_cs = "double.Parse({text}.ToString(), global::System.Globalization.CultureInfo.InvariantCulture)")]
 fn parse_f64(text: &str) -> f64 {
     text.parse().unwrap_or(0.0)
+}
+
+/// A value read into a deserializer of it, to read it again: serde-value's `Value` with
+/// `--serde-json` (its `r2cs_fixed` in `r2cs-attrs-json.toml`), as the deserializer is the
+/// parsed value already (vrc-get reads a manifest into a `Value` to skip it if it is broken).
+impl<'de> Deserialize<'de> for Deserializer {
+    #[cfg_attr(
+        all(r2cs, r2cs_serde_json),
+        r2cs_cs = "crt_Core.mod_Result.s_Result<crt_R2csJson.s_Deserializer, crt_SerdeJson.mod_Error.s_Error>.v_Ok.ctor({deserializer})"
+    )]
+    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde_value::Value::deserialize(deserializer).map(Self::of_serde_value)
+    }
 }
 
 impl<'de> de::Deserializer<'de> for Deserializer {

@@ -197,6 +197,23 @@ impl<'db> CodeGenerator<'db> {
                 let goal = WitnessGoal::new(trait_, parent_args.clone().unwrap());
                 Some(self.witness_receiver_cs(&goal, &self.function_name(f)))
             }
+            // an impl for an ADT that is another type (`r2cs_fixed`), which is not emitted: the
+            // impl of the trait for that type (`Value::deserialize(d)` of serde-value with
+            // `--serde-json`). Only for the impls without type parameters, of the traits whose
+            // only type parameter is `Self`.
+            hir::ItemContainer::Impl(impl_)
+                if let Some(trait_) = impl_.trait_(db)
+                    && self.is_witness_trait(trait_)
+                    && let Some(fixed) = impl_.self_ty(db).as_adt().and_then(|adt| self.fixed_type_of_adt(adt)) =>
+            {
+                assert!(
+                    parent_args.as_deref().is_none_or(|a| a.is_empty())
+                        && trait_.type_or_const_param_count(db, false) == 0,
+                    "a call into an impl with type parameters for an `r2cs_fixed` ADT"
+                );
+                let goal = WitnessGoal::new(trait_, vec![fixed]);
+                Some(self.witness_receiver_cs(&goal, &self.function_name(f)))
+            }
             hir::ItemContainer::Impl(impl_)
                 if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) =>
             {

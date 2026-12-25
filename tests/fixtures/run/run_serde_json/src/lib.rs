@@ -366,7 +366,7 @@ pub fn test_path_to_error() {
 pub fn test_serde_value() {
     let json = r#"{"name": "com.example.a", "version": "1.0.0", "dependencies": {"b": "1"}}"#;
     let value: serde_value::Value = serde_json::from_str(json).unwrap();
-    let manifest: Manifest = Manifest::deserialize(value.clone()).unwrap();
+    let manifest: Manifest = Manifest::deserialize(value).unwrap();
     assert!(manifest.name == "com.example.a");
     assert!(manifest.version == "1.0.0");
     assert!(manifest.dependencies.len() == 1);
@@ -375,7 +375,8 @@ pub fn test_serde_value() {
 }
 
 // the comparisons of `OrderedFloat`: NaN equals NaN and is greater than the others, and `-0.0`
-// equals `0.0`
+// equals `0.0` (not with `--serde-json`, where a `Value` is the deserializer of r2cs_json)
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_serde_value_floats() {
     use serde_value::Value;
