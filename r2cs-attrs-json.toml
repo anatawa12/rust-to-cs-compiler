@@ -5,6 +5,8 @@
 # that use serde_json's serializer call it.
 
 [serde_core]
+# the messages of the unexpected values, without the formats (a float is written without `.0`)
+"de::{impl Display for Unexpected}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str({self} switch {{ crt_SerdeCore.mod_De.s_Unexpected.v_Bool x => \"boolean `\" + (x.f_0 ? \"true\" : \"false\") + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Unsigned x => \"integer `\" + x.f_0 + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Signed x => \"integer `\" + x.f_0 + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Float x => \"floating point `\" + r2CsRuntime.FmtHelper.Display<double, crt_Core.mod_Fmt.mod_Float.Impl_Core_Fmt_Display_for_f64>(x.f_0) + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Char x => \"character `\" + r2CsRuntime.FmtHelper.Display<Rune, crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_char>(x.f_0) + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Str x => \"string \" + r2CsRuntime.FmtHelper.Debug<RustStr, crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_str>(x.f_0), crt_SerdeCore.mod_De.s_Unexpected.v_Other x => x.f_0.ToString(), crt_SerdeCore.mod_De.s_Unexpected.v_Bytes => \"byte array\", crt_SerdeCore.mod_De.s_Unexpected.v_Unit => \"unit value\", crt_SerdeCore.mod_De.s_Unexpected.v_Option => \"Option value\", crt_SerdeCore.mod_De.s_Unexpected.v_NewtypeStruct => \"newtype struct\", crt_SerdeCore.mod_De.s_Unexpected.v_Seq => \"sequence\", crt_SerdeCore.mod_De.s_Unexpected.v_Map => \"map\", crt_SerdeCore.mod_De.s_Unexpected.v_Enum => \"enum\", crt_SerdeCore.mod_De.s_Unexpected.v_UnitVariant => \"unit variant\", crt_SerdeCore.mod_De.s_Unexpected.v_NewtypeVariant => \"newtype variant\", crt_SerdeCore.mod_De.s_Unexpected.v_TupleVariant => \"tuple variant\", crt_SerdeCore.mod_De.s_Unexpected.v_StructVariant => \"struct variant\", _ => throw null! }}))"']
 "de::Deserializer" = ['r2cs_fixed = "r2cs_json::Deserializer"']
 "de::MapAccess" = ['r2cs_fixed = "r2cs_json::MapAccess"']
 "de::SeqAccess" = ['r2cs_fixed = "r2cs_json::SeqAccess"']
@@ -49,6 +51,13 @@
 "ser::to_writer" = ["r2cs_skip"]
 "ser::to_writer_pretty" = ["r2cs_skip"]
 "value::{impl Display for Value}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {f})"']
+# the errors: r2cs_json's parser gives the message of a syntax error but of an EOF (see its
+# `syntax_error`), so the formats and the categories of the other codes are not needed; the errors
+# of the values are made by r2cs_json, not read back from a message with a position
+"error::{impl Display for ErrorCode}::fmt" = ['r2cs_cs = "{self} switch {{ crt_SerdeJson.mod_Error.s_ErrorCode.v_Message m => {f}.m_WriteStr(m.f_0), crt_SerdeJson.mod_Error.s_ErrorCode.v_Io io => default(crt_Core.mod_Io.mod_Error.Impl_Core_Fmt_Display_for_Error).m_Fmt(io.f_0, {f}), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingList => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a list\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingObject => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing an object\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingString => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a string\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingValue => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a value\")), var code => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(code.GetType().Name)) }}"']
+"error::{impl Error}::classify" = ['r2cs_cs = "{self}.f_err.f_code switch {{ crt_SerdeJson.mod_Error.s_ErrorCode.v_Message => {self}.f_err.f_line == 0 ? crt_SerdeJson.mod_Error.s_Category.v_Data.instance : crt_SerdeJson.mod_Error.s_Category.v_Syntax.instance, crt_SerdeJson.mod_Error.s_ErrorCode.v_Io => crt_SerdeJson.mod_Error.s_Category.v_Io.instance, crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingList or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingObject or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingString or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingValue => crt_SerdeJson.mod_Error.s_Category.v_Eof.instance, _ => crt_SerdeJson.mod_Error.s_Category.v_Syntax.instance }}"']
+"error::make_error" = ['r2cs_cs = "crt_SerdeJson.mod_Error.s_Error.m_Syntax(crt_SerdeJson.mod_Error.s_ErrorCode.v_Message.ctor({msg}.m_AsStr()), 0, 0)"']
+"error::{impl Display for JsonUnexpected}::fmt" = ['r2cs_cs = "{self}.f_0 is crt_SerdeCore.mod_De.s_Unexpected.v_Unit ? {formatter}.m_WriteStr(r2CsRuntime.Helpers.Str(\"null\")) : default(crt_SerdeCore.mod_De.Impl_Core_Fmt_Display_for_Unexpected).m_Fmt({self}.f_0, {formatter})"']
 # `Value` and `Map` from and to the JSON tree, without the visitor and the serialization of the parts
 "value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonValue()"']
 "map::{impl Deserialize for Map<String, Value>}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonMap()"']
@@ -110,9 +119,11 @@
 "de::{impl Visitor for CaptureKey<X>}" = ["r2cs_skip"]
 "de::{impl DeserializeSeed for TrackedSeed<X>}" = ["r2cs_skip"]
 # the path of the error is empty (TODO: the reader knows it): its formats, without those of the
-# segments
+# segments, and the error is written as the original
 "path::{impl Display for Path}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str(\".\"))"']
 "path::{impl Debug for Path}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Path {{ segments: [] }}\"))"']
+"path::{impl Display for Segment}" = ["r2cs_skip"]
+"{impl Display for Error<E>}::fmt" = ['r2cs_cs = "default(W_E_Display).m_Fmt({self}.f_original, {f})"']
 "de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer}) switch {{ crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Ok {{ f_0: var ok }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Ok.ctor(ok), crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Err {{ f_0: var err }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Err.ctor(new crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>() {{ f_path = crt_SerdePathToError.s_Track.m_New().m_Path(), f_original = err }}), _ => throw null! }}"']
 
 [vrc_get_vpm]
