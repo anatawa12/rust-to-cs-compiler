@@ -38,9 +38,12 @@ pub fn transpile(name: &str, dir: &Path) -> Output {
 }
 
 /// Transpiles the fixture crate, which may have errors: the transpiler then exits with 1, but
-/// it does not crash (panic: 101).
+/// it does not crash (panic: 101). The lines of `transpiler-args` in the crate, if any, are more
+/// arguments (`--serde-json`).
 pub fn transpile_with_errors(name: &str, dir: &Path) -> Output {
+    let args = std::fs::read_to_string(dir.join("transpiler-args")).unwrap_or_default();
     let output = Command::new(env!("CARGO_BIN_EXE_rust-to-cs-compiler"))
+        .args(args.lines().map(str::trim).filter(|l| !l.is_empty()))
         .arg(format!(
             "--manifest-path={}",
             dir.join("Cargo.toml").display()

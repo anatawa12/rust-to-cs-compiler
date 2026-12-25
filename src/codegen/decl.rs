@@ -654,9 +654,9 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
-        // `deserialize` of `#[derive(Deserialize)]` of a struct, with the deserializer fixed
+        // `deserialize` of `#[derive(Deserialize)]`, with the deserializer fixed
         if let Some(impl_) = impl_ctx
-            && self.try_emit_derived_struct_deserialize(out, f, impl_, cs_type)
+            && self.try_emit_derived_deserialize(out, f, impl_, cs_type)
         {
             return;
         }

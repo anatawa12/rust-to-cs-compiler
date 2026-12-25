@@ -24,3 +24,15 @@ pub fn macro_call_discriminator(db: &dyn HirDatabase, file: hir::HirFileId) -> O
 pub fn is_derive_macro_file(db: &dyn HirDatabase, file: hir::HirFileId) -> bool {
     file.macro_file().is_some_and(|call| matches!(call.loc(db).kind, hir_expand::MacroCallKind::Derive { .. }))
 }
+
+/// The display name of the crate of the derive macro that the file is expanded from
+/// (`serde_derive` for `#[derive(Deserialize)]` of serde).
+pub fn derive_macro_crate_name(db: &dyn HirDatabase, file: hir::HirFileId) -> Option<String> {
+    let call = file.macro_file()?;
+    let loc = call.loc(db);
+    if !matches!(loc.kind, hir_expand::MacroCallKind::Derive { .. }) {
+        return None;
+    }
+    let krate = hir::Crate::from(loc.def.krate);
+    Some(krate.display_name(db)?.to_string())
+}

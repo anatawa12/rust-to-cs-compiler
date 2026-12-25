@@ -265,6 +265,101 @@ impl Deserializer {
     }
 }
 
+/// The variant of an enum that the transpiler reads for `#[derive(Deserialize)]` (see `Fields`).
+pub struct Variant {
+    index: u32,
+    value: Option<Node>,
+    dedup: bool,
+}
+
+/// The elements of a tuple struct that the transpiler reads for `#[derive(Deserialize)]` (see
+/// `Fields`), last first.
+pub struct Elements {
+    items: Vec<Node>,
+    dedup: bool,
+}
+
+struct ExpectedTuple(&'static str, usize);
+
+impl de::Expected for ExpectedTuple {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
+        formatter.write_str("tuple struct ")?;
+        formatter.write_str(self.0)?;
+        formatter.write_str(" with ")?;
+        core::fmt::Display::fmt(&self.1, formatter)?;
+        formatter.write_str(if self.1 == 1 { " element" } else { " elements" })
+    }
+}
+
+impl Deserializer {
+    /// The variant of an externally tagged enum: a string, or an object of one entry. `names` are
+    /// the names of the variants with their aliases (also those of the error of an unknown one, as
+    /// serde_derive's `VARIANTS`), `indexes` the index of the variant of each, and `other` the
+    /// variant of the unknown ones (`#[serde(other)]`), `u32::MAX` for none.
+    pub fn variant(self, names: &'static [&'static str], indexes: &'static [u32], other: u32) -> Result<Variant, Error> {
+        let dedup = self.dedup;
+        let (name, value) = match self.kind {
+            Kind::Node(Node::String(name)) | Kind::Key(name) => (name, None),
+            Kind::Node(Node::Object(mut entries)) if entries.len() == 1 => {
+                let (name, value) = entries.pop().unwrap();
+                (name, Some(value))
+            }
+            Kind::Node(Node::Object(_)) => return Err(Error::invalid_value(Unexpected::Map, &"map with a single key")),
+            Kind::Node(node) => return Err(Error::invalid_type(node.unexpected(), &"string or map")),
+            Kind::Missing(field) => return Err(Error::missing_field(field)),
+            Kind::Failed(e) => return Err(e),
+        };
+        let index = match names.iter().position(|n| *n == name) {
+            Some(position) => indexes[position],
+            None if other != u32::MAX => other,
+            None => return Err(Error::unknown_variant(&name, names)),
+        };
+        Ok(Variant { index, value, dedup })
+    }
+
+    /// The elements of the array of a tuple struct of the name and the number of fields.
+    pub fn elements(self, name: &'static str, len: usize) -> Result<Elements, Error> {
+        let dedup = self.dedup;
+        match self.kind {
+            Kind::Node(Node::Array(mut items)) => {
+                if items.len() != len {
+                    return Err(Error::invalid_length(items.len(), &ExpectedTuple(name, len)));
+                }
+                items.reverse();
+                Ok(Elements { items, dedup })
+            }
+            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &ExpectedTuple(name, len))),
+            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &ExpectedTuple(name, len))),
+            Kind::Missing(field) => Err(Error::missing_field(field)),
+            Kind::Failed(e) => Err(e),
+        }
+    }
+}
+
+impl Variant {
+    /// The index of the variant in the enum.
+    pub fn index(&self) -> u32 {
+        self.index
+    }
+
+    /// The value of a unit variant: none, or null.
+    pub fn unit(self) -> Result<(), Error> {
+        de::VariantAccess::unit_variant(VariantAccess { value: self.value, dedup: self.dedup })
+    }
+
+    /// The deserializer of the value of a newtype variant.
+    pub fn value(self) -> Result<Deserializer, Error> {
+        VariantAccess { value: self.value, dedup: self.dedup }.deserializer("newtype variant")
+    }
+}
+
+impl Elements {
+    /// The deserializer of the next element (`elements` checked the number).
+    pub fn next(&mut self) -> Deserializer {
+        Deserializer::new(Kind::Node(self.items.pop().unwrap()), self.dedup)
+    }
+}
+
 impl Fields {
     /// Whether the object has an entry of the field, with one of the names.
     pub fn contains(&self, names: &'static [&'static str]) -> bool {

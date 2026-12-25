@@ -1,14 +1,19 @@
-//! `deserialize` of `#[derive(Deserialize)]` of a struct, written by the transpiler when the input
-//! of serde is fixed to `r2cs_json` (`--serde-json`; see `fixed`), in place of serde_derive's
-//! expansion: it reads the object with `r2cs_json::Deserializer::fields` and each field with the
-//! `Deserialize` impl of its type, without the visitor, the identifiers and the wrappers of the
-//! expansion (which are then not reached, and the tree shaking of PostProcess removes them).
+//! `deserialize` of `#[derive(Deserialize)]` (serde_derive), written by the transpiler when the
+//! input of serde is fixed to `r2cs_json` (`--serde-json`; see `fixed`), in place of serde_derive's
+//! expansion, without the visitor, the identifiers and the wrappers of the expansion (which are then
+//! not reached, and the tree shaking of PostProcess removes them):
+//! - a struct with named fields reads the object with `r2cs_json::Deserializer::fields`, and each
+//!   field with the `Deserialize` impl of its type or its `deserialize_with` function. One `flatten`
+//!   field reads the entries that the other fields did not take.
+//! - a tuple struct of one field reads the field (a newtype struct), of more the elements of an
+//!   array (`Deserializer::elements`).
+//! - an enum is externally tagged (`Deserializer::variant`), with unit and newtype variants.
 //!
-//! The serde attributes are read from the source. A struct with an attribute that is not here
-//! (a container `default`, `rename(deserialize = ..)`, more than one `flatten`, ..), with type
-//! parameters, or with a `deserialize_with` / `default` function that takes another type parameter
-//! than the deserializer and the value keeps the expansion. One `flatten` field reads the entries
-//! that the other fields did not take.
+//! The serde attributes are read from the source. Every derive that this does not cover (another
+//! attribute, an enum representation or kind of variant, type parameters, a `deserialize_with` /
+//! `default` function that takes another type parameter than the deserializer and the value) is
+//! reported as `r2cs_unsupported_serde_derive`, not transpiled from the expansion: that would bring
+//! back the visitor and the identifiers, much larger.
 //! The differences from serde_derive: the fields are read in the order of the struct, not of the
 //! object (the first error is of the first field), a missing field with `deserialize_with`
 //! (without `default`) is given to the function as a missing field, and a duplicate field is an
@@ -16,6 +21,7 @@
 //! ignores it too).
 
 use crate::codegen::CodeGenerator;
+use crate::codegen::constructable::{Constructable, ConstructableDef};
 use crate::codegen::output::Code;
 use crate::codegen::witness::WitnessGoal;
 use hir::db::HirDatabase;
@@ -43,11 +49,26 @@ enum DefaultValue {
     Function(hir::Function),
 }
 
+/// How a variant is read.
+struct VariantPlan {
+    variant: hir::EnumVariant,
+    /// The names: that of the variant, then the aliases. Empty if skipped.
+    names: Vec<String>,
+    /// A newtype variant (else a unit variant).
+    newtype: bool,
+}
+
 enum Shape {
     Named { name: String, fields: Vec<FieldPlan>, deny_unknown: bool },
     /// A struct of one field, read as the field (serde's newtype struct).
-    Newtype,
+    Newtype { with: Option<hir::Function> },
+    /// A tuple struct of more than one field, read from an array.
+    Tuple { name: String },
+    /// An externally tagged enum. `other` is the variant of the unknown names.
+    Enum { variants: Vec<VariantPlan>, other: Option<u32> },
 }
+
+type Unsupported = String;
 
 /// The `key` or `key = "value"` items of the `#[serde(..)]` attributes, or None if one is of
 /// another form (`rename(deserialize = "..")`).
@@ -139,8 +160,37 @@ fn rename_field(rule: &str, field: &str) -> Option<String> {
     })
 }
 
-/// Whether the impl is that of `#[derive(Deserialize)]` of a struct.
-fn derived_struct(impl_: hir::Impl, db: &dyn HirDatabase) -> Option<hir::Struct> {
+/// The variant name under `rename_all` (serde_derive's `RenameRule::apply_to_variant`).
+fn rename_variant(rule: &str, variant: &str) -> Option<String> {
+    let snake = || {
+        let mut out = String::new();
+        for (i, c) in variant.char_indices() {
+            if i > 0 && c.is_uppercase() {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        }
+        out
+    };
+    Some(match rule {
+        "PascalCase" => variant.to_string(),
+        "lowercase" => variant.to_ascii_lowercase(),
+        "UPPERCASE" => variant.to_ascii_uppercase(),
+        "camelCase" => {
+            let mut chars = variant.chars();
+            chars.next().map(|c| c.to_lowercase().chain(chars).collect()).unwrap_or_default()
+        }
+        "snake_case" => snake(),
+        "SCREAMING_SNAKE_CASE" => snake().to_ascii_uppercase(),
+        "kebab-case" => snake().replace('_', "-"),
+        "SCREAMING-KEBAB-CASE" => snake().to_ascii_uppercase().replace('_', "-"),
+        _ => return None,
+    })
+}
+
+/// The ADT of the impl, if it is that of `#[derive(Deserialize)]` of serde_derive (not an impl in
+/// the expansion, of `__Field` or `__DeserializeWith`).
+fn derived_adt(impl_: hir::Impl, db: &dyn HirDatabase) -> Option<hir::Adt> {
     let trait_ = impl_.trait_(db)?;
     if trait_.name(db).as_str() != "Deserialize"
         || trait_.krate(db).display_name(db).is_none_or(|n| n.as_str() != "serde_core")
@@ -148,58 +198,80 @@ fn derived_struct(impl_: hir::Impl, db: &dyn HirDatabase) -> Option<hir::Struct>
         return None;
     }
     let source = hir::HasSource::source(impl_, db)?;
-    if !ra_internal::is_derive_macro_file(db, source.file_id) {
+    if ra_internal::derive_macro_crate_name(db, source.file_id).is_none_or(|n| n != "serde_derive") {
         return None;
     }
-    let hir::Adt::Struct(s) = impl_.self_ty(db).as_adt()? else { return None };
-    // not a struct of the expansion (`__DeserializeWith`)
-    let adt_source = hir::HasSource::source(s, db)?;
-    if ra_internal::is_derive_macro_file(db, adt_source.file_id) {
-        return None;
+    let adt = impl_.self_ty(db).as_adt()?;
+    let adt_source = match adt {
+        hir::Adt::Struct(s) => hir::HasSource::source(s, db)?.file_id,
+        hir::Adt::Enum(e) => hir::HasSource::source(e, db)?.file_id,
+        hir::Adt::Union(u) => hir::HasSource::source(u, db)?.file_id,
+    };
+    (!ra_internal::is_derive_macro_file(db, adt_source)).then_some(adt)
+}
+
+/// The items of the `#[serde(..)]` attributes, or the error for a form that is not `key` or
+/// `key = "value"`.
+fn items_of(attrs: impl Iterator<Item = ast::Attr>, of: &str) -> Result<Vec<(String, Option<String>)>, Unsupported> {
+    serde_items(attrs).ok_or_else(|| format!("a `#[serde(..)]` of {of} that is not `key` or `key = \"value\"`"))
+}
+
+fn unsupported_attr(key: &str, value: &Option<String>, of: &str) -> Unsupported {
+    match value {
+        Some(value) => format!("`#[serde({key} = \"{value}\")]` of {of}"),
+        None => format!("`#[serde({key})]` of {of}"),
     }
-    Some(s)
+}
+
+/// Whether the item of a field is one of the serialization, which does not change the reading.
+fn is_serialization_item(key: &str, value: &Option<String>) -> bool {
+    matches!((key, value), ("skip_serializing", None) | ("skip_serializing_if" | "serialize_with", Some(_)))
 }
 
 impl<'db> CodeGenerator<'db> {
-    /// The plan of `deserialize` of `#[derive(Deserialize)]` of a struct, if the transpiler writes
-    /// it (see the module documentation).
-    fn derived_struct_plan(&self, f: hir::Function, impl_: hir::Impl) -> Option<(hir::Struct, Shape)> {
+    /// The plan of `deserialize` of `#[derive(Deserialize)]`, if the transpiler writes it (see the
+    /// module documentation): None if the function is not one, the error if it is not covered.
+    fn derived_plan(&self, f: hir::Function, impl_: hir::Impl) -> Option<(hir::Adt, Result<Shape, Unsupported>)> {
         let db = self.db;
         if f.name(db).as_str() != "deserialize" || self.fixed_type_of_trait(impl_.trait_(db)?).is_some() {
             return None;
         }
         // only with the deserializer fixed: `deserialize` takes r2cs_json's
         self.fixed_input_deserializer()?;
-        let s = derived_struct(impl_, db)?;
-        if !hir::GenericDef::from(hir::Adt::Struct(s)).type_or_const_params(db).is_empty() {
-            return None;
-        }
+        let adt = derived_adt(impl_, db)?;
+        let plan = if !hir::GenericDef::from(adt).type_or_const_params(db).is_empty() {
+            Err("a type with type parameters".to_string())
+        } else {
+            match adt {
+                hir::Adt::Struct(s) => self.struct_plan(s),
+                hir::Adt::Enum(e) => self.enum_plan(e),
+                hir::Adt::Union(_) => Err("a union".to_string()),
+            }
+        };
+        Some((adt, plan))
+    }
+
+    fn struct_plan(&self, s: hir::Struct) -> Result<Shape, Unsupported> {
+        let db = self.db;
         let sema = hir::Semantics::new_dyn(db);
-        let source = sema.source(s)?;
+        let source = sema.source(s).ok_or("a struct without source")?;
         let mut name = s.name(db).as_str().to_string();
         let mut rename_all = None;
         let mut deny_unknown = false;
-        for (key, value) in serde_items(source.value.attrs())? {
-            match (key.as_str(), value) {
-                ("rename", Some(value)) => name = value,
-                ("rename_all", Some(value)) => rename_all = Some(value),
+        for (key, value) in items_of(source.value.attrs(), "the struct")? {
+            match (key.as_str(), &value) {
+                ("rename", Some(value)) => name = value.clone(),
+                ("rename_all", Some(value)) => rename_all = Some(value.clone()),
                 ("deny_unknown_fields", None) => deny_unknown = true,
                 // of the serialization
-                ("rename_all_fields" | "into", Some(_)) => {}
-                _ => return None,
+                ("into", Some(_)) => {}
+                _ => return Err(unsupported_attr(&key, &value, "a struct")),
             }
         }
-        let fields = s.fields(db);
-        if s.kind(db) == hir::StructKind::Tuple {
-            return (fields.len() == 1 && rename_all.is_none() && !deny_unknown).then_some((s, Shape::Newtype));
-        }
-        if s.kind(db) != hir::StructKind::Record {
-            return None;
-        }
-        let scope = sema.scope(source.value.syntax())?;
+        let scope = sema.scope(source.value.syntax()).ok_or("a struct without scope")?;
         // a function of a module (a function in a body is not found from a struct that a macro
         // declared in it: then the name is looked up in the module of the struct)
-        let resolve_fn = |path: &str| -> Option<hir::Function> {
+        let resolve_fn = |path: &str, ty: &hir::Type<'db>| -> Result<hir::Function, Unsupported> {
             let found = match scope.speculative_resolve(&syntax::ast::make::path_from_text(path)) {
                 Some(hir::PathResolution::Def(hir::ModuleDef::Function(f))) => Some(f),
                 Some(_) => None,
@@ -207,58 +279,148 @@ impl<'db> CodeGenerator<'db> {
                     hir::ModuleDef::Function(f) if f.name(db).as_str() == path => Some(f),
                     _ => None,
                 }),
-            }?;
-            matches!(found.container(db), hir::ItemContainer::Module(_)).then_some(found)
+            };
+            let found = found
+                .filter(|f| matches!(f.container(db), hir::ItemContainer::Module(_)))
+                .ok_or_else(|| format!("`{path}`, not found as a function of a module"))?;
+            // it takes the field type for its type parameter of the value
+            match self.generic_function_cs(found, ty) {
+                Some(_) => Ok(found),
+                None => Err(format!("`{path}`, with a type parameter of another than the deserializer and the value")),
+            }
         };
-        let default_trait = || match scope.speculative_resolve(&syntax::ast::make::path_from_text("::core::default::Default"))? {
-            hir::PathResolution::Def(hir::ModuleDef::Trait(t)) => Some(t),
-            _ => None,
+        let default_trait = || match scope.speculative_resolve(&syntax::ast::make::path_from_text("::core::default::Default")) {
+            Some(hir::PathResolution::Def(hir::ModuleDef::Trait(t))) => Ok(t),
+            _ => Err("`Default`, not found".to_string()),
         };
+        let fields = s.fields(db);
+        if s.kind(db) == hir::StructKind::Tuple {
+            if rename_all.is_some() || deny_unknown {
+                return Err("`rename_all` or `deny_unknown_fields` of a tuple struct".to_string());
+            }
+            let mut with = None;
+            for &field in &fields {
+                let source = sema.source(field).ok_or("a field without source")?;
+                let hir::FieldSource::Pos(field_source) = source.value else { return Err("a tuple field".to_string()) };
+                for (key, value) in items_of(field_source.attrs(), "a field")? {
+                    match (key.as_str(), &value) {
+                        _ if is_serialization_item(&key, &value) => {}
+                        ("deserialize_with", Some(path)) if fields.len() == 1 => with = Some(resolve_fn(path, &field.ty(db))?),
+                        ("with", Some(path)) if fields.len() == 1 => {
+                            with = Some(resolve_fn(&format!("{path}::deserialize"), &field.ty(db))?)
+                        }
+                        _ => return Err(unsupported_attr(&key, &value, "a field of a tuple struct")),
+                    }
+                }
+            }
+            return Ok(match fields.len() {
+                1 => Shape::Newtype { with },
+                _ => Shape::Tuple { name },
+            });
+        }
+        if s.kind(db) != hir::StructKind::Record {
+            return Err("a unit struct".to_string());
+        }
         let mut plans = Vec::new();
         for field in fields {
-            let hir::FieldSource::Named(field_source) = sema.source(field)?.value else { return None };
+            let source = sema.source(field).ok_or("a field without source")?;
+            let hir::FieldSource::Named(field_source) = source.value else { return Err("a named field".to_string()) };
             let field_name = field.name(db).as_str().to_string();
             let mut names = vec![match &rename_all {
-                Some(rule) => rename_field(rule, &field_name)?,
+                Some(rule) => rename_field(rule, &field_name).ok_or_else(|| format!("`rename_all = \"{rule}\"`"))?,
                 None => field_name,
             }];
+            let ty = field.ty(db);
             let (mut with, mut default, mut skip, mut flatten) = (None, None, false, false);
-            for (key, value) in serde_items(field_source.attrs())? {
-                match (key.as_str(), value) {
-                    ("rename", Some(value)) => names[0] = value,
-                    ("alias", Some(value)) => names.push(value),
+            for (key, value) in items_of(field_source.attrs(), "a field")? {
+                match (key.as_str(), &value) {
+                    _ if is_serialization_item(&key, &value) => {}
+                    ("rename", Some(value)) => names[0] = value.clone(),
+                    ("alias", Some(value)) => names.push(value.clone()),
                     ("default", None) => default = Some(DefaultValue::Trait(default_trait()?)),
-                    ("default", Some(path)) => default = Some(DefaultValue::Function(resolve_fn(&path)?)),
-                    ("deserialize_with", Some(path)) => with = Some(resolve_fn(&path)?),
-                    ("with", Some(path)) => with = Some(resolve_fn(&format!("{path}::deserialize"))?),
+                    ("default", Some(path)) => default = Some(DefaultValue::Function(resolve_fn(path, &ty)?)),
+                    ("deserialize_with", Some(path)) => with = Some(resolve_fn(path, &ty)?),
+                    ("with", Some(path)) => with = Some(resolve_fn(&format!("{path}::deserialize"), &ty)?),
                     ("skip" | "skip_deserializing", None) => skip = true,
                     ("flatten", None) => flatten = true,
-                    // of the serialization
-                    ("skip_serializing", None) | ("skip_serializing_if" | "serialize_with", Some(_)) => {}
-                    _ => return None,
+                    _ => return Err(unsupported_attr(&key, &value, "a field")),
                 }
             }
             if skip {
                 names.clear();
                 default.get_or_insert(DefaultValue::Trait(default_trait()?));
             }
-            // the functions take the field type for their type parameter of the value
-            let ty = field.ty(db);
-            if with.is_some_and(|f| self.generic_function_cs(f, &ty).is_none())
-                || matches!(default, Some(DefaultValue::Function(f)) if self.generic_function_cs(f, &ty).is_none())
-            {
-                return None;
-            }
             plans.push(FieldPlan { field, names, with, default, flatten });
         }
         // one flatten field, without the other attributes (the others are read first)
         let flatten = plans.iter().filter(|plan| plan.flatten).collect::<Vec<_>>();
-        if flatten.len() > 1
-            || (flatten.first()).is_some_and(|plan| plan.with.is_some() || plan.default.is_some() || deny_unknown)
-        {
-            return None;
+        if flatten.len() > 1 {
+            return Err("more than one `flatten` field".to_string());
         }
-        Some((s, Shape::Named { name, fields: plans, deny_unknown }))
+        if (flatten.first()).is_some_and(|plan| plan.with.is_some() || plan.default.is_some() || deny_unknown) {
+            return Err("a `flatten` field with `default` or `deserialize_with`, or with `deny_unknown_fields`".to_string());
+        }
+        Ok(Shape::Named { name, fields: plans, deny_unknown })
+    }
+
+    fn enum_plan(&self, e: hir::Enum) -> Result<Shape, Unsupported> {
+        let db = self.db;
+        let sema = hir::Semantics::new_dyn(db);
+        let source = sema.source(e).ok_or("an enum without source")?;
+        let mut rename_all = None;
+        for (key, value) in items_of(source.value.attrs(), "the enum")? {
+            match (key.as_str(), &value) {
+                // the name is not in the errors of an externally tagged enum
+                ("rename", Some(_)) | ("into", Some(_)) => {}
+                ("rename_all", Some(value)) => rename_all = Some(value.clone()),
+                _ => return Err(unsupported_attr(&key, &value, "an enum")),
+            }
+        }
+        let mut variants = Vec::new();
+        let mut other = None;
+        for (index, variant) in e.variants(db).into_iter().enumerate() {
+            let variant_source = sema.source(variant).ok_or("a variant without source")?;
+            let variant_name = variant.name(db).as_str().to_string();
+            let mut names = vec![match &rename_all {
+                Some(rule) => rename_variant(rule, &variant_name).ok_or_else(|| format!("`rename_all = \"{rule}\"`"))?,
+                None => variant_name,
+            }];
+            let mut skip = false;
+            for (key, value) in items_of(variant_source.value.attrs(), "a variant")? {
+                match (key.as_str(), &value) {
+                    ("rename", Some(value)) => names[0] = value.clone(),
+                    ("alias", Some(value)) => names.push(value.clone()),
+                    ("skip" | "skip_deserializing", None) => skip = true,
+                    ("other", None) => other = Some(index as u32),
+                    ("skip_serializing", None) | ("serialize_with", Some(_)) => {}
+                    _ => return Err(unsupported_attr(&key, &value, "a variant")),
+                }
+            }
+            let fields = variant.fields(db);
+            let newtype = match variant.kind(db) {
+                hir::StructKind::Unit => false,
+                hir::StructKind::Tuple if fields.len() == 1 => true,
+                _ => return Err("a tuple variant of more than one field, or a struct variant".to_string()),
+            };
+            if newtype {
+                let Some(ast::FieldList::TupleFieldList(list)) = variant_source.value.field_list() else {
+                    return Err("a newtype variant".to_string());
+                };
+                for field in list.fields() {
+                    if let Some((key, value)) = items_of(field.attrs(), "a field")?.into_iter().find(|(k, v)| !is_serialization_item(k, v)) {
+                        return Err(unsupported_attr(&key, &value, "a field of a variant"));
+                    }
+                }
+                if other == Some(index as u32) {
+                    return Err("`other` of a newtype variant".to_string());
+                }
+            }
+            if skip {
+                names.clear();
+            }
+            variants.push(VariantPlan { variant, names, newtype });
+        }
+        Ok(Shape::Enum { variants, other })
     }
 
     /// The C# path of a function of a module with its type arguments: the deserializer for a type
@@ -304,9 +466,9 @@ impl<'db> CodeGenerator<'db> {
         self.fixed_type_of_trait(trait_)
     }
 
-    /// Emits `deserialize` of `#[derive(Deserialize)]` of a struct, if the transpiler writes it
-    /// (see the module documentation).
-    pub fn try_emit_derived_struct_deserialize(
+    /// Emits `deserialize` of `#[derive(Deserialize)]`, if the transpiler writes it (see the module
+    /// documentation), or reports it as unsupported.
+    pub fn try_emit_derived_deserialize(
         &self,
         out: &mut Code,
         f: hir::Function,
@@ -314,10 +476,36 @@ impl<'db> CodeGenerator<'db> {
         cs_type: super::decl::CsFunctionType,
     ) -> bool {
         let db = self.db;
-        let Some((s, shape)) = self.derived_struct_plan(f, impl_) else { return false };
+        let Some((adt, plan)) = self.derived_plan(f, impl_) else { return false };
         let Some(deserialize) = impl_.trait_(db) else { return false };
+        let shape = match plan {
+            Ok(shape) => shape,
+            Err(reason) => {
+                let location = match adt {
+                    hir::Adt::Struct(s) => hir::HasSource::source(s, db).map(|s| s.map(|n| n.syntax().text_range())),
+                    hir::Adt::Enum(e) => hir::HasSource::source(e, db).map(|s| s.map(|n| n.syntax().text_range())),
+                    hir::Adt::Union(u) => hir::HasSource::source(u, db).map(|s| s.map(|n| n.syntax().text_range())),
+                };
+                let location = match location {
+                    Some(range) => self.eir_sem.location(&range),
+                    None => adt.name(db).as_str().to_string(),
+                };
+                crate::codegen::diagnostics::error(
+                    "r2cs_unsupported_serde_derive",
+                    format!("`#[derive(Deserialize)]` of {} with --serde-json: {reason}", adt.name(db).as_str()),
+                    location,
+                );
+                self.emit_function_signature(out, f, "", cs_type, None);
+                out.wln("");
+                out.indent();
+                out.wln("=> throw r2cs_unsupported_serde_derive;");
+                out.dedent();
+                out.blank_line();
+                return true;
+            }
+        };
         let result = self.rust_type_to_cs(&f.ret_ty(db));
-        let self_cs = self.rust_type_to_cs(&hir::Adt::Struct(s).ty(db));
+        let self_cs = self.rust_type_to_cs(&adt.ty(db));
         let [deserializer] = self.param_names_cs(f).try_into().unwrap_or_else(|_| panic!("deserialize takes one parameter"));
         let read = |ty: &hir::Type<'db>, with: Option<hir::Function>, value: &str| match with {
             Some(with) => format!("{}({value})", self.generic_function_cs(with, ty).unwrap()),
@@ -327,27 +515,97 @@ impl<'db> CodeGenerator<'db> {
             ),
         };
         let err = format!("return {result}.v_Err.ctor(l_e);");
+        let literals = |names: &mut dyn Iterator<Item = &String>| names.map(|n| self.string_literal(n)).collect::<Vec<_>>().join(", ");
         match shape {
-            Shape::Newtype => {
+            Shape::Newtype { with } => {
+                let hir::Adt::Struct(s) = adt else { unreachable!() };
                 let field = s.fields(db)[0];
                 self.emit_function_signature(out, f, "", cs_type, None);
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
                     "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v, out var l_e)) {err}",
-                    read(&field.ty(db), None, &deserializer)
+                    read(&field.ty(db), with, &deserializer)
                 ));
                 out.wln(format!("return {result}.v_Ok.ctor({self_cs}.ctor(l_v));"));
                 out.close_brace();
             }
+            Shape::Tuple { name } => {
+                let hir::Adt::Struct(s) = adt else { unreachable!() };
+                let fields = s.fields(db);
+                self.emit_function_signature(out, f, "", cs_type, None);
+                out.wln("");
+                out.open_brace();
+                out.wln(format!(
+                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Elements({}, (nuint){}), out var l_elements, out var l_e)) {err}",
+                    self.string_literal(&name),
+                    fields.len()
+                ));
+                let mut args = Vec::new();
+                for (i, field) in fields.iter().enumerate() {
+                    out.wln(format!(
+                        "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v{i}, out l_e)) {err}",
+                        read(&field.ty(db), None, "l_elements.m_Next()")
+                    ));
+                    args.push(format!("l_v{i}"));
+                }
+                out.wln(format!("return {result}.v_Ok.ctor({self_cs}.ctor({}));", args.join(", ")));
+                out.close_brace();
+            }
+            Shape::Enum { variants, other } => {
+                let names = literals(&mut variants.iter().flat_map(|v| &v.names));
+                let indexes = (variants.iter().enumerate())
+                    .flat_map(|(i, v)| v.names.iter().map(move |_| format!("{i}u")))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                out.wln(format!("private static readonly Slice<RustStr> s_names = new RustStr[] {{ {names} }};"));
+                out.wln(format!("private static readonly Slice<uint> s_indexes = new uint[] {{ {indexes} }};"));
+                self.emit_function_signature(out, f, "", cs_type, None);
+                out.wln("");
+                out.open_brace();
+                out.wln(format!(
+                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Variant(s_names, s_indexes, {}u), out var l_variant, out var l_e)) {err}",
+                    other.unwrap_or(u32::MAX)
+                ));
+                out.wln("switch (l_variant.m_Index())");
+                out.open_brace();
+                for (i, plan) in variants.iter().enumerate() {
+                    // a skipped variant is not read, but is `other`
+                    if plan.names.is_empty() && other != Some(i as u32) {
+                        continue;
+                    }
+                    let name = self.constructable_name_cs(&Constructable::new(ConstructableDef::EnumVariant(plan.variant), vec![]));
+                    out.wln(format!("case {i}:"));
+                    out.open_brace();
+                    if plan.newtype {
+                        out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_variant.m_Value(), out var l_d, out l_e)) {err}"));
+                        out.wln(format!(
+                            "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v, out l_e)) {err}",
+                            read(&plan.variant.fields(db)[0].ty(db), None, "l_d")
+                        ));
+                        out.wln(format!("return {result}.v_Ok.ctor({name}.ctor(l_v));"));
+                    } else {
+                        out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_variant.m_Unit(), out _, out l_e)) {err}"));
+                        out.wln(format!("return {result}.v_Ok.ctor({name}.instance);"));
+                    }
+                    out.close_brace();
+                }
+                out.wln("default:");
+                out.indent();
+                out.wln("throw new PanicException(\"internal error: entered unreachable code\");");
+                out.dedent();
+                out.close_brace();
+                out.close_brace();
+            }
             Shape::Named { name, fields, deny_unknown } => {
+                let hir::Adt::Struct(_) = adt else { unreachable!() };
                 for (i, plan) in fields.iter().enumerate().filter(|(_, plan)| !plan.names.is_empty() && !plan.flatten) {
-                    let names = plan.names.iter().map(|n| self.string_literal(n)).collect::<Vec<_>>().join(", ");
+                    let names = literals(&mut plan.names.iter());
                     out.wln(format!("private static readonly Slice<RustStr> s_names_{i} = new RustStr[] {{ {names} }};"));
                 }
                 if deny_unknown {
-                    let all = (fields.iter().flat_map(|plan| &plan.names)).map(|n| self.string_literal(n)).collect::<Vec<_>>();
-                    out.wln(format!("private static readonly Slice<RustStr> s_names = new RustStr[] {{ {} }};", all.join(", ")));
+                    let all = literals(&mut fields.iter().flat_map(|plan| &plan.names));
+                    out.wln(format!("private static readonly Slice<RustStr> s_names = new RustStr[] {{ {all} }};"));
                 }
                 self.emit_function_signature(out, f, "", cs_type, None);
                 out.wln("");
@@ -368,7 +626,7 @@ impl<'db> CodeGenerator<'db> {
                         DefaultValue::Trait(trait_) => {
                             format!("default({}).m_Default()", self.witness_cs(&WitnessGoal::new(*trait_, vec![ty.clone()])))
                         }
-                        DefaultValue::Function(f) => format!("{}.{}()", self.module_class_cs(f.module(db)), self.function_name(*f)),
+                        DefaultValue::Function(f) => format!("{}()", self.generic_function_cs(*f, &ty).unwrap()),
                     });
                     let value = match plan.flatten {
                         true => read(&ty, None, "l_fields.m_Rest()"),
