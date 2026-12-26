@@ -22,6 +22,8 @@ sealed class Options
 
     public bool TreeShake { get; private set; }
 
+    public bool MergeLocals { get; private set; }
+
     public bool Rename { get; private set; }
 
     public bool StripConstraints { get; private set; }
@@ -54,6 +56,9 @@ sealed class Options
                     break;
                 case "--drop-witness-init":
                     options.DropWitnessInit = true;
+                    break;
+                case "--merge-locals":
+                    options.MergeLocals = true;
                     break;
                 case "--tree-shake":
                     options.TreeShake = true;

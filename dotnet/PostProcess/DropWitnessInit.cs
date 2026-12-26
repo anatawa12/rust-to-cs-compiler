@@ -51,7 +51,7 @@ sealed class DropWitnessInit : IPass
         return removed;
     }
 
-    static bool IsWitness(TypeReference type)
+    internal static bool IsWitness(TypeReference type)
     {
         if (type is GenericParameter parameter)
             return parameter.HasNotNullableValueTypeConstraint && parameter.Name.StartsWith("W_");

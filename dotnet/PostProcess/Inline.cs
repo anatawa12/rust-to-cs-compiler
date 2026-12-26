@@ -586,7 +586,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     }
 
     // the depth of the evaluation stack before each instruction, or null if it cannot be followed
-    static Dictionary<Instruction, int>? StackDepths(MethodDefinition method)
+    internal static Dictionary<Instruction, int>? StackDepths(MethodDefinition method)
     {
         var body = method.Body;
         var depths = new Dictionary<Instruction, int>();
@@ -632,7 +632,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         return depths;
     }
 
-    static int Pops(MethodDefinition method, Instruction instruction, int depth)
+    internal static int Pops(MethodDefinition method, Instruction instruction, int depth)
     {
         var opcode = instruction.OpCode;
         switch (opcode.Code)
