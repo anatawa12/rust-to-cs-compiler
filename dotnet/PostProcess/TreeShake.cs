@@ -216,14 +216,14 @@ sealed class TreeShake(IReadOnlyCollection<string> rootNamespaces) : IPass
     // The signature of a method as a string, in the terms of the reached type: the generic parameters
     // of the type that declares the method are replaced by the arguments (null: they are those of the
     // reached type itself), the ones of the method are by position.
-    static string Signature(MethodReference method, string[]? arguments) =>
+    internal static string Signature(MethodReference method, string[]? arguments) =>
         $"{Canonical(method.ReturnType, arguments)}({string.Join(",", method.Parameters.Select(p => Canonical(p.ParameterType, arguments)))})`{method.GenericParameters.Count}";
 
     // the generic arguments of a supertype, in the terms of the reached type
-    static string[]? Arguments(TypeReference type, string[]? arguments) =>
+    internal static string[]? Arguments(TypeReference type, string[]? arguments) =>
         type is GenericInstanceType instance ? instance.GenericArguments.Select(a => Canonical(a, arguments)).ToArray() : null;
 
-    static string Canonical(TypeReference type, string[]? arguments) => type switch
+    internal static string Canonical(TypeReference type, string[]? arguments) => type switch
     {
         GenericParameter { Type: GenericParameterType.Method } parameter => $"!!{parameter.Position}",
         GenericParameter parameter => arguments != null && parameter.Position < arguments.Length ? arguments[parameter.Position] : $"!{parameter.Position}",

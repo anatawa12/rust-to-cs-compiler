@@ -52,11 +52,15 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         foreach (var method in type.Methods)
             if (method.HasBody) Collect(method, method.Body.Instructions);
 
-        int once = 0, small = 0, smallSites = 0;
+        int once = 0, small = 0, smallSites = 0, devirtualizedCalls = 0, devirtualizedMethods = 0;
         bool changed;
         do
         {
             changed = false;
+            devirtualizedCalls += DevirtualizeCalls(module);
+            var devirtualized = Devirtualize.DeadSlots(module, type => IsKept(type));
+            devirtualizedMethods += devirtualized.Count;
+            if (devirtualized.Count > 0) changed = true;
             foreach (var (callee, sites) in _sites.ToList())
             {
                 if (sites.Count == 0 || !_sites.ContainsKey(callee) || !CanInline(callee)) continue;
@@ -83,7 +87,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         foreach (var type in module.GetTypes())
         foreach (var method in type.Methods)
             if (method.HasBody) method.Body.OptimizeMacros();
-        return $"{once} methods called at one place and {small} small methods ({smallSites} calls) inlined";
+        return $"{once} methods called at one place and {small} small methods ({smallSites} calls) inlined, {devirtualizedCalls} calls of witnesses made direct and {devirtualizedMethods} of their methods not virtual";
     }
 
     void Report()
@@ -162,12 +166,42 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         return true;
     }
 
-    bool IsKept(MethodDefinition method)
-    {
-        var type = method.DeclaringType;
-        while (type.DeclaringType != null) type = type.DeclaringType;
+    bool IsKept(MethodDefinition method) =>
         // also the internal ones, which the tests see (InternalsVisibleTo)
-        return keepPublic.Contains(type.Namespace) || keepMethods.Contains(method.DeclaringType.FullName + "::" + method.Name);
+        IsKept(method.DeclaringType) || keepMethods.Contains(method.DeclaringType.FullName + "::" + method.Name);
+
+    bool IsKept(TypeDefinition type)
+    {
+        while (type.DeclaringType != null) type = type.DeclaringType;
+        return keepPublic.Contains(type.Namespace);
+    }
+
+    // `constrained. W callvirt` of a witness struct W to `call`; the site moves to the method of W
+    int DevirtualizeCalls(ModuleDefinition module)
+    {
+        var count = 0;
+        foreach (var (slot, sites) in _sites.ToList())
+        {
+            if (!slot.IsAbstract) continue;
+            foreach (var site in sites.ToList())
+            {
+                var call = site.Instruction;
+                if (Devirtualize.Target(call, module) is not { } target) continue;
+                var prefix = call.Previous;
+                if (!Devirtualize.CanDropPrefix(site.Caller, prefix, IsAt)) continue;
+                var implementation = target.Resolve();
+                // an explicit implementation is private
+                if (implementation.IsPrivate && implementation.DeclaringType != site.Caller.DeclaringType) implementation.IsAssembly = true;
+                site.Caller.Body.Instructions.Remove(prefix);
+                call.OpCode = OpCodes.Call;
+                call.Operand = target;
+                sites.Remove(site);
+                if (!_sites.TryGetValue(implementation, out var list)) _sites[implementation] = list = [];
+                list.Add(site);
+                count++;
+            }
+        }
+        return count;
     }
 
     // for a straight line that loads its arguments first (each once, in order) and does not use
