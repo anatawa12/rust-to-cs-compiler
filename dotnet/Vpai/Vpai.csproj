@@ -40,10 +40,12 @@
   </ItemGroup>
 
   <!-- StripConstraints, the last pass, makes the DLL unverifiable: check the DLL built with
-       -p:R2csStripConstraints=false with ILVerify (see PostProcess/StripConstraints.cs) -->
+       -p:R2csStripConstraints=false with ILVerify (see PostProcess/StripConstraints.cs).
+       The methods of &#45;&#45;keep-method are what Vpai.Tests calls outside VPAI's namespace, which Inline
+       would otherwise inline away (see PostProcess/Inline.cs) -->
   <PropertyGroup>
     <R2csStripConstraints Condition="'$(R2csStripConstraints)' == ''">true</R2csStripConstraints>
-    <R2csPostProcessOptions>--keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-set-state-machine --stub-unreached --inline --tree-shake --drop-witness-init --rename</R2csPostProcessOptions>
+    <R2csPostProcessOptions>--keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-set-state-machine --stub-unreached --inline --keep-method VrcGetVpm.NetHttpClient::CreateDefaultClient --keep-method r2CsRuntime.SingleThreadContext::Run --tree-shake --drop-witness-init --rename</R2csPostProcessOptions>
     <R2csPostProcessOptions Condition="'$(R2csStripConstraints)' == 'true'">$(R2csPostProcessOptions) --strip-constraints</R2csPostProcessOptions>
   </PropertyGroup>
 

@@ -7,6 +7,9 @@ sealed class Options
     // the namespaces whose public types stay public (and are the roots of the tree shaking)
     public List<string> KeepPublic { get; } = [];
 
+    // the methods (`Namespace.Type::Name`) that Inline keeps, for the tests
+    public List<string> KeepMethods { get; } = [];
+
     public bool StripAttributes { get; private set; }
 
     public bool StubSetStateMachine { get; private set; }
@@ -42,6 +45,9 @@ sealed class Options
                     break;
                 case "--stub-unreached":
                     options.StubUnreached = true;
+                    break;
+                case "--keep-method" when i + 1 < args.Length:
+                    options.KeepMethods.Add(args[++i]);
                     break;
                 case "--inline":
                     options.Inline = true;
