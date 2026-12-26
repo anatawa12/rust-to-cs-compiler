@@ -1,0 +1,626 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Mono.Cecil.Rocks;
+
+namespace PostProcess;
+
+// Inlines the methods that cost more as methods than as their bodies at the calls, for the size:
+//
+// - a method called at one place: its body goes there (the arguments into new locals), and the
+//   method goes (its row, header, signature and the reference to it).
+// - a small method (`ldarg.0; ldfld f; ret`, a forwarding call) at all its calls, when its body
+//   is a straight line that loads its arguments first, each once and in order: then the arguments
+//   the call left on the stack are what the body loads, and the body without those loads replaces
+//   the call. Done when that is no longer than the call (5 bytes) or the method is called at one
+//   place.
+//
+// Only methods that are not virtual, not generic and not of a generic type (but the type of the
+// caller, where the same type parameters are in scope), and not a constructor, an accessor of a
+// property or event, or in the kept namespaces or called from them (the tests call those too). The body of the method keeps its sequence
+// points, so the pdb still gives its lines, under the caller. The members it uses are made
+// internal when the caller is in another type. A call by `callvirt` loses its null check (the
+// transpiled code does not call a method on null).
+//
+// The locals of a body inlined in a loop are not zeroed again at each iteration; the C# compiler
+// writes a local before it reads it, but the witnesses (`default(W)`, see DropWitnessInit), whose
+// value has no content. Runs before TreeShake and DropWitnessInit.
+sealed class Inline(List<string> keepPublic) : IPass
+{
+    public string Name => "inline";
+
+    const int CallSize = 5;
+
+    sealed class Site(MethodDefinition caller, Instruction instruction)
+    {
+        public MethodDefinition Caller = caller;
+        public Instruction Instruction = instruction;
+    }
+
+    readonly Dictionary<MethodDefinition, List<Site>> _sites = [];
+    readonly HashSet<MethodDefinition> _otherRefs = [];
+    readonly Dictionary<MethodDefinition, List<Site>> _sitesIn = [];
+
+    public string Run(ModuleDefinition module)
+    {
+        foreach (var type in module.GetTypes())
+        foreach (var method in type.Methods)
+        {
+            if (!method.HasBody) continue;
+            AttachSequencePoints(method);
+            method.Body.SimplifyMacros();
+        }
+        foreach (var type in module.GetTypes())
+        foreach (var method in type.Methods)
+            if (method.HasBody) Collect(method, method.Body.Instructions);
+
+        int once = 0, small = 0, smallSites = 0;
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (var (callee, sites) in _sites.ToList())
+            {
+                if (sites.Count == 0 || !_sites.ContainsKey(callee) || !CanInline(callee)) continue;
+                if (sites.Any(site => site.Caller == callee)) continue;
+                // what VPAI calls is also what the tests call (NetHttpClient.CreateDefaultClient)
+                if (sites.Any(site => IsKept(site.Caller))) continue;
+                var cost = DirectCost(callee);
+                if (cost >= 0 && (cost <= CallSize || sites.Count == 1) && sites.All(site => site.Instruction.OpCode.Code is Code.Call or Code.Callvirt && CallsSelfType(site, callee)))
+                {
+                    smallSites += sites.Count;
+                    foreach (var site in sites.ToList()) InlineDirect(site, callee);
+                    small++;
+                    Remove(callee);
+                    changed = true;
+                }
+                else if (sites.Count == 1 && sites[0].Instruction.OpCode.Code is Code.Call or Code.Callvirt && CallsSelfType(sites[0], callee) && InlineGeneral(sites[0], callee))
+                {
+                    once++;
+                    Remove(callee);
+                    changed = true;
+                }
+            }
+        } while (changed);
+
+        if (Environment.GetEnvironmentVariable("R2CS_INLINE_DEBUG") != null) Report();
+        foreach (var type in module.GetTypes())
+        foreach (var method in type.Methods)
+            if (method.HasBody) method.Body.OptimizeMacros();
+        return $"{once} methods called at one place and {small} small methods ({smallSites} calls) inlined";
+    }
+
+    void Report()
+    {
+        var reasons = new Dictionary<string, int>();
+        foreach (var (callee, sites) in _sites)
+        {
+            if (sites.Count != 1) continue;
+            var site = sites[0];
+            string reason;
+            if (_otherRefs.Contains(callee)) reason = "other reference";
+            else if (callee.HasGenericParameters) reason = "generic method";
+            else if (callee.IsVirtual) reason = "virtual";
+            else if (callee.IsConstructor) reason = "constructor";
+            else if (callee.SemanticsAttributes != MethodSemanticsAttributes.None) reason = "accessor";
+            else if (!callee.HasBody) reason = "no body";
+            else if (IsKept(callee) || IsKept(site.Caller)) reason = "kept";
+            else if (!CanInline(callee)) reason = "other";
+            else if (!CallsSelfType(site, callee)) reason = "generic type";
+            else if (site.Instruction.Previous is { OpCode.OpCodeType: OpCodeType.Prefix }) reason = "prefix";
+            else if (StackDepths(site.Caller) is not { } depths) reason = "stack unknown";
+            else reason = depths.TryGetValue(site.Instruction, out var d) && d != Arity(callee) ? "stack not empty" : "?";
+            reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
+        }
+        foreach (var (reason, count) in reasons.OrderByDescending(x => x.Value)) Console.WriteLine($"inline: not inlined, called at one place: {reason} {count}");
+    }
+
+    // the sequence points by instruction, not offset (the offsets change as the bodies do)
+    static void AttachSequencePoints(MethodDefinition method)
+    {
+        if (!method.DebugInformation.HasSequencePoints) return;
+        var byOffset = method.Body.Instructions.ToDictionary(x => x.Offset);
+        var points = method.DebugInformation.SequencePoints;
+        var attached = points.Select(point => byOffset.TryGetValue(point.Offset, out var instruction) ? Copy(point, instruction) : null).ToList();
+        points.Clear();
+        foreach (var point in attached) if (point != null) points.Add(point);
+    }
+
+    static SequencePoint Copy(SequencePoint point, Instruction instruction) => new(instruction, point.Document)
+    {
+        StartLine = point.StartLine, StartColumn = point.StartColumn, EndLine = point.EndLine, EndColumn = point.EndColumn,
+    };
+
+    void Collect(MethodDefinition caller, IEnumerable<Instruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Operand is not MethodReference reference) continue;
+            MethodDefinition? callee;
+            try { callee = reference.Resolve(); } catch { continue; }
+            if (callee == null || callee.Module != caller.Module) continue;
+            if (instruction.OpCode.Code is Code.Call or Code.Callvirt && reference is not GenericInstanceMethod)
+            {
+                var site = new Site(caller, instruction);
+                if (!_sites.TryGetValue(callee, out var list)) _sites[callee] = list = [];
+                list.Add(site);
+                if (!_sitesIn.TryGetValue(caller, out var inList)) _sitesIn[caller] = inList = [];
+                inList.Add(site);
+            }
+            else
+            {
+                _otherRefs.Add(callee);
+            }
+        }
+    }
+
+    bool CanInline(MethodDefinition callee)
+    {
+        if (_otherRefs.Contains(callee)) return false;
+        if (!callee.HasBody || callee.IsVirtual || callee.IsAbstract || callee.IsConstructor || callee.HasGenericParameters) return false;
+        if (callee.SemanticsAttributes != MethodSemanticsAttributes.None) return false;
+        if (callee.IsPInvokeImpl || callee.IsInternalCall || callee.IsRuntime) return false;
+        if (callee.DeclaringType.Module.EntryPoint == callee) return false;
+        if (IsKept(callee)) return false;
+        if (callee.Body.Instructions.Any(x => x.OpCode.Code is Code.Tail or Code.Jmp or Code.Localloc or Code.Arglist)) return false;
+        // the body of a stub (StubUnreached) is not worth it, and keeps the method in its place
+        if (callee.Body.Instructions.Count == 2 && callee.Body.Instructions[0].OpCode.Code == Code.Ldnull) return false;
+        return true;
+    }
+
+    bool IsKept(MethodDefinition method)
+    {
+        var type = method.DeclaringType;
+        while (type.DeclaringType != null) type = type.DeclaringType;
+        // also the internal ones, which the tests see (InternalsVisibleTo)
+        return keepPublic.Contains(type.Namespace);
+    }
+
+    // the callee is of no generic type, or of the caller's, called on the same type parameters
+    static bool CallsSelfType(Site site, MethodDefinition callee)
+    {
+        var declaring = callee.DeclaringType;
+        if (!declaring.HasGenericParameters && !AnyGenericOuter(declaring)) return true;
+        if (site.Caller.DeclaringType != declaring) return false;
+        var reference = (MethodReference)site.Instruction.Operand;
+        if (reference.DeclaringType is not GenericInstanceType instance) return false;
+        for (var i = 0; i < instance.GenericArguments.Count; i++)
+            if (instance.GenericArguments[i] is not GenericParameter { Type: GenericParameterType.Type } parameter || parameter.Position != i)
+                return false;
+        return true;
+    }
+
+    static bool AnyGenericOuter(TypeDefinition type)
+    {
+        for (var outer = type.DeclaringType; outer != null; outer = outer.DeclaringType)
+            if (outer.HasGenericParameters) return true;
+        return false;
+    }
+
+    // for a straight line that loads its arguments first (each once, in order) and does not use
+    // them again: the bytes of the rest without the `ret`, or -1
+    static int DirectCost(MethodDefinition callee)
+    {
+        var body = callee.Body;
+        if (body.HasExceptionHandlers) return -1;
+        var instructions = body.Instructions;
+        var count = Arity(callee);
+        if (instructions.Count < count + 1) return -1;
+        for (var i = 0; i < count; i++)
+            if (instructions[i].OpCode.Code != Code.Ldarg || ArgIndex(callee, (ParameterDefinition)instructions[i].Operand) != i)
+                return -1;
+        var size = 0;
+        for (var i = count; i < instructions.Count; i++)
+        {
+            var instruction = instructions[i];
+            var last = i == instructions.Count - 1;
+            if (instruction.OpCode.Code == Code.Ret) { if (!last) return -1; continue; }
+            if (last) return -1;
+            if (instruction.Operand is ParameterDefinition or Instruction or Instruction[]) return -1;
+            if (instruction.OpCode.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch or FlowControl.Throw) return -1;
+            size += Size(instruction);
+        }
+        return size;
+    }
+
+    static int Arity(MethodDefinition method) => method.Parameters.Count + (method.HasThis ? 1 : 0);
+
+    static int ArgIndex(MethodDefinition method, ParameterDefinition parameter) =>
+        parameter == method.Body.ThisParameter ? 0 : parameter.Index + (method.HasThis ? 1 : 0);
+
+    // the size of the instruction in its short form, as OptimizeMacros writes it
+    static int Size(Instruction instruction)
+    {
+        switch (instruction.Operand)
+        {
+            case VariableDefinition variable:
+                return variable.Index < 4 && instruction.OpCode.Code is Code.Ldloc or Code.Stloc ? 1 : variable.Index < 256 ? 2 : 4;
+            case int value when instruction.OpCode.Code == Code.Ldc_I4:
+                return value is >= -1 and <= 8 ? 1 : value is >= -128 and <= 127 ? 2 : 5;
+            default:
+                return instruction.GetSize();
+        }
+    }
+
+    void InlineDirect(Site site, MethodDefinition callee)
+    {
+        var caller = site.Caller;
+        var body = callee.Body.Instructions;
+        var start = Arity(callee);
+        var locals = CopyLocals(callee, caller);
+        var clones = new List<Instruction>();
+        for (var i = start; i < body.Count - 1; i++) clones.Add(Clone(body[i], null, locals, null));
+        Splice(site, callee, clones, body.Skip(start).Take(clones.Count).ToList());
+    }
+
+    bool InlineGeneral(Site site, MethodDefinition callee)
+    {
+        var caller = site.Caller;
+        var call = site.Instruction;
+        if (call.Previous is { OpCode.OpCodeType: OpCodeType.Prefix }) return false;
+        var depth = StackDepths(caller);
+        if (depth == null || !depth.TryGetValue(call, out var before) || before != Arity(callee)) return false;
+
+        var calleeBody = callee.Body;
+        var locals = CopyLocals(callee, caller);
+        var args = new Dictionary<ParameterDefinition, VariableDefinition>();
+        var parameters = new List<ParameterDefinition>();
+        if (callee.HasThis) parameters.Add(calleeBody.ThisParameter);
+        parameters.AddRange(callee.Parameters);
+        foreach (var parameter in parameters)
+        {
+            var type = parameter == calleeBody.ThisParameter ? ThisType(callee) : parameter.ParameterType;
+            var variable = new VariableDefinition(caller.Module.ImportReference(type));
+            caller.Body.Variables.Add(variable);
+            caller.Body.InitLocals = true;
+            args[parameter] = variable;
+        }
+
+        // the stores of the arguments, last first
+        var clones = new List<Instruction>();
+        var originals = new List<Instruction?>();
+        for (var i = parameters.Count - 1; i >= 0; i--)
+        {
+            clones.Add(Instruction.Create(OpCodes.Stloc, args[parameters[i]]));
+            originals.Add(null);
+        }
+
+        var end = Instruction.Create(OpCodes.Nop);
+        var map = new Dictionary<Instruction, Instruction>();
+        var instructions = calleeBody.Instructions;
+        var lastRet = instructions.Count > 0 && instructions[^1].OpCode.Code == Code.Ret ? instructions[^1] : null;
+        foreach (var instruction in instructions)
+        {
+            if (instruction == lastRet) { map[instruction] = end; continue; }
+            var clone = instruction.OpCode.Code == Code.Ret ? Instruction.Create(OpCodes.Br, end) : Clone(instruction, args, locals, null);
+            map[instruction] = clone;
+            clones.Add(clone);
+            originals.Add(instruction);
+        }
+        foreach (var clone in clones)
+        {
+            if (clone.Operand is Instruction target && map.TryGetValue(target, out var mapped)) clone.Operand = mapped;
+            else if (clone.Operand is Instruction[] targets) clone.Operand = targets.Select(x => map[x]).ToArray();
+        }
+        var endReferenced = clones.Any(x => x.Operand == end || x.Operand is Instruction[] targets && targets.Contains(end));
+        if (endReferenced || calleeBody.HasExceptionHandlers) { clones.Add(end); originals.Add(lastRet); }
+
+        // the handlers of the body are inside the region of the call, so before its handlers
+        var handlers = calleeBody.ExceptionHandlers.Select(handler => new ExceptionHandler(handler.HandlerType)
+        {
+            TryStart = map[handler.TryStart],
+            TryEnd = handler.TryEnd == null ? end : map[handler.TryEnd],
+            HandlerStart = map[handler.HandlerStart],
+            HandlerEnd = handler.HandlerEnd == null ? end : map[handler.HandlerEnd],
+            FilterStart = handler.FilterStart == null ? null : map[handler.FilterStart],
+            CatchType = handler.CatchType == null ? null : caller.Module.ImportReference(handler.CatchType),
+        }).ToList();
+        for (var i = handlers.Count - 1; i >= 0; i--) caller.Body.ExceptionHandlers.Insert(0, handlers[i]);
+
+        Splice(site, callee, clones, originals);
+        return true;
+    }
+
+    static TypeReference ThisType(MethodDefinition method)
+    {
+        TypeReference type = method.DeclaringType;
+        if (method.DeclaringType.HasGenericParameters)
+        {
+            var instance = new GenericInstanceType(method.DeclaringType);
+            foreach (var parameter in method.DeclaringType.GenericParameters) instance.GenericArguments.Add(parameter);
+            type = instance;
+        }
+        return method.DeclaringType.IsValueType ? new ByReferenceType(type) : type;
+    }
+
+    static Dictionary<VariableDefinition, VariableDefinition> CopyLocals(MethodDefinition callee, MethodDefinition caller)
+    {
+        var locals = new Dictionary<VariableDefinition, VariableDefinition>();
+        foreach (var variable in callee.Body.Variables)
+        {
+            var copy = new VariableDefinition(caller.Module.ImportReference(variable.VariableType));
+            caller.Body.Variables.Add(copy);
+            locals[variable] = copy;
+        }
+        if (callee.Body.Variables.Count != 0) caller.Body.InitLocals = true;
+        return locals;
+    }
+
+    static Instruction Clone(Instruction instruction, Dictionary<ParameterDefinition, VariableDefinition>? args, Dictionary<VariableDefinition, VariableDefinition> locals, object? _)
+    {
+        var opcode = instruction.OpCode;
+        var operand = instruction.Operand;
+        switch (operand)
+        {
+            case ParameterDefinition parameter when args != null:
+                operand = args[parameter];
+                opcode = opcode.Code switch
+                {
+                    Code.Ldarg => OpCodes.Ldloc,
+                    Code.Ldarga => OpCodes.Ldloca,
+                    Code.Starg => OpCodes.Stloc,
+                    _ => throw new InvalidOperationException(opcode.ToString()),
+                };
+                break;
+            case VariableDefinition variable:
+                operand = locals[variable];
+                break;
+        }
+        var clone = Instruction.Create(OpCodes.Nop);
+        clone.OpCode = opcode;
+        clone.Operand = operand;
+        return clone;
+    }
+
+    // replaces the call with the clones, moves the sequence points of the originals onto them,
+    // makes the members the clones use visible to the caller, and moves the sites in the callee
+    void Splice(Site site, MethodDefinition callee, List<Instruction> clones, List<Instruction?> originals)
+    {
+        var caller = site.Caller;
+        var call = site.Instruction;
+        var il = caller.Body.GetILProcessor();
+        if (clones.Count == 0)
+        {
+            call.OpCode = OpCodes.Nop;
+            call.Operand = null;
+        }
+        else
+        {
+            // the first clone takes the place of the call, which branches and handlers point at
+            var first = clones[0];
+            call.OpCode = first.OpCode;
+            call.Operand = first.Operand;
+            foreach (var clone in clones)
+            {
+                if (clone.Operand == first) clone.Operand = call;
+                else if (clone.Operand is Instruction[] targets) clone.Operand = targets.Select(x => x == first ? call : x).ToArray();
+            }
+            foreach (var handler in caller.Body.ExceptionHandlers)
+            {
+                if (handler.TryStart == first) handler.TryStart = call;
+                if (handler.TryEnd == first) handler.TryEnd = call;
+                if (handler.HandlerStart == first) handler.HandlerStart = call;
+                if (handler.HandlerEnd == first) handler.HandlerEnd = call;
+                if (handler.FilterStart == first) handler.FilterStart = call;
+            }
+            clones[0] = call;
+            var previous = call;
+            for (var i = 1; i < clones.Count; i++)
+            {
+                il.InsertAfter(previous, clones[i]);
+                previous = clones[i];
+            }
+        }
+
+        if (callee.DebugInformation.HasSequencePoints)
+        {
+            var points = callee.DebugInformation.SequencePoints.ToDictionary(point => point.Offset >= 0 ? FindByPoint(callee, point) : null!, point => point);
+            var callerPoints = caller.DebugInformation.SequencePoints;
+            var hasCallPoint = callerPoints.Any(point => IsAt(point, call));
+            for (var i = 0; i < clones.Count && i < originals.Count; i++)
+            {
+                if (originals[i] is { } original && points.TryGetValue(original, out var point))
+                {
+                    if (clones[i] == call && hasCallPoint) continue;
+                    callerPoints.Add(Copy(point, clones[i]));
+                }
+            }
+        }
+
+        if (callee.DeclaringType != caller.DeclaringType)
+            foreach (var clone in clones) Widen(clone.Operand);
+
+        // the calls in the inlined body are now in the caller
+        if (_sitesIn.Remove(callee, out var inner))
+        {
+            var cloneOf = new Dictionary<Instruction, Instruction>();
+            for (var i = 0; i < clones.Count && i < originals.Count; i++)
+                if (originals[i] is { } original) cloneOf[original] = clones[i];
+            if (!_sitesIn.TryGetValue(caller, out var callerSites)) _sitesIn[caller] = callerSites = [];
+            foreach (var innerSite in inner)
+            {
+                innerSite.Caller = caller;
+                innerSite.Instruction = cloneOf[innerSite.Instruction];
+                callerSites.Add(innerSite);
+            }
+        }
+        if (_sites.TryGetValue(callee, out var sites)) sites.Remove(site);
+        if (_sitesIn.TryGetValue(caller, out var callerList)) callerList.Remove(site);
+    }
+
+    static Instruction FindByPoint(MethodDefinition method, SequencePoint point) =>
+        method.Body.Instructions.First(x => IsAt(point, x));
+
+    // a sequence point made by AttachSequencePoints, of this instruction
+    static bool IsAt(SequencePoint point, Instruction instruction)
+    {
+        // SequencePoint keeps the instruction it was made with; its Offset reads the instruction's
+        var field = typeof(SequencePoint).GetField("offset", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var offset = (InstructionOffset)field.GetValue(point)!;
+        var resolved = typeof(InstructionOffset).GetField("instruction", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        return resolved.GetValue(offset) == instruction;
+    }
+
+    static void Widen(object? operand)
+    {
+        switch (operand)
+        {
+            case MethodReference method:
+                if (Resolve(method) is { } methodDef && (methodDef.IsPrivate || methodDef.IsFamily || methodDef.IsFamilyAndAssembly))
+                    methodDef.Attributes = methodDef.Attributes & ~MethodAttributes.MemberAccessMask | MethodAttributes.Assembly;
+                Widen(method.DeclaringType);
+                if (method is GenericInstanceMethod generic) foreach (var argument in generic.GenericArguments) Widen(argument);
+                break;
+            case FieldReference field:
+                if (Resolve(field) is { } fieldDef && (fieldDef.IsPrivate || fieldDef.IsFamily || fieldDef.IsFamilyAndAssembly))
+                    fieldDef.Attributes = fieldDef.Attributes & ~FieldAttributes.FieldAccessMask | FieldAttributes.Assembly;
+                Widen(field.DeclaringType);
+                break;
+            case TypeReference type:
+                WidenType(type);
+                break;
+        }
+    }
+
+    static void WidenType(TypeReference type)
+    {
+        switch (type)
+        {
+            case GenericInstanceType instance:
+                WidenType(instance.ElementType);
+                foreach (var argument in instance.GenericArguments) WidenType(argument);
+                return;
+            case TypeSpecification specification:
+                WidenType(specification.ElementType);
+                return;
+            case GenericParameter:
+                return;
+        }
+        TypeDefinition? definition;
+        try { definition = type.Resolve(); } catch { return; }
+        for (var t = definition; t is { IsNested: true }; t = t.DeclaringType)
+            if (t.IsNestedPrivate || t.IsNestedFamily || t.IsNestedFamilyAndAssembly)
+                t.Attributes = t.Attributes & ~TypeAttributes.VisibilityMask | TypeAttributes.NestedAssembly;
+    }
+
+    static MethodDefinition? Resolve(MethodReference method) { try { return method.Resolve(); } catch { return null; } }
+    static FieldDefinition? Resolve(FieldReference field) { try { return field.Resolve(); } catch { return null; } }
+
+    void Remove(MethodDefinition callee)
+    {
+        _sites.Remove(callee);
+        _sitesIn.Remove(callee);
+        callee.DeclaringType.Methods.Remove(callee);
+    }
+
+    // the depth of the evaluation stack before each instruction, or null if it cannot be followed
+    static Dictionary<Instruction, int>? StackDepths(MethodDefinition method)
+    {
+        var body = method.Body;
+        var depths = new Dictionary<Instruction, int>();
+        var work = new Stack<(Instruction, int)>();
+        if (body.Instructions.Count == 0) return depths;
+        work.Push((body.Instructions[0], 0));
+        foreach (var handler in body.ExceptionHandlers)
+        {
+            work.Push((handler.HandlerStart, handler.HandlerType is ExceptionHandlerType.Catch or ExceptionHandlerType.Filter ? 1 : 0));
+            if (handler.FilterStart != null) work.Push((handler.FilterStart, 1));
+        }
+        while (work.Count != 0)
+        {
+            var (instruction, depth) = work.Pop();
+            while (instruction != null)
+            {
+                if (depths.TryGetValue(instruction, out var seen))
+                {
+                    if (seen != depth) return null;
+                    break;
+                }
+                depths[instruction] = depth;
+                var pop = Pops(method, instruction, depth);
+                if (pop < 0) return null;
+                depth = depth - pop + Pushes(instruction);
+                if (depth < 0) return null;
+                var opcode = instruction.OpCode;
+                if (opcode.Code is Code.Leave or Code.Leave_S) depth = 0;
+                switch (instruction.Operand)
+                {
+                    case Instruction target when opcode.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch:
+                        work.Push((target, depth));
+                        break;
+                    case Instruction[] targets:
+                        foreach (var target in targets) work.Push((target, depth));
+                        break;
+                }
+                if (opcode.FlowControl is FlowControl.Branch or FlowControl.Return or FlowControl.Throw) break;
+                if (opcode.Code is Code.Endfinally or Code.Endfilter) break;
+                instruction = instruction.Next;
+            }
+        }
+        return depths;
+    }
+
+    static int Pops(MethodDefinition method, Instruction instruction, int depth)
+    {
+        var opcode = instruction.OpCode;
+        switch (opcode.Code)
+        {
+            case Code.Call:
+            case Code.Callvirt:
+            case Code.Newobj:
+            {
+                var callee = (MethodReference)instruction.Operand;
+                var count = callee.Parameters.Count;
+                if (callee.HasThis && opcode.Code != Code.Newobj) count++;
+                return count;
+            }
+            case Code.Calli:
+            {
+                var site = (CallSite)instruction.Operand;
+                return site.Parameters.Count + (site.HasThis ? 1 : 0) + 1;
+            }
+            case Code.Ret:
+                return method.ReturnType.MetadataType == MetadataType.Void ? 0 : 1;
+            case Code.Leave:
+            case Code.Leave_S:
+            case Code.Endfinally:
+                return depth;
+        }
+        return opcode.StackBehaviourPop switch
+        {
+            StackBehaviour.Pop0 => 0,
+            StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
+            StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8
+                or StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
+            StackBehaviour.Popi_popi_popi or StackBehaviour.Popref_popi_popi or StackBehaviour.Popref_popi_popi8
+                or StackBehaviour.Popref_popi_popr4 or StackBehaviour.Popref_popi_popr8 or StackBehaviour.Popref_popi_popref
+ => 3,
+            StackBehaviour.PopAll => depth,
+            _ => -1,
+        };
+    }
+
+    static int Pushes(Instruction instruction)
+    {
+        var opcode = instruction.OpCode;
+        switch (opcode.Code)
+        {
+            case Code.Call:
+            case Code.Callvirt:
+            {
+                var callee = (MethodReference)instruction.Operand;
+                return callee.ReturnType.MetadataType == MetadataType.Void ? 0 : 1;
+            }
+            case Code.Newobj:
+                return 1;
+            case Code.Calli:
+                return ((CallSite)instruction.Operand).ReturnType.MetadataType == MetadataType.Void ? 0 : 1;
+        }
+        return opcode.StackBehaviourPush switch
+        {
+            StackBehaviour.Push0 => 0,
+            StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8 or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or StackBehaviour.Pushref => 1,
+            StackBehaviour.Push1_push1 => 2,
+            _ => 0,
+        };
+    }
+}

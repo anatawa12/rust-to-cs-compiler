@@ -15,6 +15,8 @@ sealed class Options
 
     public bool DropWitnessInit { get; private set; }
 
+    public bool Inline { get; private set; }
+
     public bool TreeShake { get; private set; }
 
     public bool Rename { get; private set; }
@@ -40,6 +42,9 @@ sealed class Options
                     break;
                 case "--stub-unreached":
                     options.StubUnreached = true;
+                    break;
+                case "--inline":
+                    options.Inline = true;
                     break;
                 case "--drop-witness-init":
                     options.DropWitnessInit = true;

@@ -43,7 +43,7 @@
        -p:R2csStripConstraints=false with ILVerify (see PostProcess/StripConstraints.cs) -->
   <PropertyGroup>
     <R2csStripConstraints Condition="'$(R2csStripConstraints)' == ''">true</R2csStripConstraints>
-    <R2csPostProcessOptions>--keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-set-state-machine --stub-unreached --tree-shake --drop-witness-init --rename</R2csPostProcessOptions>
+    <R2csPostProcessOptions>--keep-public Anatawa12.VpmPackageAutoInstaller --strip-attributes --stub-set-state-machine --stub-unreached --inline --tree-shake --drop-witness-init --rename</R2csPostProcessOptions>
     <R2csPostProcessOptions Condition="'$(R2csStripConstraints)' == 'true'">$(R2csPostProcessOptions) --strip-constraints</R2csPostProcessOptions>
   </PropertyGroup>
 
