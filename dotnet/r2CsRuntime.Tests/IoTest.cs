@@ -20,6 +20,23 @@ public class IoTest
         public override void Flush() => Flushed++;
     }
 
+    // A stream that waits on the network: the operations await its async methods, which complete on
+    // the thread pool
+    private sealed class NetworkStream(byte[] content, int chunk = 3) : MemoryStream(content.Length), crt_FuturesIo.mod_IfStd.t_AsyncRead, INetworkStream
+    {
+        private readonly MemoryStream _content = new(content);
+
+        public Stream AsStream() => this;
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("a blocking read of the network");
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+        {
+            await Task.Run(() => { }, ct).ConfigureAwait(false);
+            return _content.Read(buffer, offset, Math.Min(count, chunk));
+        }
+    }
+
     private sealed class ListStream<T>(params T[] items) : crt_FuturesCore.mod_Stream.t_Stream<T>
     {
         private int _index;
@@ -114,6 +131,27 @@ public class IoTest
         Assert.Equal(20000ul, Ok(copied));
         Assert.Equal(content, dst.ToArray());
         Assert.Equal(1, dst.Flushed);
+    }
+
+    [Fact]
+    public void NetworkIsAwaited()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
+        var threads = TestTasks.Run(async () =>
+        {
+            Assert.Equal(5u, Ok(await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf)));
+            var seen = Environment.CurrentManagedThreadId;
+            var content = new byte[20000];
+            new Random(1).NextBytes(content);
+            var dst = new ChunkedStream([]);
+            Assert.Equal(20000ul, Ok(await crt_FuturesUtil.mod_Io.mod_Copy.m_Copy(new NetworkStream(content, 5000), dst)));
+            Assert.Equal(content, dst.ToArray());
+            Assert.Equal(1, dst.Flushed);
+            return new[] { seen, Environment.CurrentManagedThreadId };
+        });
+        Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
+        Assert.All(threads, t => Assert.Equal(thread, t));
     }
 
     [Theory]

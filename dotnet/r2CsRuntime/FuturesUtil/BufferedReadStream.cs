@@ -15,6 +15,8 @@ internal sealed class BufferedReadStream : Stream
 
     private int Buffered => _len - _pos;
 
+    public bool Waits => INetworkStream.Waits(_inner);
+
     private int TakeBuffered(byte[] buffer, int offset, int count)
     {
         var n = Math.Min(count, Buffered);
@@ -42,6 +44,37 @@ internal sealed class BufferedReadStream : Stream
             if (newline != -1) break;
         }
         return line.ToArray();
+    }
+
+    private async Task<bool> FillAsync(CancellationToken ct)
+    {
+        _pos = 0;
+        _len = await _inner.ReadAsync(_buffer, 0, _buffer.Length, ct).ConfigureAwait(false);
+        return _len != 0;
+    }
+
+    public async Task<byte[]> ReadLineAsync(CancellationToken ct)
+    {
+        var line = new MemoryStream();
+        while (Buffered != 0 || await FillAsync(ct).ConfigureAwait(false))
+        {
+            var newline = Array.IndexOf(_buffer, (byte)'\n', _pos, Buffered);
+            var end = newline == -1 ? _len : newline + 1;
+            line.Write(_buffer, _pos, end - _pos);
+            _pos = end;
+            if (newline != -1) break;
+        }
+        return line.ToArray();
+    }
+
+    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+    {
+        if (Buffered == 0)
+        {
+            if (count >= _buffer.Length) return await _inner.ReadAsync(buffer, offset, count, ct).ConfigureAwait(false);
+            if (!await FillAsync(ct).ConfigureAwait(false)) return 0;
+        }
+        return TakeBuffered(buffer, offset, count);
     }
 
     public override int Read(byte[] buffer, int offset, int count)

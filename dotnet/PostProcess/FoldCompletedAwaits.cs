@@ -186,9 +186,13 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
         if (!IsComplete(reference, source.OpCode.Code == Code.Callvirt)) return false;
         // and the tasks it awaits of its arguments
         if (Resolve(reference) is { } callee && _machineOf.TryGetValue(callee, out var machine))
-            foreach (var parameter in _syncMachines[_moveNext[machine]])
+        {
+            // taken as complete in a cycle, but no longer in the set
+            if (!_syncMachines.TryGetValue(_moveNext[machine], out var parameters)) return false;
+            foreach (var parameter in parameters)
                 if (Producer(method, source, parameter) is not { } producer || !IsComplete(producer, method))
                     return false;
+        }
         return true;
     }
 

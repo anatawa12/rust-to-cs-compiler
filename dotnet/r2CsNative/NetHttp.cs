@@ -45,7 +45,7 @@ public static class NetHttp
     }
 
     // The response body as AsyncRead: disposing it disposes the response
-    private sealed class ResponseBody(HttpResponseMessage response, Stream inner) : Stream, t_AsyncRead
+    private sealed class ResponseBody(HttpResponseMessage response, Stream inner) : Stream, t_AsyncRead, r2CsRuntime.INetworkStream
     {
         public Stream AsStream() => this;
 
