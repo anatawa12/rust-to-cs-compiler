@@ -97,7 +97,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
             if (_otherRefs.Contains(callee)) reason = "other reference";
             else if (callee.IsVirtual) reason = "virtual";
             else if (callee.IsConstructor) reason = "constructor";
-            else if (callee.SemanticsAttributes != MethodSemanticsAttributes.None) reason = "accessor";
+            else if ((callee.SemanticsAttributes & ~(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Setter)) != 0) reason = "accessor";
             else if (!callee.HasBody) reason = "no body";
             else if (IsKept(callee)) reason = "kept";
             else if (!CanInline(callee)) reason = "other";
@@ -152,7 +152,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     {
         if (_otherRefs.Contains(callee)) return false;
         if (!callee.HasBody || callee.IsVirtual || callee.IsAbstract || callee.IsConstructor) return false;
-        if (callee.SemanticsAttributes != MethodSemanticsAttributes.None) return false;
+        if ((callee.SemanticsAttributes & ~(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Setter)) != 0) return false;
         if (callee.IsPInvokeImpl || callee.IsInternalCall || callee.IsRuntime) return false;
         if (callee.DeclaringType.Module.EntryPoint == callee) return false;
         if (IsKept(callee)) return false;
@@ -233,7 +233,8 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         var call = site.Instruction;
         if (call.Previous is { OpCode.OpCodeType: OpCodeType.Prefix }) return false;
         var depth = StackDepths(caller);
-        if (depth == null || !depth.TryGetValue(call, out var before) || before != Arity(callee)) return false;
+        if (depth == null || !depth.TryGetValue(call, out var before) || before < Arity(callee)) return false;
+        if (before != Arity(callee) && !CanInlineOnStack(callee)) return false;
 
         var calleeBody = callee.Body;
         var sub = new Substitution(callee, (MethodReference)call.Operand, caller.Module);
@@ -293,6 +294,48 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         for (var i = handlers.Count - 1; i >= 0; i--) caller.Body.ExceptionHandlers.Insert(0, handlers[i]);
 
         Splice(site, callee, clones, originals);
+        return true;
+    }
+
+    // a body that can go where the stack holds more than the arguments: no handlers (whose regions
+    // start on an empty stack), and no instruction after an unconditional branch that an earlier
+    // branch does not go to, whose stack the CLI takes as empty (ECMA-335 III.1.7.5): so the
+    // branches go forward only, and the code after a branch, `ret` or `throw` is a target of one
+    static bool CanInlineOnStack(MethodDefinition callee)
+    {
+        var body = callee.Body;
+        if (body.HasExceptionHandlers) return false;
+        var instructions = body.Instructions;
+        var index = new Dictionary<Instruction, int>();
+        for (var i = 0; i < instructions.Count; i++) index[instructions[i]] = i;
+        var targeted = new HashSet<Instruction>();
+        for (var i = 0; i < instructions.Count; i++)
+        {
+            var instruction = instructions[i];
+            IEnumerable<Instruction> targets = instruction.Operand switch
+            {
+                Instruction target => [target],
+                Instruction[] many => many,
+                _ => [],
+            };
+            foreach (var target in targets)
+            {
+                if (index[target] <= i) return false;
+                targeted.Add(target);
+            }
+            var unconditional = instruction.OpCode.FlowControl is FlowControl.Branch or FlowControl.Return or FlowControl.Throw;
+            if (!unconditional) continue;
+            if (i == instructions.Count - 1)
+            {
+                // the last `ret` becomes the end; a last branch or throw leaves the code after the
+                // call without a stack
+                if (instruction.OpCode.Code != Code.Ret) return false;
+            }
+            else if (!targeted.Contains(instructions[i + 1]))
+            {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -497,7 +540,15 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     {
         _sites.Remove(callee);
         _sitesIn.Remove(callee);
-        callee.DeclaringType.Methods.Remove(callee);
+        var type = callee.DeclaringType;
+        // an accessor goes with its property when the property has no other accessor
+        foreach (var property in type.Properties.ToList())
+        {
+            if (property.GetMethod == callee) property.GetMethod = null;
+            if (property.SetMethod == callee) property.SetMethod = null;
+            if (property.GetMethod == null && property.SetMethod == null && !property.HasOtherMethods) type.Properties.Remove(property);
+        }
+        type.Methods.Remove(callee);
     }
 
     // the depth of the evaluation stack before each instruction, or null if it cannot be followed
