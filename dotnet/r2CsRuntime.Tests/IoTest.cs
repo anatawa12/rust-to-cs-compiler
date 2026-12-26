@@ -7,31 +7,17 @@ namespace r2CsRuntime.Tests;
 
 public class IoTest
 {
-    // A stream that completes reads and writes asynchronously on the thread pool, in small chunks
-    private sealed class SlowStream(byte[] content, int chunk = 3) : MemoryStream(content.Length), crt_FuturesIo.mod_IfStd.t_AsyncRead, crt_FuturesIo.mod_IfStd.t_AsyncWrite
+    // A stream that reads in small chunks (the operations call the blocking methods: FuturesUtil/Io.cs)
+    private sealed class ChunkedStream(byte[] content, int chunk = 3) : MemoryStream(content.Length), crt_FuturesIo.mod_IfStd.t_AsyncRead, crt_FuturesIo.mod_IfStd.t_AsyncWrite
     {
         private readonly MemoryStream _content = new(content);
         public int Flushed;
 
         public Stream AsStream() => this;
 
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
-        {
-            await Task.Run(() => { }, ct).ConfigureAwait(false);
-            return _content.Read(buffer, offset, Math.Min(count, chunk));
-        }
+        public override int Read(byte[] buffer, int offset, int count) => _content.Read(buffer, offset, Math.Min(count, chunk));
 
-        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct)
-        {
-            await Task.Run(() => { }, ct).ConfigureAwait(false);
-            Write(buffer, offset, count);
-        }
-
-        public override async Task FlushAsync(CancellationToken ct)
-        {
-            await Task.Run(() => { }, ct).ConfigureAwait(false);
-            Flushed++;
-        }
+        public override void Flush() => Flushed++;
     }
 
     private sealed class ListStream<T>(params T[] items) : crt_FuturesCore.mod_Stream.t_Stream<T>
@@ -69,7 +55,7 @@ public class IoTest
         var threads = TestTasks.Run(async () =>
         {
             var seen = new List<int>();
-            var stream = new SlowStream("hello"u8.ToArray());
+            var stream = new ChunkedStream("hello"u8.ToArray());
             Ok(await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)stream).m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte>.m_New()));
             seen.Add(Environment.CurrentManagedThreadId);
             Ok(await IoTasks.Run(() => 1));
@@ -83,7 +69,7 @@ public class IoTest
     public void ReadToEndAppends()
     {
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
-        var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new SlowStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
+        var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
         Assert.Equal(5u, Ok(read));
         Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
     }
@@ -92,11 +78,11 @@ public class IoTest
     public void ReadToString()
     {
         var buf = (crt_Alloc.mod_String.s_String)"a";
-        var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new SlowStream("bあc"u8.ToArray())).m_ReadToString(buf));
+        var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("bあc"u8.ToArray())).m_ReadToString(buf));
         Assert.Equal(5u, Ok(read));
         Assert.Equal("abあc", buf.ToString());
 
-        var invalid = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new SlowStream([0x61, 0xff])).m_ReadToString(buf));
+        var invalid = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream([0x61, 0xff])).m_ReadToString(buf));
         Assert.True(Err(invalid).m_Kind() == s_ErrorKind.v_InvalidData.instance);
         Assert.Equal("abあc", buf.ToString());
     }
@@ -104,7 +90,7 @@ public class IoTest
     [Fact]
     public void WriteAllAndFlush()
     {
-        var stream = new SlowStream([]);
+        var stream = new ChunkedStream([]);
         var data = (Slice<byte>)"0123456789"u8.ToArray();
         TestTasks.Run(async () =>
         {
@@ -122,8 +108,8 @@ public class IoTest
     {
         var content = new byte[20000];
         new Random(1).NextBytes(content);
-        var src = new SlowStream(content, 5000);
-        var dst = new SlowStream([]);
+        var src = new ChunkedStream(content, 5000);
+        var dst = new ChunkedStream([]);
         var copied = TestTasks.Run(() => crt_FuturesUtil.mod_Io.mod_Copy.m_Copy(src, dst));
         Assert.Equal(20000ul, Ok(copied));
         Assert.Equal(content, dst.ToArray());
@@ -138,7 +124,7 @@ public class IoTest
     {
         var longLine = new string('x', 20000) + "\n";
         var text = "a\nbc\r\n\n" + longLine + "last";
-        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<SlowStream>.m_New(new SlowStream(Encoding.UTF8.GetBytes(text), chunk));
+        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream>.m_New(new ChunkedStream(Encoding.UTF8.GetBytes(text), chunk));
         var lines = TestTasks.Run(async () =>
         {
             var result = new List<(nuint, string)>();
@@ -156,7 +142,7 @@ public class IoTest
     [Fact]
     public void ReadLineAppends()
     {
-        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<SlowStream>.m_New(new SlowStream("b\nc"u8.ToArray()));
+        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream>.m_New(new ChunkedStream("b\nc"u8.ToArray()));
         var buf = (crt_Alloc.mod_String.s_String)"a";
         TestTasks.Run(async () =>
         {

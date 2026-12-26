@@ -22,11 +22,8 @@ pub use write::write;
 
 use excore::io;
 
-/// Runs the blocking operation on the thread pool
-#[cfg_attr(
-    r2cs,
-    r2cs_cs = "r2CsRuntime.IoTasks.Await(ct => System.Threading.Tasks.Task.Run({f}, ct))"
-)]
+/// Runs the blocking operation here (not on the thread pool, as tokio does): the task is complete
+/// when it is awaited, which PostProcess folds (see FoldCompletedAwaits.cs)
 pub(crate) async fn asyncify<F, T>(f: F) -> io::Result<T>
 where
     F: FnOnce() -> io::Result<T>,

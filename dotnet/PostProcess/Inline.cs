@@ -114,7 +114,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     }
 
     // the sequence points by instruction, not offset (the offsets change as the bodies do)
-    static void AttachSequencePoints(MethodDefinition method)
+    internal static void AttachSequencePoints(MethodDefinition method)
     {
         if (!method.DebugInformation.HasSequencePoints) return;
         var byOffset = method.Body.Instructions.ToDictionary(x => x.Offset);
@@ -516,13 +516,16 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         method.Body.Instructions.First(x => IsAt(point, x));
 
     // a sequence point made by AttachSequencePoints, of this instruction
-    static bool IsAt(SequencePoint point, Instruction instruction)
+    internal static bool IsAt(SequencePoint point, Instruction instruction) => InstructionOf(point) == instruction;
+
+    // the instruction of a sequence point made by AttachSequencePoints
+    internal static Instruction? InstructionOf(SequencePoint point)
     {
         // SequencePoint keeps the instruction it was made with; its Offset reads the instruction's
         var field = typeof(SequencePoint).GetField("offset", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         var offset = (InstructionOffset)field.GetValue(point)!;
         var resolved = typeof(InstructionOffset).GetField("instruction", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        return resolved.GetValue(offset) == instruction;
+        return (Instruction?)resolved.GetValue(offset);
     }
 
     static void Widen(object? operand)
@@ -672,7 +675,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         };
     }
 
-    static int Pushes(Instruction instruction)
+    internal static int Pushes(Instruction instruction)
     {
         var opcode = instruction.OpCode;
         switch (opcode.Code)

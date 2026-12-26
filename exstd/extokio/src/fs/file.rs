@@ -4,7 +4,7 @@ use excore::convert::AsRef;
 use excore::io;
 use exstd::path::Path;
 
-/// The `FileStream` of std::fs::File
+/// The `FileStream` of std::fs::File. Its operations run here, as those of std::fs (see fs::asyncify)
 #[cfg_attr(r2cs, r2cs_cs_type = "System.IO.FileStream", r2cs_disposable)]
 pub struct File {
     _private: (),
@@ -31,7 +31,7 @@ impl File {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Catch(ct => System.Threading.Tasks.Task.Run(() => {self}.Flush(true), ct))"
+        r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {self}.Flush(true)))"
     )]
     pub async fn sync_data(&self) -> io::Result<()> {
         unimplemented!()
@@ -41,14 +41,14 @@ impl File {
 impl AsyncWrite for File {
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Catch(ct => {{ var bytes = {src}.ToArray(); return {self}.WriteAsync(bytes, 0, bytes.Length, ct); }})"
+        r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {{ var bytes = {src}.ToArray(); {self}.Write(bytes, 0, bytes.Length); }}))"
     )]
     async fn r2cs_write_all(&mut self, src: &[u8]) -> io::Result<()> {
         let _ = src;
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.IoTasks.Catch(ct => {self}.FlushAsync(ct))")]
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {self}.Flush()))")]
     async fn r2cs_flush(&mut self) -> io::Result<()> {
         unimplemented!()
     }

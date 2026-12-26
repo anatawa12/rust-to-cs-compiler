@@ -6,7 +6,10 @@ using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 
 namespace VrcGetVpm;
 
-// futures-util io: AsyncReadExt / AsyncWriteExt and friends over IAsStream.AsStream()
+// futures-util io: AsyncReadExt / AsyncWriteExt and friends over IAsStream.AsStream().
+// The operations run here with the blocking methods of the stream, as those of tokio's fs (see
+// exstd/extokio/src/fs.rs), and return a completed task, whose awaits PostProcess folds
+// (FoldCompletedAwaits.cs). SingleThreadContext.Run blocks the thread anyway.
 public static partial class FuturesIoExt
 {
     private const int CopyBufferSize = 8 * 1024;
@@ -14,45 +17,44 @@ public static partial class FuturesIoExt
     extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
     {
         public RustTask<crt_Core.mod_Result.s_Result<nuint, s_Error>> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> buf) =>
-            IoTasks.Catch(async () =>
+            RustTask.Ready(IoTasks.Try(() =>
             {
-                var bytes = await IoTasks.Await(ct => ReadToEndAsync(self.AsStream(), ct));
+                var bytes = ReadToEnd(self.AsStream());
                 buf.ExtendFromSlice(bytes);
                 return (nuint)bytes.Length;
-            });
+            }));
 
         public RustTask<crt_Core.mod_Result.s_Result<nuint, s_Error>> m_ReadToString(crt_Alloc.mod_String.s_String buf) =>
-            IoTasks.Catch(async () =>
+            RustTask.Ready(IoTasks.Try(() =>
             {
-                var bytes = await IoTasks.Await(ct => ReadToEndAsync(self.AsStream(), ct));
+                var bytes = ReadToEnd(self.AsStream());
                 buf.m_PushStr(Utf8OrInvalidData(bytes));
                 return (nuint)bytes.Length;
-            });
+            }));
     }
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
     {
         // fills the buffer, or fails with UnexpectedEof
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_ReadExact(Slice<byte> buf) =>
-            IoTasks.Catch(async () =>
+            RustTask.Ready(IoTasks.Try(() =>
             {
                 var (array, offset, length) = buf.AsArrayWithOffsets();
                 var stream = self.AsStream();
                 var read = 0;
                 while (read < length)
                 {
-                    var n = await IoTasks.Await(ct => stream.ReadAsync(array, offset + read, length - read, ct));
+                    var n = stream.Read(array, offset + read, length - read);
                     if (n == 0) throw new IoErrorException(s_ErrorKind.v_UnexpectedEof.instance, "failed to fill whole buffer");
                     read += n;
                 }
-                return default(ValueTuple);
-            });
+            }));
     }
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncSeek self)
     {
         public RustTask<crt_Core.mod_Result.s_Result<ulong, s_Error>> m_Seek(crt_Core.mod_Io.mod_Seek.s_SeekFrom pos) =>
-            IoTasks.Run(() =>
+            RustTask.Ready(IoTasks.Try(() =>
             {
                 var stream = self.AsStream();
                 return (ulong)(pos switch
@@ -62,44 +64,41 @@ public static partial class FuturesIoExt
                     crt_Core.mod_Io.mod_Seek.s_SeekFrom.v_Current { f_0: var offset } => stream.Seek(offset, SeekOrigin.Current),
                     _ => throw new InvalidOperationException(),
                 });
-            });
+            }));
     }
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncWrite self)
     {
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_WriteAll(Slice<byte> buf) =>
-            IoTasks.Catch(() =>
+            RustTask.Ready(IoTasks.Try(() =>
             {
                 var (array, offset, length) = buf.AsArrayWithOffsets();
-                return IoTasks.Await(ct => self.AsStream().WriteAsync(array, offset, length, ct));
-            });
+                self.AsStream().Write(array, offset, length);
+            }));
 
         public RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_Flush() =>
-            IoTasks.Catch(ct => self.AsStream().FlushAsync(ct));
+            RustTask.Ready(IoTasks.Try(() => self.AsStream().Flush()));
     }
 
-    internal static async Task<byte[]> ReadToEndAsync(Stream stream, CancellationToken ct)
+    internal static byte[] ReadToEnd(Stream stream)
     {
         var result = new MemoryStream();
-        var buffer = new byte[CopyBufferSize];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false)) != 0)
-            result.Write(buffer, 0, read);
+        stream.CopyTo(result, CopyBufferSize);
         return result.ToArray();
     }
 
-    internal static async Task<ulong> CopyAsync(Stream reader, Stream writer, CancellationToken ct)
+    internal static ulong Copy(Stream reader, Stream writer)
     {
         var buffer = new byte[CopyBufferSize];
         ulong total = 0;
         int read;
-        while ((read = await reader.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false)) != 0)
+        while ((read = reader.Read(buffer, 0, buffer.Length)) != 0)
         {
-            await writer.WriteAsync(buffer, 0, read, ct).ConfigureAwait(false);
+            writer.Write(buffer, 0, read);
             total += (ulong)read;
         }
         // futures::io::copy flushes the writer at the end
-        await writer.FlushAsync(ct).ConfigureAwait(false);
+        writer.Flush();
         return total;
     }
 
@@ -129,7 +128,7 @@ public static partial class crt_FuturesUtil
             public static RustTask<crt_Core.mod_Result.s_Result<ulong, s_Error>> m_Copy<P_R, P_W>(P_R reader, P_W writer)
                 where P_R : crt_FuturesIo.mod_IfStd.t_AsyncRead
                 where P_W : crt_FuturesIo.mod_IfStd.t_AsyncWrite =>
-                IoTasks.Catch(ct => FuturesIoExt.CopyAsync(reader.AsStream(), writer.AsStream(), ct));
+                RustTask.Ready(IoTasks.Try(() => FuturesIoExt.Copy(reader.AsStream(), writer.AsStream())));
         }
 
         // `futures::io::sink`: a writer that discards what is written
@@ -166,12 +165,12 @@ public static partial class crt_FuturesUtil
 
                 // Appends up to and including the next '\n' to buf, and returns the number of bytes (0 at the end)
                 public RustTask<crt_Core.mod_Result.s_Result<nuint, s_Error>> m_ReadLine(crt_Alloc.mod_String.s_String buf) =>
-                    IoTasks.Catch(async () =>
+                    RustTask.Ready(IoTasks.Try(() =>
                     {
-                        var line = await IoTasks.Await(ct => _stream.ReadLineAsync(ct));
+                        var line = _stream.ReadLine();
                         buf.m_PushStr(FuturesIoExt.Utf8OrInvalidData(line));
                         return (nuint)line.Length;
-                    });
+                    }));
             }
         }
     }

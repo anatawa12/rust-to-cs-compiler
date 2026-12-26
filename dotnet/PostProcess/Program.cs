@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--inline [--keep-method <type>::<name>]...] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--inline [--keep-method <type>::<name>]...] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -10,6 +10,7 @@ using PostProcess;
 // --strip-attributes: StripAttributes. See StripAttributes.cs.
 // --stub-set-state-machine: StubSetStateMachine. See StubSetStateMachine.cs.
 // --stub-unreached: StubUnreached, from the --keep-public namespaces. See StubUnreached.cs.
+// --fold-completed-awaits: FoldCompletedAwaits. See FoldCompletedAwaits.cs.
 // --inline: Inline, the methods that are smaller at their calls, but those --keep-method names. See Inline.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --merge-locals: MergeLocals. See MergeLocals.cs.
@@ -24,6 +25,7 @@ if (options.KeepPublic.Count != 0) passes.Add(new Internalize(options.KeepPublic
 if (options.StripAttributes) passes.Add(new StripAttributes());
 if (options.StubSetStateMachine) passes.Add(new StubSetStateMachine());
 if (options.StubUnreached) passes.Add(new StubUnreached(options.KeepPublic));
+if (options.FoldCompletedAwaits) passes.Add(new FoldCompletedAwaits(options.KeepPublic));
 if (options.Inline) passes.Add(new Inline(options.KeepPublic, options.KeepMethods));
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.MergeLocals) passes.Add(new MergeLocals());

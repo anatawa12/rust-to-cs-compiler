@@ -18,6 +18,8 @@ sealed class Options
 
     public bool DropWitnessInit { get; private set; }
 
+    public bool FoldCompletedAwaits { get; private set; }
+
     public bool Inline { get; private set; }
 
     public bool TreeShake { get; private set; }
@@ -47,6 +49,9 @@ sealed class Options
                     break;
                 case "--stub-unreached":
                     options.StubUnreached = true;
+                    break;
+                case "--fold-completed-awaits":
+                    options.FoldCompletedAwaits = true;
                     break;
                 case "--keep-method" when i + 1 < args.Length:
                     options.KeepMethods.Add(args[++i]);

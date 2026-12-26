@@ -23,17 +23,17 @@ internal sealed class BufferedReadStream : Stream
         return n;
     }
 
-    private async Task<bool> FillAsync(CancellationToken ct)
+    private bool Fill()
     {
         _pos = 0;
-        _len = await _inner.ReadAsync(_buffer, 0, _buffer.Length, ct).ConfigureAwait(false);
+        _len = _inner.Read(_buffer, 0, _buffer.Length);
         return _len != 0;
     }
 
-    public async Task<byte[]> ReadLineAsync(CancellationToken ct)
+    public byte[] ReadLine()
     {
         var line = new MemoryStream();
-        while (Buffered != 0 || await FillAsync(ct).ConfigureAwait(false))
+        while (Buffered != 0 || Fill())
         {
             var newline = Array.IndexOf(_buffer, (byte)'\n', _pos, Buffered);
             var end = newline == -1 ? _len : newline + 1;
@@ -44,24 +44,12 @@ internal sealed class BufferedReadStream : Stream
         return line.ToArray();
     }
 
-    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
-    {
-        if (Buffered == 0)
-        {
-            if (count >= _buffer.Length) return await _inner.ReadAsync(buffer, offset, count, ct).ConfigureAwait(false);
-            if (!await FillAsync(ct).ConfigureAwait(false)) return 0;
-        }
-        return TakeBuffered(buffer, offset, count);
-    }
-
     public override int Read(byte[] buffer, int offset, int count)
     {
         if (Buffered == 0)
         {
             if (count >= _buffer.Length) return _inner.Read(buffer, offset, count);
-            _pos = 0;
-            _len = _inner.Read(_buffer, 0, _buffer.Length);
-            if (_len == 0) return 0;
+            if (!Fill()) return 0;
         }
         return TakeBuffered(buffer, offset, count);
     }
