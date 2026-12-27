@@ -481,7 +481,7 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
         }
     }
 
-    static void Retarget(MethodBody body, Instruction from, Instruction to)
+    internal static void Retarget(MethodBody body, Instruction from, Instruction to)
     {
         foreach (var instruction in body.Instructions)
         {

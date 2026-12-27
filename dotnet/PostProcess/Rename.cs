@@ -164,7 +164,7 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
         File.WriteAllLines(namesPath, lines);
     }
 
-    static string TypeName(TypeDefinition type, HashSet<string> reserved, ref int blocks)
+    internal static string TypeName(TypeDefinition type, HashSet<string> reserved, ref int blocks)
     {
         var name = type.Name;
         var tick = name.IndexOf('`');

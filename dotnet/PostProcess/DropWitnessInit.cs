@@ -62,7 +62,7 @@ sealed class DropWitnessInit : IPass
     }
 
     // the instructions that branches, exception handlers and debug information point at
-    static HashSet<Instruction> Referenced(MethodDefinition method)
+    internal static HashSet<Instruction> Referenced(MethodDefinition method)
     {
         var body = method.Body;
         var referenced = new HashSet<Instruction>();

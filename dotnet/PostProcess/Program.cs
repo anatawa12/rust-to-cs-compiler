@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--static-witnesses] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -13,6 +13,7 @@ using PostProcess;
 // --fold-completed-awaits: FoldCompletedAwaits. See FoldCompletedAwaits.cs.
 // --sync-state-machines: SyncStateMachines. See SyncStateMachines.cs.
 // --inline: Inline, the methods that are smaller at their calls, but those --keep-method names. See Inline.cs.
+// --static-witnesses: StaticWitnesses, but the --keep-public namespaces. See StaticWitnesses.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --merge-locals: MergeLocals. See MergeLocals.cs.
 // --drop-witness-init: DropWitnessInit. See DropWitnessInit.cs.
@@ -29,6 +30,7 @@ if (options.StubUnreached) passes.Add(new StubUnreached(options.KeepPublic));
 if (options.FoldCompletedAwaits) passes.Add(new FoldCompletedAwaits(options.KeepPublic));
 if (options.SyncStateMachines) passes.Add(new SyncStateMachines(options.KeepPublic));
 if (options.Inline) passes.Add(new Inline(options.KeepPublic, options.KeepMethods));
+if (options.StaticWitnesses) passes.Add(new StaticWitnesses(options.KeepPublic));
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.MergeLocals) passes.Add(new MergeLocals());
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
