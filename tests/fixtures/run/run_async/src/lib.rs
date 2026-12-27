@@ -49,8 +49,58 @@ pub async fn async_test_async_closure_return() {
     assert!(pairs[1].1 == vec![2, 3, 4]);
 }
 
+// `r2cs_impl_cs_type`: the `impl AsyncRead` these return is a NetworkBody in C#, not the interface
+// of AsyncRead, and `read_to_end` is the overload for it. The `impl Future` of the method of the
+// trait stays a task.
+#[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
+#[cfg_attr(
+    r2cs,
+    r2cs_cs = "new r2CsRuntime.NetworkBody(new System.IO.MemoryStream({bytes}.ToArray()))"
+)]
+fn body(bytes: &[u8]) -> impl futures::io::AsyncRead + Unpin + use<> {
+    futures::io::Cursor::new(bytes.to_vec())
+}
+
+trait Source {
+    #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
+    fn open(
+        &self,
+    ) -> impl Future<Output = std::io::Result<impl futures::io::AsyncRead + Unpin>>;
+}
+
+struct Bytes(Vec<u8>);
+
+impl Source for Bytes {
+    #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
+    async fn open(&self) -> std::io::Result<impl futures::io::AsyncRead + Unpin> {
+        Ok(body(&self.0))
+    }
+}
+
+async fn read_all(source: &impl Source) -> std::io::Result<Vec<u8>> {
+    use futures::io::AsyncReadExt;
+    let mut stream = source.open().await?;
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await?;
+    Ok(bytes)
+}
+
+pub async fn async_test_impl_cs_type() {
+    use futures::io::AsyncReadExt;
+    let mut bytes = vec![1u8];
+    let mut stream = body(&[2, 3]);
+    assert!(stream.read_to_end(&mut bytes).await.unwrap() == 2);
+    assert!(bytes == vec![1, 2, 3]);
+    assert!(read_all(&Bytes(vec![4, 5])).await.unwrap() == vec![4, 5]);
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn async_test_impl_cs_type() {
+        futures::executor::block_on(super::async_test_impl_cs_type());
+    }
+
     #[test]
     fn async_test_async_closure() {
         futures::executor::block_on(super::async_test_async_closure());
