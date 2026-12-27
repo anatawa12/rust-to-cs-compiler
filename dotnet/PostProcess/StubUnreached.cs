@@ -57,6 +57,38 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
 
     bool _tooDeep;
 
+    // For Monomorphize: the instantiations of the generic types of this module that the reached
+    // code mentions (by the full name of the instance), and the generic arguments the generic
+    // methods are reached with. With a generic parameter in them where a root is generic.
+    internal readonly Dictionary<TypeDefinition, Dictionary<string, IList<TypeReference>>> TypeInstances = [];
+    internal readonly Dictionary<MethodDefinition, Dictionary<string, IList<TypeReference>>> MethodInstances = [];
+    internal bool Complete => !_tooDeep && _module != null;
+    internal bool Reached(MethodDefinition method) => _reached.Contains(method);
+
+    void Mention(TypeReference? type)
+    {
+        switch (type)
+        {
+            case null or GenericParameter:
+                return;
+            case GenericInstanceType instance:
+            {
+                foreach (var argument in instance.GenericArguments) Mention(argument);
+                if (Resolve(instance.ElementType) is not { } definition || definition.Module != _module) return;
+                if (!TypeInstances.TryGetValue(definition, out var instances)) TypeInstances[definition] = instances = [];
+                if (!instances.TryAdd(instance.FullName, instance.GenericArguments) || Depth(instance) > MaxDepth) return;
+                var arguments = instance.GenericArguments;
+                foreach (var field in definition.Fields) Mention(Substitute(field.FieldType, arguments, None));
+                if (definition.BaseType != null) Mention(Substitute(definition.BaseType, arguments, None));
+                foreach (var implemented in definition.Interfaces) Mention(Substitute(implemented.InterfaceType, arguments, None));
+                return;
+            }
+            case TypeSpecification specification:
+                Mention(specification.ElementType);
+                return;
+        }
+    }
+
     static readonly IList<TypeReference> None = [];
 
     public string Run(ModuleDefinition module)
@@ -128,7 +160,7 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
         type is GenericInstanceType instance ? instance.GenericArguments : None;
 
     // replaces the generic parameters of the method being processed by its arguments
-    static TypeReference Substitute(TypeReference type, IList<TypeReference> typeArguments, IList<TypeReference> methodArguments)
+    internal static TypeReference Substitute(TypeReference type, IList<TypeReference> typeArguments, IList<TypeReference> methodArguments)
     {
         switch (type)
         {
@@ -150,7 +182,7 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
         }
     }
 
-    static string Key(IList<TypeReference> types) => string.Join(",", types.Select(t => t.FullName));
+    internal static string Key(IList<TypeReference> types) => string.Join(",", types.Select(t => t.FullName));
 
     void Reach(MethodDefinition method, IList<TypeReference> typeArguments, IList<TypeReference> methodArguments)
     {
@@ -162,8 +194,19 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
             _tooDeep = true;
             return;
         }
-        if (_instantiations.Add($"{method.FullName}<{Key(typeArguments)}|{Key(methodArguments)}>"))
-            _queue.Enqueue((method, typeArguments, methodArguments));
+        if (!_instantiations.Add($"{method.FullName}<{Key(typeArguments)}|{Key(methodArguments)}>")) return;
+        _queue.Enqueue((method, typeArguments, methodArguments));
+        if (method.HasGenericParameters)
+        {
+            if (!MethodInstances.TryGetValue(method, out var instances)) MethodInstances[method] = instances = [];
+            instances.TryAdd(Key(methodArguments), methodArguments);
+        }
+        if (typeArguments.Count != 0)
+        {
+            var instance = new GenericInstanceType(method.DeclaringType);
+            foreach (var argument in typeArguments) instance.GenericArguments.Add(argument);
+            Mention(instance);
+        }
     }
 
     void CreateType(TypeReference type)
@@ -338,13 +381,21 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
     {
         TypeReference Sub(TypeReference type) => Substitute(type, typeArguments, methodArguments);
 
-        foreach (var variable in method.Body.Variables) CreateType(Sub(variable.VariableType));
+        Mention(Sub(method.ReturnType));
+        foreach (var parameter in method.Parameters) Mention(Sub(parameter.ParameterType));
+        foreach (var handler in method.Body.ExceptionHandlers) Mention(handler.CatchType == null ? null : Sub(handler.CatchType));
+        foreach (var variable in method.Body.Variables)
+        {
+            Mention(Sub(variable.VariableType));
+            CreateType(Sub(variable.VariableType));
+        }
         TypeReference? constrained = null;
         foreach (var instruction in method.Body.Instructions)
         {
             if (instruction.OpCode == OpCodes.Constrained)
             {
                 constrained = Sub((TypeReference)instruction.Operand);
+                Mention(constrained);
                 CreateType(constrained);
                 continue;
             }
@@ -355,11 +406,14 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
                     break;
                 case TypeReference type:
                     var substituted = Sub(type);
+                    Mention(substituted);
                     CreateType(substituted);
                     StaticConstructor(substituted);
                     break;
                 case FieldReference field:
                     var declaringType = Sub(field.DeclaringType);
+                    Mention(declaringType);
+                    Mention(Substitute(field.FieldType, ArgumentsOf(declaringType), None));
                     StaticConstructor(declaringType);
                     CreateType(Substitute(field.FieldType, ArgumentsOf(declaringType), None));
                     break;
@@ -372,7 +426,12 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
     {
         var declaringType = sub(callee.DeclaringType);
         IList<TypeReference> methodArguments = callee is GenericInstanceMethod instance ? instance.GenericArguments.Select(sub).ToList() : None;
-        foreach (var argument in methodArguments) CreateType(argument);
+        foreach (var argument in methodArguments)
+        {
+            Mention(argument);
+            CreateType(argument);
+        }
+        Mention(declaringType);
         CreateType(declaringType);
         var definition = Resolve(callee);
         var isVirtual = opCode == OpCodes.Callvirt || opCode == OpCodes.Ldvirtftn;

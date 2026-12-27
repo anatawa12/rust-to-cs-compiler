@@ -9,6 +9,8 @@ namespace PostProcess;
 //   generic bodies are inlined with their type arguments) becomes `call W::m`, the method of W that
 //   implements I::m (ECMA-335 III.2.1: for a value type that implements the method, constrained.
 //   calls it with the same managed pointer).
+// - `box W; dup; ldvirtftn I::m` (the delegate of `default(W).m`) with such a W becomes
+//   `box W; ldftn W::m`, as C# writes the delegate of a method of a struct.
 // - a method of an interface of this module that no instruction names (`DeadSlots`) goes, with the
 //   explicit implementations of it. A method of a value type that implemented only such methods
 //   stops being virtual, so that Inline can inline it and TreeShake remove it.
@@ -20,8 +22,12 @@ static class Devirtualize
     // the method of the value type that the call means, or null
     public static MethodReference? Target(Instruction call, ModuleDefinition module)
     {
-        if (call.OpCode.Code != Code.Callvirt || call.Previous is not { OpCode.Code: Code.Constrained } prefix) return null;
-        if (prefix.Operand is not TypeReference constraint || constraint is GenericParameter) return null;
+        TypeReference? constraint;
+        if (call.OpCode.Code == Code.Callvirt && call.Previous is { OpCode.Code: Code.Constrained } prefix) constraint = prefix.Operand as TypeReference;
+        // `box W; dup; ldvirtftn I::m` (a delegate of `default(W).m`)
+        else if (call.OpCode.Code == Code.Ldvirtftn && call.Previous is { OpCode.Code: Code.Dup, Previous: { OpCode.Code: Code.Box } box }) constraint = box.Operand as TypeReference;
+        else return null;
+        if (constraint == null || constraint is GenericParameter) return null;
         if (call.Operand is not MethodReference slotReference) return null;
         var element = constraint.GetElementType();
         if (element.Module != module || constraint is not (TypeDefinition or GenericInstanceType)) return null;

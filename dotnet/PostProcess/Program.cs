@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--static-witnesses] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--monomorphize] [--static-witnesses] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -13,6 +13,8 @@ using PostProcess;
 // --fold-completed-awaits: FoldCompletedAwaits. See FoldCompletedAwaits.cs.
 // --sync-state-machines: SyncStateMachines. See SyncStateMachines.cs.
 // --inline: Inline, the methods that are smaller at their calls, but those --keep-method names. See Inline.cs.
+// --monomorphize: Monomorphize (needs --stub-unreached), but the --keep-public namespaces and the
+//   --keep-method methods. See Monomorphize.cs.
 // --static-witnesses: StaticWitnesses, but the --keep-public namespaces. See StaticWitnesses.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --merge-locals: MergeLocals. See MergeLocals.cs.
@@ -26,7 +28,9 @@ var passes = new List<IPass>();
 if (options.KeepPublic.Count != 0) passes.Add(new Internalize(options.KeepPublic));
 if (options.StripAttributes) passes.Add(new StripAttributes());
 if (options.StubSetStateMachine) passes.Add(new StubSetStateMachine());
-if (options.StubUnreached) passes.Add(new StubUnreached(options.KeepPublic));
+var stubUnreached = options.StubUnreached ? new StubUnreached(options.KeepPublic) : null;
+if (stubUnreached != null) passes.Add(stubUnreached);
+if (options.Monomorphize && stubUnreached != null) passes.Add(new Monomorphize(stubUnreached, options.KeepPublic, options.KeepMethods));
 if (options.FoldCompletedAwaits) passes.Add(new FoldCompletedAwaits(options.KeepPublic));
 if (options.SyncStateMachines) passes.Add(new SyncStateMachines(options.KeepPublic));
 if (options.Inline) passes.Add(new Inline(options.KeepPublic, options.KeepMethods));

@@ -149,7 +149,6 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
                     if (instruction.Operand is MemberReference reference and (MethodReference or FieldReference)) Add(reference);
             }
         }
-        foreach (var reference in module.GetMemberReferences()) Add(reference);
         return references;
     }
 
@@ -168,8 +167,10 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
     {
         var name = type.Name;
         var tick = name.IndexOf('`');
-        var arity = tick < 0 ? "" : name[tick..];
+        // a type that Monomorphize made non-generic keeps the arity in its name until here
+        var arity = tick < 0 || !type.HasGenericParameters ? "" : name[tick..];
         var bare = tick < 0 ? name : name[..tick];
+        if (arity.Length == 0) name = bare;
         if (name.StartsWith('<'))
         {
             // the state machine of an async method
@@ -239,7 +240,17 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
         foreach (var type in types)
             foreach (var method in type.Methods)
                 if (!method.Name.StartsWith("m_")) names.Add(method.Name);
-        foreach (var reference in module.GetMemberReferences()) names.Add(reference.Name);
+        // The references the code holds, not `module.GetMemberReferences()`: that reads the ones of
+        // the file again, and reading a signature adds the generic parameters it names back to a
+        // type or method that Monomorphize made non-generic.
+        foreach (var type in types)
+        foreach (var method in type.Methods)
+        {
+            foreach (var overridden in method.Overrides) names.Add(overridden.Name);
+            if (!method.HasBody) continue;
+            foreach (var instruction in method.Body.Instructions)
+                if (instruction.Operand is MemberReference reference and (MethodReference or FieldReference) and not IMemberDefinition) names.Add(reference.Name);
+        }
         var visited = new HashSet<string>();
         void Outside(TypeReference? reference)
         {

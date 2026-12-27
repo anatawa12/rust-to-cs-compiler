@@ -201,6 +201,25 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
                 count++;
             }
         }
+        // `box W; dup; ldvirtftn I::m` to `box W; ldftn W::m`
+        foreach (var type in module.GetTypes())
+        foreach (var caller in type.Methods)
+        {
+            if (!caller.HasBody) continue;
+            foreach (var load in caller.Body.Instructions.Where(i => i.OpCode.Code == Code.Ldvirtftn).ToList())
+            {
+                if (Devirtualize.Target(load, module) is not { } target) continue;
+                var dup = load.Previous;
+                if (!Devirtualize.CanDropPrefix(caller, dup, IsAt)) continue;
+                var implementation = target.Resolve();
+                if (implementation.IsPrivate && implementation.DeclaringType != caller.DeclaringType) implementation.IsAssembly = true;
+                caller.Body.Instructions.Remove(dup);
+                load.OpCode = OpCodes.Ldftn;
+                load.Operand = target;
+                _otherRefs.Add(implementation);
+                count++;
+            }
+        }
         return count;
     }
 

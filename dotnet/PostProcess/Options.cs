@@ -24,6 +24,8 @@ sealed class Options
 
     public bool Inline { get; private set; }
 
+    public bool Monomorphize { get; private set; }
+
     public bool StaticWitnesses { get; private set; }
 
     public bool TreeShake { get; private set; }
@@ -59,6 +61,9 @@ sealed class Options
                     break;
                 case "--sync-state-machines":
                     options.SyncStateMachines = true;
+                    break;
+                case "--monomorphize":
+                    options.Monomorphize = true;
                     break;
                 case "--static-witnesses":
                     options.StaticWitnesses = true;
