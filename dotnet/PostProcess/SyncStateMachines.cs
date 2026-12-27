@@ -21,6 +21,8 @@ namespace PostProcess;
 //   body only reads, which become the parameters themselves (`ldarg.0; ldfld F` -> `ldarg n`),
 // - the state is always -1 (not started, or running): its reads are folded, and with them the
 //   branches on it that the compiler writes at the start and in the finally blocks,
+// - a `this` that no instruction uses (the object of a store whose value throws: an arm of a
+//   switch expression that returns early) becomes `ldnull`,
 // - the catch that gives the exception to the builder (SetException) is removed,
 // - `builder.SetResult(result)` becomes `RustTask.Ready(result)`, which the method returns.
 //
@@ -195,7 +197,10 @@ sealed class SyncStateMachines(IReadOnlyCollection<string> keepPublic) : IPass
         if (setResult == null) return false;
         var used = objects.Values.ToHashSet();
         if (used.Count != objects.Count) return false;
-        if (instructions.Any(i => !handled.Contains(i) && i.Operand == self && !used.Contains(i))) return false;
+        // the others are not used at all: the object of a store whose value throws (an arm of a
+        // switch expression that returns early)
+        var unused = instructions.Where(i => !handled.Contains(i) && i.Operand == self && !used.Contains(i)).ToList();
+        if (unused.Any(i => !IsUnused(moveNext, stacks, i))) return false;
         // the builder is only for SetResult
         if (objects.Keys.Count(i => FieldOf(i) == builder) != 1) return false;
 
@@ -213,6 +218,12 @@ sealed class SyncStateMachines(IReadOnlyCollection<string> keepPublic) : IPass
         static void Nop(Instruction instruction)
         {
             instruction.OpCode = OpCodes.Nop;
+            instruction.Operand = null;
+        }
+
+        foreach (var instruction in unused)
+        {
+            instruction.OpCode = OpCodes.Ldnull;
             instruction.Operand = null;
         }
 
@@ -327,6 +338,34 @@ sealed class SyncStateMachines(IReadOnlyCollection<string> keepPublic) : IPass
         FoldCompletedAwaits.RemoveUnreachable(kickoff);
         FoldCompletedAwaits.RemoveNops(kickoff);
         target.OptimizeMacros();
+        return true;
+    }
+
+    // whether no instruction pops the value this one pushes: it stays on the stack to a `throw` or
+    // a `leave`
+    static bool IsUnused(MethodDefinition method, Dictionary<Instruction, Instruction?[]> stacks, Instruction push)
+    {
+        foreach (var (instruction, stack) in stacks)
+        {
+            var at = Array.IndexOf(stack, push);
+            if (at < 0) continue;
+            if (Array.LastIndexOf(stack, push) != at) return false;
+            var pops = Inline.Pops(method, instruction, stack.Length);
+            if (pops < 0 || at >= stack.Length - pops) return false;
+            if (instruction.OpCode.Code is Code.Leave or Code.Leave_S or Code.Throw or Code.Rethrow) continue;
+            if (instruction.OpCode.Code is Code.Ret or Code.Endfinally or Code.Endfilter) return false;
+            // it is there in each successor (not merged with another value)
+            var successors = new List<Instruction?>();
+            switch (instruction.Operand)
+            {
+                case Instruction target: successors.Add(target); break;
+                case Instruction[] targets: successors.AddRange(targets); break;
+            }
+            if (instruction.OpCode.FlowControl != FlowControl.Branch) successors.Add(instruction.Next);
+            foreach (var successor in successors)
+                if (successor == null || !stacks.TryGetValue(successor, out var next) || at >= next.Length || next[at] != push)
+                    return false;
+        }
         return true;
     }
 
