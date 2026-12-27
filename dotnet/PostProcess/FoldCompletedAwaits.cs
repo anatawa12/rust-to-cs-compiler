@@ -31,7 +31,7 @@ namespace PostProcess;
 //   (the witnesses: a call `default(W).m_F(..)` of a type parameter W). Only those outside the
 //   --keep-public namespaces: none outside implements them.
 //
-// The state machines that no longer suspend stay (TODO: make them plain methods).
+// The state machines that no longer suspend become plain methods in SyncStateMachines.cs.
 //
 // The behavior is that of the await: GetResult gives the value, or throws the exception of the task.
 sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
@@ -216,7 +216,7 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
 
     // the instruction that pushed each value on the stack before each instruction (null where the
     // paths that join there differ), or null if the depths do not agree
-    static Dictionary<Instruction, Instruction?[]>? Stacks(MethodDefinition method)
+    internal static Dictionary<Instruction, Instruction?[]>? Stacks(MethodDefinition method)
     {
         var body = method.Body;
         var stacks = new Dictionary<Instruction, Instruction?[]>();
@@ -400,7 +400,7 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
     }
 
     // the instructions that no path from the start reaches, and the handlers of the trys they were
-    static void RemoveUnreachable(MethodDefinition method)
+    internal static void RemoveUnreachable(MethodDefinition method)
     {
         var body = method.Body;
         var reached = new HashSet<Instruction>();
@@ -466,7 +466,7 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
     }
 
     // the nops left by Fold, and the branches to the next instruction
-    static void RemoveNops(MethodDefinition method)
+    internal static void RemoveNops(MethodDefinition method)
     {
         var body = method.Body;
         var marked = method.DebugInformation.SequencePoints.Select(Inline.InstructionOf).ToHashSet();
@@ -524,7 +524,7 @@ sealed class FoldCompletedAwaits(IReadOnlyCollection<string> keepPublic) : IPass
     }
 
     // the size the body is written at (CodeSize is that of the body read)
-    static int Size(MethodBody body) => body.Instructions.Sum(i => i.GetSize());
+    internal static int Size(MethodBody body) => body.Instructions.Sum(i => i.GetSize());
 
     static bool IsStore(Instruction? instruction) => instruction?.OpCode.Code is Code.Stloc or Code.Stloc_S or Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3;
     static bool IsLoad(Instruction? instruction) => instruction?.OpCode.Code is Code.Ldloc or Code.Ldloc_S or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3;

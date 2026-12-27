@@ -20,6 +20,8 @@ sealed class Options
 
     public bool FoldCompletedAwaits { get; private set; }
 
+    public bool SyncStateMachines { get; private set; }
+
     public bool Inline { get; private set; }
 
     public bool TreeShake { get; private set; }
@@ -52,6 +54,9 @@ sealed class Options
                     break;
                 case "--fold-completed-awaits":
                     options.FoldCompletedAwaits = true;
+                    break;
+                case "--sync-state-machines":
+                    options.SyncStateMachines = true;
                     break;
                 case "--keep-method" when i + 1 < args.Length:
                     options.KeepMethods.Add(args[++i]);

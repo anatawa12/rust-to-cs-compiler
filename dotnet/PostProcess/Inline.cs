@@ -701,7 +701,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     }
 
     // the type parameters of the callee (its own and its type's) by the arguments of a call
-    sealed class Substitution
+    internal sealed class Substitution
     {
         readonly ModuleDefinition _module;
         readonly MethodDefinition _callee;
