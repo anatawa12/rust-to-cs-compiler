@@ -47,6 +47,9 @@ pub trait TypeExt<'db> {
         db: &'db dyn HirDatabase,
     ) -> Option<Vec<(hir::Trait, Vec<Option<hir::Type<'db>>>)>>;
 
+    /// The function whose return type declares this `impl Trait` (the opaque type), if it is one
+    fn impl_trait_function(&self, db: &'db dyn HirDatabase) -> Option<hir::Function>;
+
     /// This tries to resolve `<impl SomeTrait<Assoc = SomeType> as SomeTrait>::Assoc` to a simpler type
     fn resolve_associated_type(&self, db: &'db dyn HirDatabase) -> hir::Type<'db>;
 
@@ -186,6 +189,18 @@ impl<'db> TypeExt<'db> for hir::Type<'db> {
                 })
                 .collect()
         })
+    }
+
+    fn impl_trait_function(&self, db: &'db dyn HirDatabase) -> Option<hir::Function> {
+        let TyKind::Alias(AliasTy { kind: AliasTyKind::Opaque { def_id }, .. }) =
+            self.ns_ty().skip_binder().kind()
+        else {
+            return None;
+        };
+        match def_id.0.loc(db) {
+            hir_ty::ImplTraitId::ReturnTypeImplTrait(function, _) => Some(function.into()),
+            hir_ty::ImplTraitId::TypeAliasImplTrait(..) => None,
+        }
     }
 
     fn resolve_associated_type(&self, db: &'db dyn HirDatabase) -> hir::Type<'db> {

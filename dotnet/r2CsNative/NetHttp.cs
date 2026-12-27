@@ -1,7 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using t_AsyncRead = VrcGetVpm.crt_FuturesIo.mod_IfStd.t_AsyncRead;
+using r2CsRuntime;
 
 namespace VrcGetVpm;
 
@@ -38,17 +38,15 @@ public static class NetHttp
     // netstandard2.0 has no ReadAsStreamAsync taking a token. The response is read with
     // ResponseHeadersRead, so this only gets the stream of the body: the reads of the body take
     // their token (ResponseBody.ReadAsync).
-    public static async Task<t_AsyncRead> ReadBodyAsync(HttpResponseMessage response, CancellationToken token)
+    public static async Task<NetworkBody> ReadBodyAsync(HttpResponseMessage response, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return new ResponseBody(response, await response.Content.ReadAsStreamAsync().ConfigureAwait(false));
+        return new NetworkBody(new ResponseBody(response, await response.Content.ReadAsStreamAsync().ConfigureAwait(false)));
     }
 
-    // The response body as AsyncRead: disposing it disposes the response
-    private sealed class ResponseBody(HttpResponseMessage response, Stream inner) : Stream, t_AsyncRead, r2CsRuntime.INetworkStream
+    // The stream of the response body: disposing it disposes the response
+    private sealed class ResponseBody(HttpResponseMessage response, Stream inner) : Stream
     {
-        public Stream AsStream() => this;
-
         public override int Read(byte[] buffer, int offset, int count)
         {
             try

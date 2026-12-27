@@ -4,7 +4,6 @@ using r2CsRuntime.Tests;
 using VrcGetVpm;
 using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
-using t_AsyncRead = VrcGetVpm.crt_FuturesIo.mod_IfStd.t_AsyncRead;
 using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
 
 namespace r2CsNative.Tests;
@@ -48,9 +47,9 @@ public sealed class NetHttpClientTest : IDisposable
     internal static s_Error Err<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) =>
         result.Value is crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err ? err.f_0 : throw new Exception("not an error");
 
-    private static string ReadAll(t_AsyncRead body)
+    private static string ReadAll(NetworkBody body)
     {
-        using var reader = new StreamReader(body.AsStream(), Encoding.UTF8);
+        using var reader = new StreamReader(body.Stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }
 
@@ -82,7 +81,7 @@ public sealed class NetHttpClientTest : IDisposable
         _server.Route("/big.zip", LocalHttpServer.Response.Ok(content));
         var body = Ok(Run(() => _http.m_Get(_server.Url("big.zip"), H())));
         var memory = new MemoryStream();
-        body.AsStream().CopyTo(memory);
+        body.Stream.CopyTo(memory);
         Assert.Equal(content, memory.ToArray());
     }
 
@@ -115,20 +114,20 @@ public sealed class NetHttpClientTest : IDisposable
 
         // no cached etag: the content and the new etag
         var first = Ok(Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag(null))));
-        var (body, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(first.Value).f_0;
+        var (body, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(first.Value).f_0;
         Assert.Equal("{}", ReadAll(body));
         Assert.Equal("\"v1\"", Assert.IsType<crt_Core.mod_Option.s_Option<RustStr>.v_Some>(etag.Value).f_0.ToString());
         Assert.Null(_server.Requests[0].Headers["If-None-Match"]);
 
         // the cached etag matches: 304, None
         var second = Ok(Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag("\"v1\""))));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>.v_None>(second.Value);
+        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None>(second.Value);
         Assert.Equal("\"v1\"", _server.Requests[1].Headers["If-None-Match"]);
         Assert.Equal("token", _server.Requests[1].Headers["Authorization"]);
 
         // an old etag: the content
         var third = Ok(Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag("\"v0\""))));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(third.Value);
+        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(third.Value);
     }
 
     [Fact]
@@ -136,7 +135,7 @@ public sealed class NetHttpClientTest : IDisposable
     {
         _server.Route("/vpm.json", LocalHttpServer.Response.Ok("{}"));
         var result = Ok(Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag(null))));
-        var (_, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(result.Value).f_0;
+        var (_, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(result.Value).f_0;
         Assert.IsType<crt_Core.mod_Option.s_Option<RustStr>.v_None>(etag.Value);
     }
 

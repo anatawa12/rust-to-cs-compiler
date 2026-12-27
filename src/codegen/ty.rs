@@ -274,6 +274,15 @@ impl<'db> CodeGenerator<'db> {
 
             traits.retain_mut(|&mut (t, _)| !ignored_trait(t, db));
 
+            // `r2cs_impl_cs_type` of the function that declares it: the C# type of its values.
+            // The `Future` an async fn of a trait is written with stays a task.
+            if !(traits.iter()).any(|&(t, _)| Some(t) == self.lang_items.Future())
+                && let Some(function) = ty.impl_trait_function(db)
+                && let Some(cs_type) = crate::codegen::item_exclusion::r2cs_impl_cs_type(function, db)
+            {
+                return cs_type;
+            }
+
             if traits.len() != 1 {
                 unsupported_type(
                     "r2cs_unsupported_impl_trait",

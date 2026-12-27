@@ -205,6 +205,12 @@
 # vrc-get-vpm: the source has no r2cs attributes (vrc-get is changed only in the ways that could go
 # to its master)
 [vrc_get_vpm]
+# the body of an HTTP response is not an AsyncRead in C#: its reads wait on the network, where
+# those of an AsyncRead (the files) run in place (dotnet/r2CsRuntime/FuturesUtil/NetworkBody.cs)
+"traits::HttpClient::get" = ['r2cs_impl_cs_type = "r2CsRuntime.NetworkBody"']
+"traits::HttpClient::get_with_etag" = ['r2cs_impl_cs_type = "r2CsRuntime.NetworkBody"']
+# returns io::empty(), which is not that body. Nothing uses it.
+"traits::{impl HttpClient for !}" = ["r2cs_skip"]
 # the file streams are disposed of where Rust drops them (closing the file)
 "io::FileStream" = ["r2cs_disposable"]
 # hand-written in dotnet/r2CsNative/Io.cs: cfg_select! of the OS, and the poll_* of the streams on

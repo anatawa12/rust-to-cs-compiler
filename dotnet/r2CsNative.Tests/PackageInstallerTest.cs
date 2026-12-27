@@ -140,20 +140,15 @@ public sealed class PackageInstallerTest : IDisposable
     {
         public readonly List<(Uri, string)> Requests = new();
 
-        private sealed class Response(byte[] content) : MemoryStream(content), crt_FuturesIo.mod_IfStd.t_AsyncRead
-        {
-            public Stream AsStream() => this;
-        }
-
-        public RustTask<crt_Core.mod_Result.s_Result<crt_FuturesIo.mod_IfStd.t_AsyncRead, s_Error>> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers)
+        public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers)
         {
             var pairs = new List<string>();
             for (var iter = headers.m_Iter(); iter.MoveNext();) pairs.Add($"{iter.Current.Item1}={iter.Current.Item2}");
             Requests.Add((url, string.Join(",", pairs)));
-            return crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Result.s_Result<crt_FuturesIo.mod_IfStd.t_AsyncRead, s_Error>.v_Ok.ctor(new Response(content)));
+            return crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Result.s_Result<NetworkBody, s_Error>.v_Ok.ctor(new NetworkBody(new MemoryStream(content))));
         }
 
-        public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(crt_FuturesIo.mod_IfStd.t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+        public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
             Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> etag) => throw new NotSupportedException();
     }
 

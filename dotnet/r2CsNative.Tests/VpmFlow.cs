@@ -5,7 +5,6 @@ using VrcGetVpm;
 using static r2CsNative.Tests.NetHttpClientTest;
 using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
-using t_AsyncRead = VrcGetVpm.crt_FuturesIo.mod_IfStd.t_AsyncRead;
 using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
@@ -181,18 +180,18 @@ public sealed class RecordingHttpClient(IHttpClient inner) : IHttpClient
         lock (_requests) _requests.Add(request);
     }
 
-    public RustTask<crt_Core.mod_Result.s_Result<t_AsyncRead, s_Error>> m_Get(Uri url, Headers headers)
+    public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(Uri url, Headers headers)
     {
         Record(new Request(url, null, false));
         return inner.m_Get(url, headers);
     }
 
-    public async RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+    public async RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
         Uri url, Headers headers, crt_Core.mod_Option.s_Option<RustStr> etag)
     {
         var result = await inner.m_GetWithEtag(url, headers, etag);
-        var notModified = result.Value is crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>.v_Ok ok
-                          && ok.f_0.Value is crt_Core.mod_Option.s_Option<(t_AsyncRead, crt_Core.mod_Option.s_Option<RustStr>)>.v_None;
+        var notModified = result.Value is crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>.v_Ok ok
+                          && ok.f_0.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None;
         Record(new Request(url, etag.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some some ? some.f_0.ToString() : null, notModified));
         return result;
     }

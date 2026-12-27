@@ -361,6 +361,12 @@ where
     attr_value(f, "r2cs_cs_type", db)
 }
 
+/// `r2cs_impl_cs_type = "Type"` of a function: the `impl Trait` of its return type (other than a
+/// `Future`) is that C# type (see `ty.rs`)
+pub fn r2cs_impl_cs_type(f: hir::Function, db: &dyn HirDatabase) -> Option<String> {
+    attr_value(f, "r2cs_impl_cs_type", db)
+}
+
 /// `r2cs_cs = "expr"` of a function: its body is that C# expression (see `emit_cs_body`)
 pub fn r2cs_cs<T>(f: T, db: &dyn HirDatabase) -> Option<String>
 where

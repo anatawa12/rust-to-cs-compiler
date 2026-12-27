@@ -102,8 +102,10 @@ impl Response {
     #[cfg_attr(r2cs, r2cs_cs = "{self}.Dispose()")]
     fn dispose(self) {}
 
-    /// The body as `AsyncRead`. The transpiled code disposes it where Rust drops it (`AsyncRead`
-    /// is always `r2cs_disposable`), which disposes the response and releases the connection
+    /// The body as `AsyncRead` (in C#, `NetworkBody`). The transpiled code disposes it where Rust
+    /// drops it (`AsyncRead` is always `r2cs_disposable`), which disposes the response and releases
+    /// the connection
+    #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
     #[cfg_attr(
         r2cs,
         r2cs_cs = "IoTasks.Catch(ct => NetHttp.ReadBodyAsync({self}, ct))"
@@ -155,6 +157,7 @@ impl NetHttpClient {
 }
 
 impl HttpClient for NetHttpClient {
+    #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
     async fn get(
         &self,
         url: &Url,
@@ -168,6 +171,7 @@ impl HttpClient for NetHttpClient {
         response.into_body().await
     }
 
+    #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
     async fn get_with_etag(
         &self,
         url: &Url,
