@@ -14,11 +14,14 @@ namespace PostProcess;
 // are, and costs its rows (TypeDef, NestedClass, ClassLayout, InterfaceImpl), the stubs of the
 // methods of the interface that are not reached, and the address pushed at each call.
 //
-// Taken: a struct without fields, type parameters or other members than instance methods, in a
+// Taken: a struct without fields or other members than instance methods, in a
 // class without type parameters, outside the --keep-public namespaces, that the module mentions
 // only as the type of a local, in `initobj`, and as the type of the method of a `call` whose
 // `this` is the address of such a local (or the `this` of a method of the struct itself). Not
 // those in a type argument, a signature, a field, a `constrained.`, or a `ldftn`.
+//
+// The type parameters of a generic witness become the first type parameters of its methods
+// (`W<A, B>::m_F<C>` is `Name<A, B, C>`).
 //
 // The methods are named `<the name Rename gives the struct>_<method>` (`Display_for_Error_Fmt`),
 // which Rename keeps. The stubs (StubUnreached.cs) go with the struct: nothing calls them.
@@ -32,7 +35,7 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
         var candidates = new HashSet<TypeDefinition>();
         foreach (var type in module.GetTypes())
         {
-            if (!type.IsValueType || type.IsEnum || type.HasGenericParameters || type.HasFields || type.HasNestedTypes || type.HasProperties || type.HasEvents) continue;
+            if (!type.IsValueType || type.IsEnum || type.HasFields || type.HasNestedTypes || type.HasProperties || type.HasEvents) continue;
             if (type.DeclaringType == null || type.DeclaringType.HasGenericParameters || type.DeclaringType.IsInterface) continue;
             if (type.Methods.Any(m => m.IsStatic || m.IsConstructor || !m.HasBody || m.HasPInvokeInfo)) continue;
             var top = type;
@@ -42,8 +45,10 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
         }
 
         var bad = new HashSet<TypeDefinition>();
+        // the candidate the type is (an instance of)
         TypeDefinition? Candidate(TypeReference? reference)
         {
+            if (reference is GenericInstanceType instance) reference = instance.ElementType;
             if (reference == null || reference is GenericParameter || reference is TypeSpecification) return null;
             TypeDefinition? definition;
             try { definition = reference.Resolve(); }
@@ -68,6 +73,11 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
                     if (Candidate(reference) is { } definition) bad.Add(definition);
                     break;
             }
+        }
+        // the type arguments of a use of a witness itself
+        void Arguments(TypeReference? reference)
+        {
+            if (reference is GenericInstanceType instance) foreach (var argument in instance.GenericArguments) Mention(argument);
         }
         void Signature(IMethodSignature signature)
         {
@@ -109,6 +119,7 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
             var self = candidates.Contains(method.DeclaringType) ? method.DeclaringType : null;
             foreach (var variable in body.Variables)
                 if (Candidate(variable.VariableType) == null) Mention(variable.VariableType);
+                else Arguments(variable.VariableType);
             foreach (var handler in body.ExceptionHandlers) Mention(handler.CatchType);
 
             // the witnesses this method touches
@@ -122,7 +133,11 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
                         touched.Add(witness);
                         break;
                     case TypeReference type:
-                        if (instruction.OpCode.Code == Code.Initobj && Candidate(type) is { } initialized) touched.Add(initialized);
+                        if (instruction.OpCode.Code == Code.Initobj && Candidate(type) is { } initialized)
+                        {
+                            touched.Add(initialized);
+                            Arguments(type);
+                        }
                         else Mention(type);
                         break;
                     case MethodReference reference:
@@ -132,6 +147,7 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
                         {
                             if (instruction.OpCode.Code == Code.Call) touched.Add(called);
                             else bad.Add(called);
+                            Arguments(reference.DeclaringType);
                         }
                         else Mention(reference.DeclaringType);
                         break;
@@ -255,11 +271,33 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
             bytes += before - body.Instructions.Sum(i => i.GetSize());
         }
 
+        // the calls of the methods of the generic ones: the type arguments of the witness come
+        // first in those of the method
+        foreach (var type in module.GetTypes())
+        foreach (var method in type.Methods)
+        {
+            if (!method.HasBody) continue;
+            foreach (var instruction in method.Body.Instructions)
+            {
+                if (instruction.Operand is not MethodReference reference || reference.DeclaringType is not GenericInstanceType instance) continue;
+                if (Candidate(instance) is not { } witness || !good.Contains(witness)) continue;
+                var definition = reference.Resolve();
+                var call = new GenericInstanceMethod(definition);
+                foreach (var argument in instance.GenericArguments) call.GenericArguments.Add(argument);
+                if (reference is GenericInstanceMethod generic) foreach (var argument in generic.GenericArguments) call.GenericArguments.Add(argument);
+                instruction.Operand = call;
+            }
+        }
+        foreach (var witness in made.Where(w => w.HasGenericParameters))
+        foreach (var method in witness.Methods)
+            TakeTypeParameters(module, witness, method);
+
         foreach (var witness in made)
         {
             var target = witness.DeclaringType;
             var blocks = 0;
             var prefix = Rename.TypeName(witness, [], ref blocks);
+            if (prefix.IndexOf('`') is >= 0 and var tick) prefix = prefix[..tick];
             foreach (var method in witness.Methods.ToList())
             {
                 if (method.Body.Instructions.Count == 2 && method.Body.Instructions[0].OpCode.Code == Code.Ldnull && method.Body.Instructions[1].OpCode.Code == Code.Throw
@@ -286,6 +324,40 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
             target.NestedTypes.Remove(witness);
         }
         return $"{made.Count} witnesses that are never a type argument removed: {methods} methods made static, {stubs} stubs removed ({bytes} bytes of IL at the calls)";
+    }
+
+    // The type parameters of the witness become the first type parameters of the method, in its
+    // signature and its body
+    static void TakeTypeParameters(ModuleDefinition module, TypeDefinition witness, MethodDefinition method)
+    {
+        var instance = new GenericInstanceType(witness);
+        for (var i = 0; i < witness.GenericParameters.Count; i++)
+        {
+            var parameter = new GenericParameter(witness.GenericParameters[i].Name, method) { Attributes = witness.GenericParameters[i].Attributes };
+            method.GenericParameters.Insert(i, parameter);
+            instance.GenericArguments.Add(parameter);
+        }
+        var sub = new Inline.Substitution(method, new MethodReference(method.Name, method.ReturnType, instance) { HasThis = true }, module);
+        for (var i = 0; i < witness.GenericParameters.Count; i++)
+            foreach (var constraint in witness.GenericParameters[i].Constraints)
+                method.GenericParameters[i].Constraints.Add(new GenericParameterConstraint(sub.Type(constraint.ConstraintType)));
+        for (var i = witness.GenericParameters.Count; i < method.GenericParameters.Count; i++)
+            foreach (var constraint in method.GenericParameters[i].Constraints)
+                constraint.ConstraintType = sub.Type(constraint.ConstraintType);
+        method.ReturnType = sub.Type(method.ReturnType);
+        foreach (var parameter in method.Parameters) parameter.ParameterType = sub.Type(parameter.ParameterType);
+        var body = method.Body;
+        foreach (var variable in body.Variables) variable.VariableType = sub.Type(variable.VariableType);
+        foreach (var handler in body.ExceptionHandlers)
+            if (handler.CatchType != null) handler.CatchType = sub.Type(handler.CatchType);
+        foreach (var instruction in body.Instructions)
+            instruction.Operand = instruction.Operand switch
+            {
+                TypeReference type => sub.Type(type),
+                FieldReference field => sub.Field(field),
+                MethodReference reference => sub.Method(reference),
+                _ => instruction.Operand,
+            };
     }
 
     static bool Called(ModuleDefinition module, MethodDefinition method)
