@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--monomorphize] [--static-witnesses] [--tree-shake] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--monomorphize] [--static-witnesses] [--tree-shake] [--unit-variants] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -18,6 +18,7 @@ using PostProcess;
 // --static-witnesses: StaticWitnesses, but the --keep-public namespaces. See StaticWitnesses.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --merge-locals: MergeLocals. See MergeLocals.cs.
+// --unit-variants: UnitVariants. See UnitVariants.cs.
 // --drop-witness-init: DropWitnessInit. See DropWitnessInit.cs.
 // --rename: Rename, but the --keep-public namespaces; the old names in <assembly>.names.tsv. See Rename.cs.
 // --strip-constraints: StripConstraints, which makes the assembly unverifiable. See StripConstraints.cs.
@@ -36,6 +37,7 @@ if (options.SyncStateMachines) passes.Add(new SyncStateMachines(options.KeepPubl
 if (options.Inline) passes.Add(new Inline(options.KeepPublic, options.KeepMethods));
 if (options.StaticWitnesses) passes.Add(new StaticWitnesses(options.KeepPublic));
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
+if (options.UnitVariants) passes.Add(new UnitVariants(options.KeepPublic));
 if (options.MergeLocals) passes.Add(new MergeLocals());
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
 if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));

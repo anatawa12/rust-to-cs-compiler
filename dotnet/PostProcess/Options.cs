@@ -17,6 +17,7 @@ sealed class Options
     public bool StubUnreached { get; private set; }
 
     public bool DropWitnessInit { get; private set; }
+    public bool UnitVariants { get; private set; }
 
     public bool FoldCompletedAwaits { get; private set; }
 
@@ -73,6 +74,9 @@ sealed class Options
                     break;
                 case "--inline":
                     options.Inline = true;
+                    break;
+                case "--unit-variants":
+                    options.UnitVariants = true;
                     break;
                 case "--drop-witness-init":
                     options.DropWitnessInit = true;
