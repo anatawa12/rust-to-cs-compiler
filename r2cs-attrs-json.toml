@@ -30,6 +30,16 @@
 # the reader has no 128-bit integers, which serde_json's `Value` reads with the deserializers above
 "de::Visitor::visit_i128" = ["r2cs_skip"]
 "de::Visitor::visit_u128" = ["r2cs_skip"]
+# the visitors are called directly (`serde_visit` of the transpiler), and the types of std that the
+# reader reads itself have none
+"de::Visitor" = ["r2cs_no_split_defaults"]
+"de::impls::{impl Deserialize for bool}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadBool()"']
+"de::impls::{impl Deserialize for String}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadString()"']
+"de::impls::{impl Deserialize for &str}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadStr()"']
+"de::impls::{impl Deserialize for Box<str>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadStr()"']
+"de::impls::{impl Deserialize for Option<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadOption<P_T, W_T_Deserialize_T>()"']
+"de::impls::{impl Deserialize for Vec<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadVec<P_T, W_T_Deserialize_T>()"']
+"de::ignored_any::{impl Deserialize for IgnoredAny}::deserialize" = ['r2cs_cs = "crt_Core.mod_Result.s_Result<crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny, crt_SerdeJson.mod_Error.s_Error>.v_Ok.ctor(crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny.instance)"']
 
 [serde_json]
 "value::Value" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']

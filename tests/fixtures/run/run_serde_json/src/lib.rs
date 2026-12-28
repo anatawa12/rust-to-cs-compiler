@@ -406,3 +406,94 @@ fn same_data_error(actual: String, expected: &str) -> bool {
         actual == expected
     }
 }
+
+// a visitor of several kinds of values, each read by the method that the impl has
+
+#[derive(Debug, PartialEq)]
+enum Kinds {
+    Null,
+    Bool(bool),
+    Unsigned(u64),
+    Signed(i64),
+    Text(String),
+    Items(Vec<String>),
+    Keys(Vec<String>),
+}
+
+impl<'de> Deserialize<'de> for Kinds {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
+        use std::fmt;
+
+        // the prefix of the text, to visit with a visitor that has a value
+        struct KindsVisitor(&'static str);
+
+        impl<'de> Visitor<'de> for KindsVisitor {
+            type Value = Kinds;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("anything but a float")
+            }
+
+            fn visit_unit<E: Error>(self) -> Result<Kinds, E> {
+                Ok(Kinds::Null)
+            }
+
+            fn visit_bool<E: Error>(self, v: bool) -> Result<Kinds, E> {
+                Ok(Kinds::Bool(v))
+            }
+
+            fn visit_u64<E: Error>(self, v: u64) -> Result<Kinds, E> {
+                Ok(Kinds::Unsigned(v))
+            }
+
+            fn visit_i64<E: Error>(self, v: i64) -> Result<Kinds, E> {
+                Ok(Kinds::Signed(v))
+            }
+
+            fn visit_str<E: Error>(self, v: &str) -> Result<Kinds, E> {
+                Ok(Kinds::Text(format!("{}{v}", self.0)))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Kinds, A::Error> {
+                let mut items = Vec::new();
+                while let Some(item) = seq.next_element::<String>()? {
+                    items.push(item);
+                }
+                Ok(Kinds::Items(items))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Kinds, A::Error> {
+                let mut keys = Vec::new();
+                while let Some((key, _)) = map.next_entry::<String, IgnoredAny>()? {
+                    keys.push(key);
+                }
+                Ok(Kinds::Keys(keys))
+            }
+        }
+
+        deserializer.deserialize_any(KindsVisitor("text "))
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_visit_kinds() {
+    let kinds: Vec<Kinds> =
+        serde_json::from_str(r#"[null, true, 1, -1, "a", ["b", "c"], {"d": 1, "e": [null]}]"#).unwrap();
+    assert!(kinds.len() == 7);
+    assert!(kinds[0] == Kinds::Null);
+    assert!(kinds[1] == Kinds::Bool(true));
+    assert!(kinds[2] == Kinds::Unsigned(1));
+    assert!(kinds[3] == Kinds::Signed(-1));
+    assert!(kinds[4] == Kinds::Text("text a".to_string()));
+    assert!(kinds[5] == Kinds::Items(vec!["b".to_string(), "c".to_string()]));
+    assert!(kinds[6] == Kinds::Keys(vec!["d".to_string(), "e".to_string()]));
+    let error = serde_json::from_str::<Kinds>("1.5").unwrap_err();
+    assert!(same_data_error(
+        error.to_string(),
+        "invalid type: floating point `1.5`, expected anything but a float at line 1 column 3"
+    ));
+    // the error of an element
+    let error = serde_json::from_str::<Kinds>("[1]").unwrap_err();
+    assert!(same_data_error(error.to_string(), "invalid type: integer `1`, expected a string at line 1 column 2"));
+}

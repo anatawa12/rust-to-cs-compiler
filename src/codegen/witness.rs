@@ -975,9 +975,12 @@ impl<'db> CodeGenerator<'db> {
     /// of an impl is the bundle `w_Trait<.., W_Required, W_F..>` (`impl_witness_cs`), which
     /// implements the interface of the trait with the witness struct, or `DefaultMethods` for the
     /// default methods that the impl does not have. Most impls of serde's `Visitor` have one or
-    /// two of its 28 default methods.
+    /// two of its 28 default methods. Not with `r2cs_no_split_defaults`, which `--serde-json` adds
+    /// to `Visitor`: the visitors are called directly (see `serde_visit`), and the tree shaking
+    /// removes the default methods, which nothing calls.
     pub fn is_split_defaults_trait(&self, trait_: hir::Trait) -> bool {
-        self.is_witness_trait(trait_) && super::item_exclusion::has_attr(trait_, "r2cs_split_defaults", self.db)
+        let has = |name| super::item_exclusion::has_attr(trait_, name, self.db);
+        self.is_witness_trait(trait_) && has("r2cs_split_defaults") && !has("r2cs_no_split_defaults")
     }
 
     /// The default methods of a trait with `r2cs_split_defaults`, in the order of the type

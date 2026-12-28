@@ -1345,6 +1345,23 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             let receiver = args_codes.next().unwrap();
                             return code!(receiver, ".", method, "()");
                         }
+                        // `deserializer.deserialize_*(visitor)` with the input of serde fixed
+                        Some((PathResolution::Def(ModuleDef::Function(f)), _))
+                            if let args = call_expr.arg_list().args().into_iter().collect::<Vec<_>>()
+                                && let [deserializer, .., visitor] = args[..]
+                                && let Some(deserializer_ty) = self.eir_sem.type_of_expr_opt(deserializer)
+                                && let Some(visitor_ty) = self.eir_sem.type_of_expr_opt(visitor)
+                                && let Some(visit) =
+                                    self.cg.direct_visit(f, &deserializer_ty.adjusted(), &visitor_ty.adjusted()) =>
+                        {
+                            let result = self.rust_type_to_cs(&self.eir_sem.type_of_expr(expr).original);
+                            let args_codes = args_codes.collect::<Vec<_>>();
+                            return visit.emit(
+                                args_codes[0].clone(),
+                                args_codes[args_codes.len() - 1].clone(),
+                                &result,
+                            );
+                        }
                         Some((PathResolution::Def(ModuleDef::Function(f)), subst)) => {
                             let generics = subst.unwrap_or_else(|| {
                                 // this is builtin derive. all except for Hash::hash implementation

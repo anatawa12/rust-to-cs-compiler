@@ -230,6 +230,143 @@ impl Deserializer {
     }
 }
 
+/// The kinds of the value and the values of them, for the calls of `deserialize_*` that the
+/// transpiler writes as direct calls of the methods of the visitor (`src/codegen/serde_visit.rs`).
+impl Deserializer {
+    pub fn is_null(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::Null))
+    }
+
+    pub fn is_bool(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::Bool(_)))
+    }
+
+    pub fn is_u64(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::U64(_)))
+    }
+
+    pub fn is_i64(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::I64(_)))
+    }
+
+    pub fn is_f64(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::F64(_)))
+    }
+
+    pub fn is_string(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::String(_)) | Kind::Key(_))
+    }
+
+    pub fn is_seq(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::Array(_)))
+    }
+
+    pub fn is_map(&self) -> bool {
+        matches!(self.kind, Kind::Node(Node::Object(_)))
+    }
+
+    // the values, after the tests above
+
+    pub fn take_bool(self) -> bool {
+        match self.kind {
+            Kind::Node(Node::Bool(b)) => b,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_u64(self) -> u64 {
+        match self.kind {
+            Kind::Node(Node::U64(n)) => n,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_i64(self) -> i64 {
+        match self.kind {
+            Kind::Node(Node::I64(n)) => n,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_f64(self) -> f64 {
+        match self.kind {
+            Kind::Node(Node::F64(n)) => n,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_string(self) -> String {
+        match self.kind {
+            Kind::Node(Node::String(s)) | Kind::Key(s) => s,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_str(self) -> &'static str {
+        leak(self.take_string())
+    }
+
+    pub fn take_seq(self) -> SeqAccess {
+        match self.kind {
+            Kind::Node(Node::Array(items)) => SeqAccess { items, index: 0, dedup: self.dedup },
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn take_map(self) -> MapAccess {
+        match self.kind {
+            Kind::Node(Node::Object(entries)) => MapAccess::new(entries, self.dedup),
+            _ => unreachable!(),
+        }
+    }
+
+    /// The error for a value that the reader does not take: of another type than `expected`, or
+    /// that of the input.
+    pub fn invalid(self, expected: &dyn de::Expected) -> Error {
+        match self.kind {
+            Kind::Node(node) => Error::invalid_type(node.unexpected(), expected),
+            Kind::Key(key) => Error::invalid_type(Unexpected::Str(&key), expected),
+            Kind::Missing(field) => Error::missing_field(field),
+            Kind::Failed(e) => e,
+        }
+    }
+}
+
+/// `deserialize` of the types of std, in place of their visitors (`r2cs-attrs-json.toml`).
+impl Deserializer {
+    pub fn read_bool(self) -> Result<bool, Error> {
+        if self.is_bool() { Ok(self.take_bool()) } else { Err(self.invalid(&"a boolean")) }
+    }
+
+    pub fn read_string(self) -> Result<String, Error> {
+        if self.is_string() { Ok(self.take_string()) } else { Err(self.invalid(&"a string")) }
+    }
+
+    pub fn read_str(self) -> Result<&'static str, Error> {
+        if self.is_string() { Ok(self.take_str()) } else { Err(self.invalid(&"a string")) }
+    }
+
+    pub fn read_option<'de, T: Deserialize<'de>>(self) -> Result<Option<T>, Error> {
+        match self.kind {
+            Kind::Node(Node::Null) | Kind::Missing(_) => Ok(None),
+            Kind::Failed(e) => Err(e),
+            _ => Ok(Some(T::deserialize(self)?)),
+        }
+    }
+
+    pub fn read_vec<'de, T: Deserialize<'de>>(self) -> Result<Vec<T>, Error> {
+        if !self.is_seq() {
+            return Err(self.invalid(&"a sequence"));
+        }
+        let dedup = self.dedup;
+        let mut values = Vec::new();
+        for node in self.take_seq().items {
+            values.push(T::deserialize(Self::new(Kind::Node(node), dedup))?);
+        }
+        Ok(values)
+    }
+}
+
 /// The entries of an object that a struct is read from, by the `Deserialize` impls that the
 /// transpiler writes for `#[derive(Deserialize)]` (`src/codegen/serde_derive_json.rs`) in place of
 /// serde_derive's visitor: each field takes its entry by its names (`value`).
@@ -262,10 +399,7 @@ impl Deserializer {
                 }
                 Ok(Fields { entries: kept, dedup })
             }
-            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &ExpectedStruct(name))),
-            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &ExpectedStruct(name))),
-            Kind::Missing(field) => Err(Error::missing_field(field)),
-            Kind::Failed(e) => Err(e),
+            kind => Err(Self::new(kind, dedup).invalid(&ExpectedStruct(name))),
         }
     }
 }
@@ -285,12 +419,10 @@ impl Deserializer {
 
     /// serde_json's `Map` of the input (`Map::deserialize`, without its visitor).
     pub fn into_json_map(self) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
+        let dedup = self.dedup;
         match self.kind {
-            Kind::Node(Node::Object(entries)) => Ok(json_map(entries, self.dedup)),
-            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &"a map")),
-            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &"a map")),
-            Kind::Missing(field) => Err(Error::missing_field(field)),
-            Kind::Failed(e) => Err(e),
+            Kind::Node(Node::Object(entries)) => Ok(json_map(entries, dedup)),
+            kind => Err(Self::new(kind, dedup).invalid(&"a map")),
         }
     }
 }
@@ -382,10 +514,7 @@ impl Deserializer {
                 items.reverse();
                 Ok(Elements { items, dedup })
             }
-            Kind::Node(node) => Err(Error::invalid_type(node.unexpected(), &ExpectedTuple(name, len))),
-            Kind::Key(key) => Err(Error::invalid_type(Unexpected::Str(&key), &ExpectedTuple(name, len))),
-            Kind::Missing(field) => Err(Error::missing_field(field)),
-            Kind::Failed(e) => Err(e),
+            kind => Err(Self::new(kind, dedup).invalid(&ExpectedTuple(name, len))),
         }
     }
 }
@@ -819,18 +948,9 @@ impl<'de> de::Deserializer<'de> for Deserializer {
                     }
                     Ok(value)
                 }
-                Node::Object(mut entries) => {
-                    if dedup {
-                        let mut kept: Vec<(String, Node)> = Vec::new();
-                        for (key, value) in entries {
-                            if !kept.iter().any(|(k, _)| *k == key) {
-                                kept.push((key, value));
-                            }
-                        }
-                        entries = kept;
-                    }
-                    let len = entries.len();
-                    let mut map = MapAccess { entries, index: 0, value: None, dedup };
+                Node::Object(entries) => {
+                    let mut map = MapAccess::new(entries, dedup);
+                    let len = map.entries.len();
                     let value = visitor.visit_map(&mut map)?;
                     if map.index < len {
                         return Err(Error::invalid_length(len, &"fewer elements in map"));
@@ -949,6 +1069,41 @@ pub struct MapAccess {
     dedup: bool,
 }
 
+impl MapAccess {
+    fn new(mut entries: Vec<(String, Node)>, dedup: bool) -> Self {
+        if dedup {
+            let mut kept: Vec<(String, Node)> = Vec::new();
+            for (key, value) in entries {
+                if !kept.iter().any(|(k, _)| *k == key) {
+                    kept.push((key, value));
+                }
+            }
+            entries = kept;
+        }
+        MapAccess { entries, index: 0, value: None, dedup }
+    }
+
+    /// The deserializer of the next key.
+    fn key(&mut self) -> Option<Deserializer> {
+        if self.index >= self.entries.len() {
+            return None;
+        }
+        let (key, value) = core::mem::replace(&mut self.entries[self.index], (String::new(), Node::Null));
+        self.index += 1;
+        self.value = Some(value);
+        Some(Deserializer::new(Kind::Key(key), self.dedup))
+    }
+
+    /// The deserializer of the value of the key.
+    fn value(&mut self) -> Deserializer {
+        let kind = match self.value.take() {
+            Some(node) => Kind::Node(node),
+            None => Kind::Failed(Error::custom("value is missing")),
+        };
+        Deserializer::new(kind, self.dedup)
+    }
+}
+
 impl<'de> de::MapAccess<'de> for MapAccess {
     type Error = Error;
 
@@ -956,22 +1111,46 @@ impl<'de> de::MapAccess<'de> for MapAccess {
     where
         K: DeserializeSeed<'de>,
     {
-        if self.index >= self.entries.len() {
-            return Ok(None);
+        match self.key() {
+            Some(key) => Ok(Some(seed.deserialize(key)?)),
+            None => Ok(None),
         }
-        let (key, value) = core::mem::replace(&mut self.entries[self.index], (String::new(), Node::Null));
-        self.index += 1;
-        self.value = Some(value);
-        seed.deserialize(Deserializer::new(Kind::Key(key), self.dedup)).map(Some)
     }
 
     fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Error>
     where
         V: DeserializeSeed<'de>,
     {
-        match self.value.take() {
-            Some(node) => seed.deserialize(Deserializer::new(Kind::Node(node), self.dedup)),
-            None => Err(Error::custom("value is missing")),
+        seed.deserialize(self.value())
+    }
+
+    // without the seed
+
+    fn next_key<K>(&mut self) -> Result<Option<K>, Error>
+    where
+        K: Deserialize<'de>,
+    {
+        match self.key() {
+            Some(key) => Ok(Some(K::deserialize(key)?)),
+            None => Ok(None),
+        }
+    }
+
+    fn next_value<V>(&mut self) -> Result<V, Error>
+    where
+        V: Deserialize<'de>,
+    {
+        V::deserialize(self.value())
+    }
+
+    fn next_entry<K, V>(&mut self) -> Result<Option<(K, V)>, Error>
+    where
+        K: Deserialize<'de>,
+        V: Deserialize<'de>,
+    {
+        match self.key() {
+            Some(key) => Ok(Some((K::deserialize(key)?, V::deserialize(self.value())?))),
+            None => Ok(None),
         }
     }
 
