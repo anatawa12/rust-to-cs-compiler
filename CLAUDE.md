@@ -78,6 +78,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - log のマクロ (`debug!` など) は `Logging.debug($"..")` (`r2CsRuntime/Log/Log.cs`。ログの出し先は `Logging.Logger`) になる。log crate の static max level (feature の `max_level_*`、`debug_assertions` がなければ `release_max_level_*`) より詳しいレベルのものは、本物と同じく引数ごと消す。VPAI は debug と trace を出さないので、`vrc-get-ws/Cargo.toml` で `max_level_info` にしている。
 - 整数・`bool`・浮動小数点数の `const` は、ra が評価した値を C# の `const` にする (`decl.rs` の `const_literal`。`static` の配列の要素にしたとき、C# のコンパイラがデータから初期化するように)。`i128` / `u128`、32 bit の範囲外の `usize` / `isize`、有限でない浮動小数点数と、それ以外の型の `const` は `static readonly`。
 - `!` の値 (`panic!`、`unreachable!`、`unimplemented!`、`todo!`) は `throw new PanicException(..)` で、メッセージは Rust と同じ。どの型の位置にも置ける。
+- unit struct の値 (`S.instance`) は、使うたびに `new` する (共有すると static のフィールドと static constructor が要るため)。手書きの C# は参照の同一性に頼らない。
 - 参照を通した代入 (`*r = v`) は、C# では参照が値のオブジェクトそのものなので、その中身を置き換える。できるのは enum (`set`) と `String` / `Vec` (手書きの `set`) だけ (それ以外は `r2cs_unsupported_assignment_through_reference`)。参照の変数を通した `mem::replace(r, v)` / `mem::take(r)` / `mem::swap(a, b)` も、同じ型なら `replace` (`take` は `Default` の witness の値と) と `set` になる (`&mut place` の引数は C# の `ref`)。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
