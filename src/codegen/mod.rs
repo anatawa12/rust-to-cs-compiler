@@ -945,16 +945,27 @@ impl<'db> CodeGenerator<'db> {
             }
             StructKind::Unit => {
                 out.w("private ").w(cs_name).wln("(){}");
-                // the value is shared, but for an enum variant a new union wrapper is made on each
-                // access: the wrapper is a place whose contents `set` replaces
-                out.w("private static readonly ")
-                    .w(cs_name)
-                    .w(" r2cs_value = new ")
-                    .w(cs_name)
-                    .wln("();");
-                out.w("public static ")
-                    .w(cs_type)
-                    .wln(" instance => r2cs_value;");
+                if matches!(s, ConstructableDef::Struct(_)) {
+                    // made on each access: nothing depends on the identity of the value, and a
+                    // shared one costs a static field and a static constructor
+                    out.w("public static ")
+                        .w(cs_type)
+                        .w(" instance => new ")
+                        .w(cs_type)
+                        .wln("();");
+                } else {
+                    // the value of the variant is shared (PostProcess's UnitVariants makes it a
+                    // number), but a new union wrapper is made on each access: the wrapper is a
+                    // place whose contents `set` replaces
+                    out.w("private static readonly ")
+                        .w(cs_name)
+                        .w(" r2cs_value = new ")
+                        .w(cs_name)
+                        .wln("();");
+                    out.w("public static ")
+                        .w(cs_type)
+                        .wln(" instance => r2cs_value;");
+                }
             }
         }
     }

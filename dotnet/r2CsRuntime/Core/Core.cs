@@ -45,7 +45,7 @@ public static partial class crt_Core
     {
         public class s_PhantomData<T>
         {
-            public static s_PhantomData<T> instance = new();
+            public static s_PhantomData<T> instance => new();
         }
     }
 
