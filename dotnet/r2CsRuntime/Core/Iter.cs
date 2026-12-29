@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using r2CsRuntime;
 
 namespace VrcGetVpm;
@@ -10,6 +11,9 @@ namespace VrcGetVpm;
 //
 // Like Rust, consumers that may stop early (`next`, `find`, `any`, `position`, ...) leave the
 // iterator advanced and usable. Adapters dispose their source only once it is exhausted.
+//
+// The adapters are the ones of LINQ where these do the same (over `Once`, as LINQ takes
+// `IEnumerable`): an iterator method here is a class of its own in the DLL.
 
 /// `IntoIterator` for `IEnumerable`, and `foreach` over iterators.
 public static class IterableExt
@@ -147,11 +151,8 @@ public static class IteratorExt
             while (inner.MoveNext()) f(inner.Current);
         }
 
-        public IEnumerator<R> m_Map<R>(Func<T, R> map)
-        {
-            using var inner = self;
-            while (inner.MoveNext()) yield return map(inner.Current);
-        }
+        public IEnumerator<R> m_Map<R>(Func<T, R> map) =>
+            Enumerable.Select(new Once<T>(self), map).GetEnumerator();
 
         // the C# enumerators keep returning `false` from `MoveNext` at the end
         // a C# iterator returns `false` after its end, though the bridge of a transpiled Rust
@@ -162,11 +163,8 @@ public static class IteratorExt
             while (inner.MoveNext()) yield return inner.Current;
         }
 
-        public IEnumerator<(nuint, T)> m_Enumerate()
-        {
-            nuint index = 0;
-            while (self.MoveNext()) yield return (index++, self.Current);
-        }
+        public IEnumerator<(nuint, T)> m_Enumerate() =>
+            Enumerable.Select(new Once<T>(self), (x, index) => ((nuint)index, x)).GetEnumerator();
 
         public crt_Core.mod_Option.s_Option<R> m_FindMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> f)
         {
@@ -185,45 +183,24 @@ public static class IteratorExt
             return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(max);
         }
 
-        public IEnumerator<T> m_Filter(Func<T, bool> filter)
-        {
-            using var inner = self;
-            while (inner.MoveNext())
-                if (filter(inner.Current))
-                    yield return inner.Current;
-        }
+        public IEnumerator<T> m_Filter(Func<T, bool> filter) =>
+            Enumerable.Where(new Once<T>(self), filter).GetEnumerator();
 
-        public IEnumerator<R> m_FilterMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> map)
-        {
-            using var inner = self;
-            while (inner.MoveNext())
-                if (map(inner.Current) is crt_Core.mod_Option.s_Option<R>.v_Some { f_0: var value })
-                    yield return value;
-        }
+        // an `Option` is the sequence of its value
+        public IEnumerator<R> m_FilterMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> map) =>
+            self.m_FlatMap<T, R>((Func<T, IEnumerable<R>>)map);
 
-        public IEnumerator<R> m_FlatMap<R>(Func<T, IEnumerator<R>> map)
-        {
-            using var inner = self;
-            while (inner.MoveNext())
-            {
-                using var items = map(inner.Current);
-                while (items.MoveNext()) yield return items.Current;
-            }
-        }
+        public IEnumerator<R> m_FlatMap<R>(Func<T, IEnumerator<R>> map) =>
+            self.m_FlatMap<T, R>(x => (IEnumerable<R>)new Once<R>(map(x)));
 
         // `IntoIterator` results, including `Option`
         public IEnumerator<R> m_FlatMap<R>(Func<T, IEnumerable<R>> map) =>
-            self.m_FlatMap(x => map(x).GetEnumerator());
+            Enumerable.SelectMany(new Once<T>(self), map).GetEnumerator();
 
-        public IEnumerator<T> m_Chain(IEnumerator<T> other)
-        {
-            using (var first = self)
-                while (first.MoveNext()) yield return first.Current;
-            using (var second = other)
-                while (second.MoveNext()) yield return second.Current;
-        }
+        public IEnumerator<T> m_Chain(IEnumerator<T> other) => self.m_Chain(new Once<T>(other));
 
-        public IEnumerator<T> m_Chain(IEnumerable<T> other) => self.m_Chain(other.GetEnumerator());
+        public IEnumerator<T> m_Chain(IEnumerable<T> other) =>
+            Enumerable.Concat(new Once<T>(self), other).GetEnumerator();
 
         public IEnumerator<T> m_Copied() => self;
 
@@ -292,12 +269,12 @@ public static class IteratorExt
     // `IntoIterator` items, including `Option`
     extension<T>(IEnumerator<IEnumerable<T>> self)
     {
-        public IEnumerator<T> m_Flatten() => self.m_FlatMap(x => x.GetEnumerator());
+        public IEnumerator<T> m_Flatten() => self.m_FlatMap<IEnumerable<T>, T>(x => x);
     }
 
     extension<T>(IEnumerator<crt_Core.mod_Option.s_Option<T>> self)
     {
-        public IEnumerator<T> m_Flatten() => self.m_FlatMap(x => x.GetEnumerator());
+        public IEnumerator<T> m_Flatten() => self.m_FlatMap<crt_Core.mod_Option.s_Option<T>, T>(x => (IEnumerable<T>)x);
     }
 }
 
@@ -314,7 +291,7 @@ public static class IteratorWitnessExt
     // `T` of `Iterator<Item = &T>` is the item: C# has no references
     public static IEnumerator<T> m_Cloned<Item, T, W_T_Clone>(this IEnumerator<T> self)
         where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<T> =>
-        self.m_Map(x => default(W_T_Clone).m_Clone(x));
+        self.m_Map<T, T>(default(W_T_Clone).m_Clone);
 
     /// Returns the last element with the maximum key, like Rust. `fn max_by_key<B: Ord, F>`.
     public static crt_Core.mod_Option.s_Option<T> m_MaxByKey<T, B, W_B_Ord>(
@@ -601,10 +578,13 @@ public static class IterHelper
     public static crt_Core.mod_Result.s_Result<C, E> CollectResult<A, E, C>(
         IEnumerator<crt_Core.mod_Result.s_Result<A, E>> iterator, Func<IEnumerator<A>, C> fromIter)
     {
-        var error = new Slot<E>();
-        var collected = fromIter(ShuntResult(iterator, error));
-        return error.Has
-            ? crt_Core.mod_Result.s_Result<C, E>.v_Err.ctor(error.Value)
+        crt_Core.mod_Result.s_Result<A, E>? last = null;
+        var collected = fromIter(Enumerable
+            .TakeWhile(new Once<crt_Core.mod_Result.s_Result<A, E>>(iterator), x => (last = x) is crt_Core.mod_Result.s_Result<A, E>.v_Ok)
+            .Select(x => ((crt_Core.mod_Result.s_Result<A, E>.v_Ok)x.Value!).f_0)
+            .GetEnumerator());
+        return last is crt_Core.mod_Result.s_Result<A, E>.v_Err { f_0: var error }
+            ? crt_Core.mod_Result.s_Result<C, E>.v_Err.ctor(error)
             : crt_Core.mod_Result.s_Result<C, E>.v_Ok.ctor(collected);
     }
 
@@ -613,51 +593,20 @@ public static class IterHelper
     public static crt_Core.mod_Option.s_Option<C> CollectOption<A, C>(
         IEnumerator<crt_Core.mod_Option.s_Option<A>> iterator, Func<IEnumerator<A>, C> fromIter)
     {
-        var none = new Slot<ValueTuple>();
-        var collected = fromIter(ShuntOption(iterator, none));
-        return none.Has
+        crt_Core.mod_Option.s_Option<A>? last = null;
+        var collected = fromIter(Enumerable
+            .TakeWhile(new Once<crt_Core.mod_Option.s_Option<A>>(iterator), x => (last = x) is crt_Core.mod_Option.s_Option<A>.v_Some)
+            .Select(x => ((crt_Core.mod_Option.s_Option<A>.v_Some)x.Value!).f_0)
+            .GetEnumerator());
+        return last is crt_Core.mod_Option.s_Option<A>.v_None
             ? crt_Core.mod_Option.s_Option<C>.v_None.instance
             : crt_Core.mod_Option.s_Option<C>.v_Some.ctor(collected);
     }
+}
 
-    private sealed class Slot<T>
-    {
-        public bool Has;
-        public T Value = default!;
-    }
-
-    private static IEnumerator<A> ShuntResult<A, E>(IEnumerator<crt_Core.mod_Result.s_Result<A, E>> iterator, Slot<E> error)
-    {
-        using var inner = iterator;
-        while (inner.MoveNext())
-        {
-            switch (inner.Current)
-            {
-                case crt_Core.mod_Result.s_Result<A, E>.v_Ok { f_0: var value }:
-                    yield return value;
-                    break;
-                case crt_Core.mod_Result.s_Result<A, E>.v_Err { f_0: var err }:
-                    error.Has = true;
-                    error.Value = err;
-                    yield break;
-            }
-        }
-    }
-
-    private static IEnumerator<A> ShuntOption<A>(IEnumerator<crt_Core.mod_Option.s_Option<A>> iterator, Slot<ValueTuple> none)
-    {
-        using var inner = iterator;
-        while (inner.MoveNext())
-        {
-            if (inner.Current is crt_Core.mod_Option.s_Option<A>.v_Some { f_0: var value })
-            {
-                yield return value;
-            }
-            else
-            {
-                none.Has = true;
-                yield break;
-            }
-        }
-    }
+/// The rest of an iterator as the source of a LINQ adapter, which enumerates it once.
+internal sealed class Once<T>(IEnumerator<T> iterator) : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => iterator;
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => iterator;
 }
