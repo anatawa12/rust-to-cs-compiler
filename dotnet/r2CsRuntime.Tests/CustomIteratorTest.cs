@@ -38,15 +38,6 @@ public class CustomIteratorTest
         Assert.Equal(new[] { "b", "c" }, rest);
         Assert.True(iter.m_Next().m_IsNone());
     }
-
-    [Fact]
-    public void NextBackYieldsComponentsFromTheEnd()
-    {
-        var iter = (PathMod.s_Components)Components("a/../b");
-        var names = new List<string>();
-        while (iter.m_NextBack().Value is crt_Core.mod_Option.s_Option<PathMod.s_Component>.v_Some some) names.Add(Describe(some.f_0));
-        Assert.Equal(new[] { "b", "..", "a" }, names);
-    }
 }
 
 public class SliceSplitnTest

@@ -1,7 +1,7 @@
 //! Standard library behaviors that the install flow of vrc-get-vpm relies on.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 const PATTERN: &[u8] = br##""a-b""##;
 
@@ -495,4 +495,89 @@ pub fn test_path_display_and_debug() {
     assert!(format!("{:?}", path.to_path_buf()) == r#""dir/a \"b\".txt""#);
     assert!(format!("{:?}", path.as_os_str()) == r#""dir/a \"b\".txt""#);
     assert!(format!("{:?}", path.as_os_str().to_os_string()) == r#""dir/a \"b\".txt""#);
+}
+
+// The components of a path, and what is computed from them (exstd reads them only from the start)
+fn describe(path: &str) -> String {
+    let mut out = String::new();
+    for component in Path::new(path).components() {
+        match component {
+            Component::Prefix(_) => out.push_str("prefix "),
+            Component::RootDir => out.push_str("root "),
+            Component::CurDir => out.push_str("cur "),
+            Component::ParentDir => out.push_str("parent "),
+            Component::Normal(name) => {
+                out.push_str(name.to_str().unwrap());
+                out.push(' ');
+            }
+        }
+    }
+    out
+}
+
+fn text(path: Option<&Path>) -> &str {
+    path.map_or("none", |x| x.to_str().unwrap())
+}
+
+fn with_ext(path: &str, extension: &str) -> String {
+    let path = Path::new(path).with_extension(extension);
+    path.to_str().unwrap().to_string()
+}
+
+#[cfg_attr(test, test)]
+pub fn test_path_components() {
+    assert!(describe("") == "");
+    assert!(describe("a//b/./c/") == "a b c ");
+    assert!(describe("./a/../b") == "cur a parent b ");
+    assert!(describe("..") == "parent ");
+    assert!(describe("/") == "root ");
+    assert!(describe("//a/.") == "root a ");
+    assert!(describe(".../.a") == "... .a ");
+
+    assert!(text(Path::new("a/b/").parent()) == "a");
+    assert!(text(Path::new("a//./b").parent()) == "a");
+    assert!(text(Path::new("/a").parent()) == "/");
+    assert!(text(Path::new("a").parent()) == "");
+    assert!(text(Path::new("./a").parent()) == ".");
+    assert!(text(Path::new("/").parent()) == "none");
+    assert!(text(Path::new("").parent()) == "none");
+
+    assert!(Path::new("a/b.c/").file_name() == Some("b.c".as_ref()));
+    assert!(Path::new("a/..").file_name().is_none());
+    assert!(Path::new("/").file_name().is_none());
+    assert!(Path::new("a.tar.gz").extension() == Some("gz".as_ref()));
+    assert!(Path::new("a.").extension() == Some("".as_ref()));
+    assert!(Path::new(".a").extension().is_none());
+    assert!(with_ext("a/b.zip", "zip.sha256") == "a/b.zip.sha256");
+    assert!(with_ext("a/.b/", "c") == "a/.b.c");
+    assert!(with_ext("a/b.c", "") == "a/b");
+    assert!(with_ext("..", "c") == "..");
+}
+
+#[cfg_attr(test, test)]
+pub fn test_path_prefix_and_eq() {
+    assert!(Path::new("a/b") == Path::new("a//b/./"));
+    assert!(Path::new("a/b") != Path::new("/a/b"));
+    assert!(Path::new("a/b") != Path::new("a"));
+    assert!(Path::new("a") != Path::new("a/b"));
+    assert!(Path::new("a/../b") != Path::new("b"));
+
+    assert!(Path::new("Assets/a").starts_with("Assets"));
+    assert!(!Path::new("Assets2/a").starts_with("Assets"));
+    assert!(!Path::new("Assets").starts_with("Assets/a"));
+    assert!(text(Path::new("/a/b/c").strip_prefix("/a").ok()) == "b/c");
+    assert!(text(Path::new("a/b").strip_prefix("a/b/").ok()) == "");
+    assert!(text(Path::new("a/b").strip_prefix("b").ok()) == "none");
+
+    assert!(Path::new("/a").is_absolute());
+    assert!(!Path::new("a").is_absolute());
+    assert!(text(Some(&Path::new("a").join("/b"))) == "/b");
+    assert!(text(Some(&Path::new("a/").join("b"))) == "a/b");
+    assert!(text(Some(&Path::new("").join("b"))) == "b");
+    assert!(text(Some(&Path::new("a").join(""))) == "a/");
+    let mut path = PathBuf::from("a/b");
+    assert!(path.pop() && path.pop());
+    assert!(!path.pop());
+    assert!(path.as_os_str().is_empty());
+    assert!(Path::new("\u{3042}/b").to_string_lossy() == "\u{3042}/b");
 }

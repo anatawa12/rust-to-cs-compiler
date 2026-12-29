@@ -51,41 +51,9 @@ impl OsStr {
         std::str::from_utf8(&self.0).ok()
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str(System.Text.Encoding.UTF8.GetString({self}.f_0.ToArray()))")]
     pub fn to_string_lossy(&self) -> Box<str> {
-        let mut result = String::new();
-        let bytes = &self.0;
-
-        let mut index = 0;
-        while index < bytes.len() {
-            let mut char;
-            match bytes[index] {
-                0x00..=0x7F => {
-                    char = bytes[index] as u32;
-                    index += 1;
-                }
-                0xC0..=0xDF => {
-                    char = (bytes[index] as u32 & 0x1F) << 6;
-                    char |= bytes[index + 1] as u32 & 0x3F;
-                    index += 2;
-                }
-                0xE0..=0xEF => {
-                    char = (bytes[index] as u32 & 0x0F) << 12;
-                    char |= (bytes[index + 1] as u32 & 0x3F) << 6;
-                    char |= bytes[index + 2] as u32 & 0x3F;
-                    index += 3;
-                }
-                _ /*0xF0..=0xF7*/ => {
-                    char = (bytes[index] as u32 & 0x07) << 18;
-                    char |= (bytes[index + 1] as u32 & 0x3F) << 12;
-                    char |= (bytes[index + 2] as u32 & 0x3F) << 6;
-                    char |= bytes[index + 3] as u32 & 0x3F;
-                    index += 4;
-                }
-            };
-            result.push(char::from_u32(char).unwrap_or('\u{FFFD}'));
-        }
-
-        result.into_boxed_str()
+        String::from_utf8_lossy(&self.0).into()
     }
 }
 
