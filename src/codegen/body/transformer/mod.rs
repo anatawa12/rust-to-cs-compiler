@@ -125,6 +125,7 @@ fn needs_statement_form(expr: &Expr) -> bool {
             .match_arm_list()
             .arms()
             .any(|arm| needs_statement_form(arm.expr()) || is_divergent_tail(arm.expr())),
+        Expr::TryCatchExpr(_) => true,
         _ => false,
     }
 }
@@ -149,7 +150,7 @@ mod label_breaks;
 mod match_or_pattern_definition;
 mod serde_visit_map;
 mod try_to_match;
-mod unwrapped;
+mod results;
 
 pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     macro_rules! accept {
@@ -159,7 +160,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     }
 
     accept!(serde_visit_map::SerdeVisitMap);
-    accept!(unwrapped::Unwrapped);
+    accept!(results::Results);
     accept!(drop_scopes::DropScopes);
     accept!(try_to_match::TryToMatch);
     accept!(hoist_statement_forms::HoistStatementForms);

@@ -65,15 +65,10 @@ namespace Anatawa12.VpmPackageAutoInstaller
 
         private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
 
-        private static T Ok<T>(crt_Core.mod_Result.s_Result<T, crt_Alloc.mod_String.s_String> result) => result.Value switch
-        {
-            crt_Core.mod_Result.s_Result<T, crt_Alloc.mod_String.s_String>.v_Ok ok => ok.f_0,
-            crt_Core.mod_Result.s_Result<T, crt_Alloc.mod_String.s_String>.v_Err err => throw new Exception(err.f_0.ToString()),
-            _ => throw new InvalidOperationException(),
-        };
+        // The errors (a `String` in Rust) are thrown, with the text as the message.
 
         // config.json of VPAI
-        public static VpaiConfig ParseConfig(string json) => Ok(VpaiConfig.m_Parse(S(json)));
+        public static VpaiConfig ParseConfig(string json) => VpaiConfig.m_Parse(S(json));
 
         // false if nothing is installed
         public async RustTask<bool> Install(VpaiConfig config, string? editorUnityVersion)
@@ -81,8 +76,8 @@ namespace Anatawa12.VpmPackageAutoInstaller
             var editor = editorUnityVersion == null
                 ? crt_Core.mod_Option.s_Option<RustStr>.v_None.instance
                 : crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(editorUnityVersion));
-            return Ok(await crt_Vpai.m_Install<IHttpClient, IInstallerUi, HttpClientWitness, InstallerUiWitness>(
-                config, editor, _envIo, _http, S(_projectDir), _ui));
+            return await crt_Vpai.m_Install<IHttpClient, IInstallerUi, HttpClientWitness, InstallerUiWitness>(
+                config, editor, _envIo, _http, S(_projectDir), _ui);
         }
     }
 }

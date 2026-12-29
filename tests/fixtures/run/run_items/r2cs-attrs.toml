@@ -6,3 +6,6 @@
 "injected_attrs::with_nested::nested" = ['r2cs_cs = "1 + 1"']
 
 "injected_attrs::{impl Debug for Derived}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Derived {{ value: \" + {self}.f_value + \" }}\"))"']
+
+"exception_enum::SaveError" = ['r2cs_exception = "r2CsRuntime.RustException"']
+"exception_enum::SaveError::Io" = ["r2cs_exception_transparent"]

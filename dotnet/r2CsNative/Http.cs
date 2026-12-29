@@ -1,6 +1,5 @@
 using System.Net.Http;
 using r2CsRuntime;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 
 namespace VrcGetVpm;
 
@@ -9,20 +8,20 @@ namespace VrcGetVpm;
 // HttpClientWitness as the type arguments of vrc-get-vpm's functions taking an HttpClient.
 public interface IHttpClient
 {
-    RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(
+    RustTask<NetworkBody> m_Get(
         Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers);
 
-    RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+    RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
         Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> currentEtag);
 }
 
 public struct HttpClientWitness : crt_VrcGetVpm.mod_Traits.t_HttpClient<IHttpClient>
 {
-    public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(
+    public RustTask<NetworkBody> m_Get(
         IHttpClient self, Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers) =>
         self.m_Get(url, headers);
 
-    public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+    public RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
         IHttpClient self, Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> currentEtag) =>
         self.m_GetWithEtag(url, headers, currentEtag);
 }
@@ -32,11 +31,11 @@ public sealed class NetHttpClient(HttpClient client) : IHttpClient
 {
     public static HttpClient CreateDefaultClient(string userAgent) => NetHttp.CreateDefaultClient(userAgent);
 
-    public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(
+    public RustTask<NetworkBody> m_Get(
         Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers) =>
         default(crt_NetHttp.Impl_VrcGetVpm_Traits_HttpClient_for_NetHttpClient).m_Get(client, url, headers);
 
-    public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+    public RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
         Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> currentEtag) =>
         default(crt_NetHttp.Impl_VrcGetVpm_Traits_HttpClient_for_NetHttpClient).m_GetWithEtag(client, url, headers, currentEtag);
 }

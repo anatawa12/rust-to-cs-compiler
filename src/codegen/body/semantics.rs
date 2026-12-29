@@ -64,6 +64,12 @@ pub struct SyntheticInfo<'db> {
     pub resolution: Option<SyntheticResolution<'db>>,
     /// The name of the binding introduced by the synthetic `IdentPat`.
     pub binding_name: Option<String>,
+    /// The expression is a call (or its `await`) that throws the error of its `Result`: its type
+    /// is the `Ok` one (see `transformer::results`).
+    pub throws: bool,
+    /// The `let` evaluates a part of the expression that its block replaces (see
+    /// [`crate::codegen::body::eir::SyntheticBuilder::early_let_stmt`]).
+    pub early_let: bool,
 }
 
 #[derive(Clone)]

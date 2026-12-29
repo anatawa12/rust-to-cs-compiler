@@ -10,7 +10,6 @@ impl Default for &str {
 pub mod traits {
     use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
     use crate::option::Option::{self, Some};
-    use crate::result::Result;
 
     pub trait FromStr: Sized {
         type Err;
@@ -66,7 +65,6 @@ impl crate::convert::AsRef<[u8]> for str {
 pub mod converts {
     use super::error::Utf8Error;
     use super::validations::run_utf8_validation;
-    use crate::result::Result::{self, Err, Ok};
 
     pub fn from_utf8(v: &[u8]) -> Result<&str, Utf8Error> {
         match run_utf8_validation(v) {
@@ -146,7 +144,6 @@ pub mod error {
 mod validations {
     use super::error::Utf8Error;
     use crate::option::Option::{self, None, Some};
-    use crate::result::Result::{self, Err, Ok};
 
     fn error(valid_up_to: usize, error_len: Option<u8>) -> Result<(), Utf8Error> {
         Err(Utf8Error { valid_up_to, error_len })

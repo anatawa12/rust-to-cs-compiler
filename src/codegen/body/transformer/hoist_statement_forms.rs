@@ -246,6 +246,7 @@ impl<'db> Hoister<'_, 'db> {
             }
             Expr::ForExpr(for_expr) => self.walk(&mut for_expr.as_mut().iterable),
             Expr::BlockExpr(_)
+            | Expr::TryCatchExpr(_)
             | Expr::MacroStmts(_)
             | Expr::LoopExpr(_)
             | Expr::WhileExpr(_)
@@ -333,6 +334,12 @@ impl<'db> Hoister<'_, 'db> {
             NodeInfo::None => None,
         };
         let b = SyntheticBuilder::new(self.sem, origin);
+        // the call of a function returning `()` is a statement (`void`)
+        if info.original.is_unit() {
+            let value = std::mem::replace(expr, b.unit_expr(info.original));
+            self.hoisted.push(b.expr_stmt(value));
+            return;
+        }
         let (pat, binding) = b.binding_pat("tmp", info.original.clone());
         let value = std::mem::replace(expr, b.binding_expr_replacing(binding, info));
         self.hoisted.push(b.let_stmt(pat, value));
@@ -343,6 +350,8 @@ impl<'db> Hoister<'_, 'db> {
     fn is_pure(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Literal(_) | Expr::ClosureExpr(_) => true,
+            // the name of a C# function (`Asserts.assert`)
+            Expr::RawCodeExpr(_) if self.sem.type_of_expr_opt(expr).is_none() => true,
             Expr::PathExpr(path) => match self.sem.resolve_path_binding(path.path()) {
                 // a `mut` local may be changed by the expressions after it, unless it is borrowed
                 Some(Binding::Local(local)) => !local.is_mut(self.db) || self.is_autoref(expr),
@@ -379,7 +388,7 @@ impl<'db> Hoister<'_, 'db> {
 fn is_statement_form(expr: &Expr) -> bool {
     matches!(
         expr,
-        Expr::MatchExpr(_) | Expr::IfExpr(_) | Expr::BlockExpr(_)
+        Expr::MatchExpr(_) | Expr::IfExpr(_) | Expr::BlockExpr(_) | Expr::TryCatchExpr(_)
     ) && needs_statement_form(expr)
 }
 
@@ -394,8 +403,7 @@ fn contains_statement_form(expr: &mut Expr) -> bool {
 /// The children of the expression in the evaluation order, where the statement forms in them
 /// may be hoisted.
 ///
-/// Empty for expressions with conditionally evaluated parts (`&&`, `||`, `if` and `match`), even
-/// for the parts evaluated first, to keep the shape of conditions; for assignments, whose place is
+/// Empty for `if` and `match`, whose parts are evaluated conditionally; for assignments, whose place is
 /// evaluated after the value; and for those not handled.
 fn ordered_children(expr: &mut Expr) -> Vec<&mut Expr> {
     match expr {
@@ -414,7 +422,9 @@ fn ordered_children(expr: &mut Expr) -> Vec<&mut Expr> {
                 .collect()
         }
         Expr::BinExpr(bin_expr) => match bin_expr.op_kind() {
-            BinaryOp::LogicOp(_) | BinaryOp::Assignment { .. } => vec![],
+            // only the part evaluated first
+            BinaryOp::LogicOp(_) => vec![&mut bin_expr.as_mut().lhs],
+            BinaryOp::Assignment { .. } => vec![],
             _ => {
                 let bin_expr = bin_expr.as_mut();
                 vec![&mut bin_expr.lhs, &mut bin_expr.rhs]
@@ -434,6 +444,7 @@ fn ordered_children(expr: &mut Expr) -> Vec<&mut Expr> {
         Expr::DropCloseExpr(e) => vec![&mut e.as_mut().expr],
         Expr::DropMoveExpr(e) => vec![&mut e.as_mut().expr],
         Expr::PinExpr(e) => vec![&mut e.as_mut().expr],
+        Expr::ResultConvExpr(e) => vec![&mut e.as_mut().expr],
         Expr::TupleExpr(e) => e.as_mut().fields.as_mut().iter_mut().collect(),
         Expr::ArrayElementListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),
         Expr::VecListExpr(e) => e.as_mut().elements.as_mut().iter_mut().collect(),

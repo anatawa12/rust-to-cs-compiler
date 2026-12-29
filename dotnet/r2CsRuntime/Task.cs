@@ -316,7 +316,7 @@ public static class RustTask
 
     // try_join! macro
     public static RustTask<crt_Core.mod_Result.s_Result<(T1, T2), TE>> TryJoin<T1, T2, TE>(RustTask<crt_Core.mod_Result.s_Result<T1, TE>> t1, RustTask<crt_Core.mod_Result.s_Result<T2, TE>> t2) =>
-        crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<T1, TE, T2>(t1, t2);
+        TryHelper.CatchTask<(T1, T2), TE>(crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<T1, TE, T2>(t1, t2));
 
     public static async RustTask<T> FromTaskWithCancellationToken<T>(Func<CancellationToken, Task<T>> action)
     {

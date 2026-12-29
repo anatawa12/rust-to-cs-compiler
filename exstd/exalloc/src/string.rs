@@ -47,8 +47,8 @@ impl String {
 
     pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error> {
         match excore::str::converts::from_utf8(&vec) {
-            excore::result::Result::Ok(_) => Ok(String(vec)),
-            excore::result::Result::Err(error) => Err(FromUtf8Error { bytes: vec, error }),
+            Ok(_) => Ok(String(vec)),
+            Err(error) => Err(FromUtf8Error { bytes: vec, error }),
         }
     }
 

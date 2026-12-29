@@ -1,12 +1,46 @@
 #nullable enable
+using System.IO;
 using VrcGetVpm;
 
 namespace r2CsRuntime;
 
-// `expr?` (and a match of the same shape) is `if (TryHelper.Unwrap(expr, out var val, out var err)) { .. } else { .. }`:
-// smaller than a switch over the variants, which is the bulk of the lowering of `?`
+// A Rust function that returns `Result<T, E>` returns the `T` in C#, and throws the `E`: itself if
+// its C# type is an exception (`io::Error` is any exception that IoError.Is), else in RustError<E>.
+// `Result` is a value only where it is one in Rust: variables, fields, the values of closures.
+
+// Carries the error of a type that is not an exception in C#
+public sealed class RustError<E> : Exception
+{
+    public E Error { get; }
+
+    public RustError(E error) => Error = error;
+
+    public override string Message => Error?.ToString() ?? "";
+}
+
+// The base of the exceptions of the error enums with `r2cs_exception` (VrcGetException)
+public class RustException : Exception
+{
+    public RustException(string message) : base(message)
+    {
+    }
+}
+
+// The errors of a type parameter, which can be an exception or not
+public static class RustError
+{
+    public static Exception Of<E>(E error) => error as Exception ?? new RustError<E>(error);
+
+    public static bool Is<E>(Exception exception) =>
+        exception is RustError<E> || exception is E && (typeof(E) != typeof(Exception) || IoError.Is(exception));
+
+    public static E Get<E>(Exception exception) =>
+        exception is RustError<E> error ? error.Error : (E)(object)exception;
+}
+
 public static class TryHelper
 {
+    // A match of `Ok(val)` / `Err(err)`: smaller than a switch over the variants
     public static bool Unwrap<T, E>(crt_Core.mod_Result.s_Result<T, E> result, out T val, out E err)
     {
         if (result is crt_Core.mod_Result.s_Result<T, E>.v_Ok ok)
@@ -31,16 +65,40 @@ public static class TryHelper
         return false;
     }
 
-    // the call of C# code that throws, as a `Result`
-    public static crt_Core.mod_Result.s_Result<T, E> Catch<T, E>(Func<T> call) where E : Exception
+    // A `Result` value, returned from (or `?` in) a function that throws
+    public static T OrThrow<T, E>(crt_Core.mod_Result.s_Result<T, E> result) =>
+        Unwrap(result, out var val, out var err) ? val : throw RustError.Of(err);
+
+    // A task that throws, used as a future of `Result`
+    public static async RustTask<crt_Core.mod_Result.s_Result<T, E>> CatchTask<T, E>(RustTask<T> task)
+    {
+        try
+        {
+            return crt_Core.mod_Result.s_Result<T, E>.v_Ok.ctor(await task);
+        }
+        catch (Exception e) when (RustError.Is<E>(e))
+        {
+            return crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(RustError.Get<E>(e));
+        }
+    }
+
+    // A future of `Result` returned from a function that throws
+    public static async RustTask<T> UnwrapTask<T, E>(RustTask<crt_Core.mod_Result.s_Result<T, E>> task) =>
+        OrThrow(await task);
+
+    // A function that throws, used as a function that returns `Result`
+    public static crt_Core.mod_Result.s_Result<T, E> Catch<T, E>(Func<T> call)
     {
         try
         {
             return crt_Core.mod_Result.s_Result<T, E>.v_Ok.ctor(call());
         }
-        catch (E e)
+        catch (Exception e) when (RustError.Is<E>(e))
         {
-            return crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(e);
+            return crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(RustError.Get<E>(e));
         }
     }
+
+    // Statements where C# has only an expression
+    public static T Eval<T>(Func<T> body) => body();
 }

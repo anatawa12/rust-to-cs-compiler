@@ -107,6 +107,9 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
                 foreach (var method in type.Methods.Where(HasUnityAttribute)) Reach(method, OpenArguments(type), OpenArguments(method));
             }
         }
+        // SyncStateMachines adds calls of it: it stays, and generic (Monomorphize sees that it is used
+        // with a type parameter)
+        if (SyncStateMachines.FindReady(module) is { } ready) Reach(ready, OpenArguments(ready.DeclaringType), OpenArguments(ready));
         while (_queue.Count != 0 && !_tooDeep)
         {
             var (method, typeArguments, methodArguments) = _queue.Dequeue();

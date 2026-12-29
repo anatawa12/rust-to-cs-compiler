@@ -1,5 +1,6 @@
 //! Generates C# expressions and statements from Rust HIR bodies.
 
+use crate::codegen::errors::CsError;
 use crate::codegen::witness::WitnessGoal;
 use super::super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::eir;
@@ -117,6 +118,8 @@ struct CodeContext<'db> {
     /// Whether a `return` in expression position is emitted as `throw Returns<R>(..)`, which the
     /// body has to catch (async bodies don't: `RustTask` takes it as the result).
     returns_by_exception: bool,
+    /// Whether the body, not async, returns the `()` as a value (see `returns_unit_value`).
+    returns_unit_value: bool,
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
@@ -129,6 +132,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 is_async,
                 returning: hir::Type::error(cg.db, cg.krate),
                 returns_by_exception: false,
+                returns_unit_value: false,
             }),
             match_index: AtomicUsize::new(0),
             deferred: RefCell::new(Vec::new()),
@@ -304,7 +308,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if !self.ctx.borrow().returns_by_exception || self.is_async() {
             return body;
         }
-        let return_stmt = if self.returning_type().is_unit() {
+        let return_stmt = if self.returning_type().is_unit() && !self.ctx.borrow().returns_unit_value {
             "return;\n"
         } else {
             "return r2cs_return.Value;\n"
@@ -348,10 +352,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     fn emit_function_body_impl(&self, f: eir::Fn, out: &mut Code) {
         let params = f.param_list();
         let f_def = self.eir_sem.to_def(&f).unwrap();
+        let returns_unit_value = self.cg.returns_unit_value(f_def);
         let _scope = self.new_ctx(CodeContext {
             is_async: self.is_async(),
-            returning: self.cg.emitted_ret_ty(f_def),
+            returning: match returns_unit_value {
+                true => hir::Type::new_tuple(self.db, &[]),
+                false => self.cg.emitted_ret_ty(f_def),
+            },
             returns_by_exception: false,
+            returns_unit_value,
         });
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
@@ -561,6 +570,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
                 then_part & else_part
             }
+            eir::Expr::TryCatchExpr(try_catch) => {
+                self.emit_try_catch(out, try_catch, |out, block| {
+                    self.emit_simple_block_as_stmt(out, block, option.clone())
+                })
+            }
             eir::Expr::LoopExpr(loop_expr) => {
                 let label = loop_expr.label();
                 let body = loop_expr.loop_body();
@@ -764,8 +778,66 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         }
     }
 
+    /// `try { .. } catch (E e) { .. }` (see `transformer::results` and `CsError`).
+    fn emit_try_catch(
+        &self,
+        out: &mut Code,
+        try_catch: &eir::TryCatchExpr,
+        emit_block: impl Fn(&mut Code, &eir::BlockExpr) -> EmittedExprInfo,
+    ) -> EmittedExprInfo {
+        let error = self.eir_sem.synthetic(try_catch.error()).ty.unwrap();
+        out.wln("try {");
+        out.indent();
+        let block = emit_block(out, try_catch.try_block());
+        out.dedent();
+        let error = self.cg.cs_error(&error);
+        // the variable of an exception is the binding of the pattern itself
+        let binding = match try_catch.pat() {
+            eir::Pat::IdentPat(ident) if ident.pat().is_none() => self.eir_sem.binding_of(ident),
+            _ => None,
+        };
+        let is_unused = matches!(try_catch.pat(), eir::Pat::WildcardPat(_));
+        let exception = match (&error, binding) {
+            (CsError::Exception { .. }, Some(binding)) => self.alloc_binding(binding),
+            _ => format!("r2cs_e{}", self.inc_match_index()),
+        };
+        let value = match &error {
+            CsError::Never => unreachable!("an error without a value is not caught"),
+            CsError::Exception { ty, filter } => {
+                match filter {
+                    Some(filter) => out.wln(format!("}} catch ({ty} {exception}) when ({filter}({exception})) {{")),
+                    None if is_unused => out.wln(format!("}} catch ({ty}) {{")),
+                    None => out.wln(format!("}} catch ({ty} {exception}) {{")),
+                };
+                exception
+            }
+            CsError::Value { ty } if is_unused => {
+                out.wln(format!("}} catch (r2CsRuntime.RustError<{ty}>) {{"));
+                exception
+            }
+            CsError::Value { ty } => {
+                out.wln(format!("}} catch (r2CsRuntime.RustError<{ty}> {exception}) {{"));
+                format!("{exception}.Error")
+            }
+            CsError::Param { ty } => {
+                out.wln(format!(
+                    "}} catch (System.Exception {exception}) when (r2CsRuntime.RustError.Is<{ty}>({exception})) {{"
+                ));
+                format!("r2CsRuntime.RustError.Get<{ty}>({exception})")
+            }
+        };
+        out.indent();
+        if !is_unused && !(matches!(error, CsError::Exception { .. }) && binding.is_some()) {
+            self.emit_let_stmt(out, try_catch.pat(), value.into(), Self::emit_unreachable);
+        }
+        let handler = emit_block(out, try_catch.handler());
+        out.dedent();
+        out.wln("}");
+        block & handler
+    }
+
     fn emit_return_void(&self, out: &mut Code) {
-        if self.is_async() {
+        if self.is_async() || self.ctx.borrow().returns_unit_value {
             out.wln("return default(global::System.ValueTuple); // void");
         } else {
             out.wln("return;");
@@ -1058,6 +1130,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 ),
                 Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), args)) => {
                     let args = args.unwrap_or_default();
+                    // as a value, the function gives the `Result` that its type has
+                    if self.cg.throws(f) {
+                        return self.emit_throwing_function_value(f, args, expr);
+                    }
                     match self.resolve_function(f, args) {
                         // simple: path simply represents static or module functions
                         ResolvedFunction::Static {
@@ -1372,13 +1448,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 && let Some(visit) =
                                     self.cg.direct_visit(f, &deserializer_ty.adjusted(), &visitor_ty.adjusted()) =>
                         {
-                            let result = self.rust_type_to_cs(&self.eir_sem.type_of_expr(expr).original);
                             let args_codes = args_codes.collect::<Vec<_>>();
-                            return visit.emit(
+                            let code = visit.emit(
                                 args_codes[0].clone(),
                                 args_codes[args_codes.len() - 1].clone(),
-                                &result,
                             );
+                            return if statement { code!("_ = ", code) } else { code };
                         }
                         Some((PathResolution::Def(ModuleDef::Function(f)), subst)) => {
                             let generics = subst.unwrap_or_else(|| {
@@ -1611,6 +1686,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             is_async: true,
                             returning: return_type,
                             returns_by_exception: false,
+                            returns_unit_value: false,
                         });
                         self.emit_returning_block(&mut body_code, block_expr);
                     }
@@ -1683,6 +1759,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         );
                     }
                 };
+                if let Some(constructor) = self.cg.exception_constructor(&c.def) {
+                    let args = (record_expr.record_expr_field_list().fields())
+                        .filter(|&f| self.check_cfg(f))
+                        .map(|f| {
+                            let name = names::field_name(f.field_name().unwrap().text());
+                            code!(name, ": ", self.emit_coerced_expr(f.expr(), "field"))
+                        });
+                    return code!(constructor, "(", join(args, ", "), ")");
+                }
                 let type_name = self.constructable_name_cs(&c);
 
                 let field_inits = record_expr
@@ -1915,6 +2000,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             is_async: true,
                             returning: inner,
                             returns_by_exception: false,
+                            returns_unit_value: false,
                         });
                         if let eir::Expr::BlockExpr(block) = closure.body()
                             && block.modifier().is_none()
@@ -1942,6 +2028,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     is_async: false,
                     returning: output,
                     returns_by_exception: false,
+                    returns_unit_value: false,
                 });
 
                 let mut expression_body = None;
@@ -2119,9 +2206,62 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Expr::PanicExpr(panic) if panic.thrown() => {
-                // (the type can be a type parameter: the `Self::Error` of a trait)
-                code!("throw (System.Exception)(object)", self.emit_expr_str_ast(panic.message()))
+                let error = self.eir_sem.type_of_expr(expr).original;
+                let value = self.emit_expr_str_ast(panic.message());
+                let (before, after) = self.cg.thrown_cs(&error);
+                code!("throw ", before, value, after)
             }
+            eir::Expr::ResultConvExpr(conv) => {
+                let result = self.eir_sem.synthetic(conv.result()).ty.unwrap();
+                let (ok, error) = self.cg.result_args(&result).unwrap();
+                let function = match conv.kind() {
+                    eir::ResultConv::Unwrap => "OrThrow",
+                    eir::ResultConv::CatchTask => "CatchTask",
+                    eir::ResultConv::UnwrapTask => "UnwrapTask",
+                };
+                code!(
+                    "r2CsRuntime.TryHelper.",
+                    function,
+                    "<",
+                    self.rust_type_to_cs(&ok),
+                    ", ",
+                    self.rust_type_to_cs(&error),
+                    ">(",
+                    self.emit_expr_str_ast(conv.expr()),
+                    ")"
+                )
+            }
+            // where `HoistStatementForms` cannot move it before the statement (the right of `&&`)
+            eir::Expr::TryCatchExpr(try_catch)
+                if let Some(info) = self.eir_sem.type_of_expr_opt(expr) =>
+            {
+                let mut body = Code::new();
+                self.emit_try_catch(&mut body, try_catch, |out, block| {
+                    let info = self.emit_block_contents(out, block.statements(), None, ExprGenOption::default());
+                    match block.tail_expr() {
+                        Some(tail @ eir::Expr::PanicExpr(_)) => {
+                            self.emit_expr_as_stmt_ast(out, tail, ExprGenOption::default())
+                        }
+                        Some(tail) => {
+                            out.w("return ").w(self.emit_expr_str_ast(tail)).wln(";");
+                            EmittedExprInfo::diverging()
+                        }
+                        None => info,
+                    }
+                });
+                let ty = self.rust_type_to_cs(&info.original);
+                let (before, after) = match self.is_async() {
+                    true => (format!("(await r2CsRuntime.RustTask.New<{ty}>(async () => {{\n"), "}))"),
+                    false => (format!("r2CsRuntime.TryHelper.Eval<{ty}>(() => {{\n"), "})"),
+                };
+                code!(before, indent, body, dedent, after)
+            }
+            // (its type is unknown)
+            eir::Expr::TryCatchExpr(_) => self.unsupported(
+                "r2cs_unsupported_result_in_expression",
+                "a call whose error is caught, in a conditionally evaluated part of an expression",
+                self.eir_sem.location(expr),
+            ),
             eir::Expr::PanicExpr(panic) => code!(
                 "throw new PanicException(",
                 self.emit_expr_str_ast(panic.message()),
@@ -2136,6 +2276,46 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::DropDeclExpr(decl) => self.emit_drop_decl(decl),
             eir::Expr::MacroStmts(_) => panic!("Unexpected macro stmts"),
         }
+    }
+
+    /// The path of a function that throws, as a value that returns the `Result`.
+    fn emit_throwing_function_value(
+        &self,
+        f: hir::Function,
+        args: Vec<hir::Type<'db>>,
+        expr: &eir::Expr,
+    ) -> Code {
+        let callable = (self.eir_sem.type_of_expr_opt(expr)).and_then(|info| info.original.as_callable(self.db));
+        let returned = callable.map(|callable| callable.return_type(self.db));
+        let is_task = returned.as_ref().is_some_and(|ty| self.cg.ok_type(ty).is_none());
+        let result = match is_task {
+            true => returned.and_then(|ty| ty.future_output(self.db)),
+            false => returned,
+        };
+        let Some((ok, error)) = result.and_then(|result| self.cg.result_args(&result)) else {
+            return self.unsupported(
+                "r2cs_unsupported_path",
+                "a function returning a `Result` whose types are unknown, as a value",
+                self.eir_sem.location(expr),
+            );
+        };
+        let returns_void = ok.is_unit() && !is_task && !self.cg.returns_unit_value(f);
+        let type_args = format!("<{}, {}>", self.rust_type_to_cs(&ok), self.rust_type_to_cs(&error));
+        let num_params = f.num_params(self.db);
+        let call = self.emit_call_expr(
+            self.resolve_function(f, args),
+            (0..num_params).map(|i| fcode!("_p_{i}")),
+        );
+        let caught = match (is_task, returns_void) {
+            (true, _) => code!("r2CsRuntime.TryHelper.CatchTask", type_args, "(", call, ")"),
+            (false, true) => code!(
+                "r2CsRuntime.TryHelper.Catch", type_args, "(() => { ", call,
+                "; return default(global::System.ValueTuple); })"
+            ),
+            (false, false) => code!("r2CsRuntime.TryHelper.Catch", type_args, "(() => ", call, ")"),
+        };
+        let params = (0..num_params).map(|i| format!("_p_{i}")).collect::<Vec<_>>().join(", ");
+        code!("((", params, ") => ", caught, ")")
     }
 
     fn emit_if_expr_as_expr(&self, if_expr: &eir::IfExpr, expr: &eir::Expr) -> Code {
@@ -2187,7 +2367,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             );
             out.wln(code!(id, ";"));
         }
-        if self.returning_type().is_unit() && self.is_async() && !emit_info.diverging {
+        if self.returning_type().is_unit()
+            && (self.is_async() || self.ctx.borrow().returns_unit_value)
+            && !emit_info.diverging
+        {
             out.wln("return default;");
         }
     }
@@ -2890,7 +3073,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     /// The C# type pattern (or constant) of a variant of an enum of `r2cs_cs_type`
     /// (`r2cs_cs_type` of the variant): the field of the variant is the value itself.
-    fn cs_type_variant_pattern(&self, def: &ConstructableDef) -> Option<String> {
+    fn cs_type_variant_pattern(&self, def: &ConstructableDef, pat: &eir::Pat) -> Option<String> {
+        if crate::codegen::exceptions::is_exception_enum(def.adt(self.db), self.db) {
+            let id = "r2cs_unsupported_exception_enum";
+            crate::codegen::diagnostics::error(
+                id,
+                "a pattern of a variant of an enum of `r2cs_exception`",
+                self.eir_sem.location(pat),
+            );
+            return Some(id.to_string());
+        }
         self.cs_type_variant_attr(def, "r2cs_cs_type")
     }
 
@@ -2904,6 +3096,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             _ => return None,
         };
+        if crate::codegen::exceptions::is_exception_enum(def.adt(db), db) {
+            return Some(self.cg.exception_variant_value(def).unwrap());
+        }
         crate::codegen::item_exclusion::r2cs_cs_type(def.adt(db), db)?;
         Some(crate::codegen::item_exclusion::attr_value(variant, attr, db).unwrap_or_else(|| {
             crate::codegen::diagnostics::error(
@@ -2978,7 +3173,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let path = tuple_struct.path();
                 if let Some(PathResolution::Def(module_def)) = self.eir_sem.resolve_pattern_path(path)
                     && let Some(def) = ConstructableDef::from_module_def(module_def)
-                    && let Some(test) = self.cs_type_variant_pattern(&def)
+                    && let Some(test) = self.cs_type_variant_pattern(&def, pat)
                 {
                     // the field is the value itself
                     let fields = tuple_struct.fields().collect::<Vec<_>>();
@@ -3047,7 +3242,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         if let Some(constant) = self.identifier_constant(&def, true) {
                             return constant.into();
                         }
-                        if let Some(test) = self.cs_type_variant_pattern(&def) {
+                        if let Some(test) = self.cs_type_variant_pattern(&def, pat) {
                             return code!("(", test, ")");
                         }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
@@ -3067,6 +3262,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
+                        if crate::codegen::exceptions::is_exception_enum(def.adt(self.db), self.db) {
+                            return self.cs_type_variant_pattern(&def, pat).unwrap().into();
+                        }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(def.adt(self.db));
                         let field_count = def.fields(self.db).len();

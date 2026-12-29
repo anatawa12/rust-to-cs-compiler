@@ -7,6 +7,8 @@ mod literals;
 mod body;
 mod constructable;
 pub mod decl;
+mod errors;
+mod exceptions;
 pub mod diagnostics;
 mod drop;
 mod fixed;
@@ -78,6 +80,8 @@ pub struct CodeGenerator<'db> {
     /// The fixed types of the type parameters (see `fixed`).
     fixed_params: RefCell<HashMap<TypeParam, Option<hir::Type<'db>>>>,
     fixed_adts: RefCell<HashMap<hir::Adt, Option<hir::Type<'db>>>>,
+    /// See `throws`
+    throwing_functions: RefCell<HashMap<hir::Function, bool>>,
     /// String literals by their C# field name (see `literals`).
     string_literals: RefCell<BTreeMap<String, String>>,
     /// The names of the witness type parameters in scope (see `witness`).
@@ -192,6 +196,7 @@ impl<'db> CodeGenerator<'db> {
             fixed_traits: RefCell::new(HashMap::new()),
             fixed_params: RefCell::new(HashMap::new()),
             fixed_adts: RefCell::new(HashMap::new()),
+            throwing_functions: RefCell::new(HashMap::new()),
             string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
@@ -685,7 +690,8 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
-        if let Some(cs_type) = crate::codegen::item_exclusion::r2cs_cs_type(adt, db) {
+        if let Some(cs_type) = exceptions::cs_type_of_adt(adt, db) {
+            self.emit_exception_enum(out, adt);
             self.emit_cs_type_adt(out, adt, &cs_type, impls);
             return;
         }

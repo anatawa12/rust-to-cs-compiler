@@ -33,9 +33,13 @@ sealed class SyncStateMachines(IReadOnlyCollection<string> keepPublic) : IPass
 
     const string Builder = "r2CsRuntime.RustTaskBuilder`1";
 
+    // `RustTask.Ready<T>(T)`, which StubUnreached keeps for this pass
+    public static MethodDefinition? FindReady(ModuleDefinition module) =>
+        module.GetType("r2CsRuntime.RustTask")?.Methods.FirstOrDefault(m => m.Name == "Ready" && m.GenericParameters.Count == 1 && m.Parameters.Count == 1);
+
     public string Run(ModuleDefinition module)
     {
-        var ready = module.GetType("r2CsRuntime.RustTask")?.Methods.FirstOrDefault(m => m.Name == "Ready" && m.GenericParameters.Count == 1 && m.Parameters.Count == 1);
+        var ready = FindReady(module);
         if (ready == null) return "no RustTask.Ready";
 
         // the state machines and the methods that start them

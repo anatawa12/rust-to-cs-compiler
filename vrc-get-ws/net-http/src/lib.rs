@@ -108,7 +108,7 @@ impl Response {
     #[cfg_attr(r2cs, r2cs_impl_cs_type = "r2CsRuntime.NetworkBody")]
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "IoTasks.Catch(ct => NetHttp.ReadBodyAsync({self}, ct))"
+        r2cs_cs = "IoTasks.Await(ct => NetHttp.ReadBodyAsync({self}, ct))"
     )]
     async fn into_body(self) -> io::Result<impl AsyncRead + Send> {
         Ok(futures::io::empty())
@@ -136,7 +136,7 @@ impl NetHttpClient {
     /// (`NetHttp.SendAsync`)
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "IoTasks.Catch(ct => NetHttp.SendAsync({self}, {request}, ct))"
+        r2cs_cs = "IoTasks.Await(ct => NetHttp.SendAsync({self}, {request}, ct))"
     )]
     async fn send_raw(&self, request: Request) -> io::Result<Response> {
         let _ = request;

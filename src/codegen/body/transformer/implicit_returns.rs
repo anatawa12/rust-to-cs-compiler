@@ -184,11 +184,16 @@ impl MutatingEirVisitor for ImplicitReturnsImpl<'_, '_> {
             Expr::WhileExpr(_) => Break(true),
             Expr::LoopExpr(loop_expr) => {
                 // the value of the loop is returned: so are the values of its `break`s
-                let mut breaks = LoopBreaks::new(loop_expr, true);
-                let _ = (loop_expr.as_mut().loop_body).accept_mut(&mut breaks);
+                loop_breaks_to_returns(loop_expr);
                 Break(true)
             }
             Expr::IfExpr(if_expr) => self.visit_if_expr(if_expr),
+            Expr::TryCatchExpr(try_catch) => {
+                let try_catch = try_catch.as_mut();
+                let _ = try_catch.try_block.accept_mut(self);
+                let _ = try_catch.handler.accept_mut(self);
+                Break(true)
+            }
             Expr::MatchExpr(match_expr) => {
                 let match_expr = match_expr.as_mut();
                 for arm in match_expr.match_arm_list.as_mut().arms.iter_mut() {
@@ -305,6 +310,12 @@ impl LoopBreaks {
         let label = (loop_expr.label()).map(|l| l.lifetime().unwrap().text().to_string());
         Self { label, depth: 0, to_returns, found: false }
     }
+}
+
+/// Makes the `break`s of the loop with a value into `return`s.
+pub(crate) fn loop_breaks_to_returns(loop_expr: &mut LoopExpr) {
+    let mut breaks = LoopBreaks::new(loop_expr, true);
+    let _ = (loop_expr.as_mut().loop_body).accept_mut(&mut breaks);
 }
 
 /// Whether the loop can end with a `break` (C# needs a value returned after it otherwise).

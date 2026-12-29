@@ -1,11 +1,10 @@
 using VrcGetVpm;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
-using IoResult = VrcGetVpm.crt_Core.mod_Result.s_Result<int, VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error>;
+using IoResult = VrcGetVpm.crt_Core.mod_Result.s_Result<int, System.Exception>;
 using OptUsize = VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>;
 // `Into<Option<usize>>` of `Option<usize>`
 using OptUsizeInto = VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_Into_U_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_From_T_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>>>;
-using UnitResult = VrcGetVpm.crt_Core.mod_Result.s_Result<System.ValueTuple, VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error>;
+using UnitResult = VrcGetVpm.crt_Core.mod_Result.s_Result<System.ValueTuple, System.Exception>;
 
 namespace r2CsRuntime.Tests;
 
@@ -38,11 +37,14 @@ public class FuturesTest
     });
 
     private static IoResult Ok(int value) => IoResult.v_Ok.ctor(value);
-    private static IoResult Err(string message) => IoResult.v_Err.ctor(s_Error.New(s_ErrorKind.v_Other.instance, message));
+    private static IoResult Err(string message) => IoResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other.instance, message));
     private static UnitResult UnitOk() => UnitResult.v_Ok.ctor(default);
-    private static UnitResult UnitErr(string message) => UnitResult.v_Err.ctor(s_Error.New(s_ErrorKind.v_Other.instance, message));
-    private static string? ErrorMessage<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) =>
-        result.Value is crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err ? err.f_0.f_message.ToString() : null;
+    private static UnitResult UnitErr(string message) => UnitResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other.instance, message));
+    private static string? ErrorMessage<T>(crt_Core.mod_Result.s_Result<T, Exception> result) =>
+        result.Value is crt_Core.mod_Result.s_Result<T, Exception>.v_Err err ? err.f_0.Message : null;
+    // the message of the io error that the task throws
+    private static string ThrownMessage<T>(Func<RustTask<T>> task) =>
+        Assert.Throws<IoErrorException>(() => TestTasks.Run(task)).Message;
 
     private static crt_Core.mod_Option.s_Option<nuint> NoLimit => crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
 
@@ -133,8 +135,8 @@ public class FuturesTest
         var a = new Pending<IoResult>();
         var b = new Pending<IoResult>();
         Later(() => b.Complete(Ok(2)), () => a.Complete(Ok(1)));
-        var ok = TestTasks.Run(() => crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<int, s_Error, int>(a.Task, b.Task));
-        Assert.True(ok.Value is crt_Core.mod_Result.s_Result<(int, int), s_Error>.v_Ok { f_0: (1, 2) });
+        var ok = TestTasks.Run(() => crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<int, Exception, int>(a.Task, b.Task));
+        Assert.Equal((1, 2), ok);
 
         a = new Pending<IoResult>();
         b = new Pending<IoResult>();
@@ -142,6 +144,12 @@ public class FuturesTest
         var err = TestTasks.Run(() => RustTask.TryJoin(a.Task, b.Task));
         Assert.Equal("b failed", ErrorMessage(err));
         Assert.True(a.Cancelled);
+
+        a = new Pending<IoResult>();
+        b = new Pending<IoResult>();
+        Later(() => a.Complete(Err("a failed")));
+        Assert.Equal("a failed", ThrownMessage(() => crt_FuturesUtil.mod_Future.mod_TryJoin.m_TryJoin<int, Exception, int>(a.Task, b.Task)));
+        Assert.True(b.Cancelled);
     }
 
     [Fact]
@@ -165,8 +173,8 @@ public class FuturesTest
 
         var results = new ListStream<IoResult>(Ok(1), Err("e"), Ok(2), Ok(3))
             .m_TryFilterMap(x => crt_Core.mod_Future.mod_Ready.m_Ready(x == 3
-                ? crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, s_Error>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_None.instance)
-                : crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, s_Error>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_Some.ctor(x))))
+                ? crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_None.instance)
+                : crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_Some.ctor(x))))
             .m_MapOk(x => x + 100);
         Assert.Equal(["101", "e", "102"], Collect(results).Select(r => ErrorMessage(r) ?? ((IoResult.v_Ok)r.Value).f_0.ToString()));
     }
@@ -180,7 +188,7 @@ public class FuturesTest
         var maxRunning = 0;
         var done = new List<int>();
         var stream = new ListStream<IoResult>(Ok(1), Ok(2), Ok(3), Ok(4), Ok(5));
-        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(
+        TestTasks.Run(() => stream.m_TryForEachConcurrent<int, Exception, OptUsize, OptUsizeInto>(
             crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)limit),
             x => RustTask.New(async () =>
             {
@@ -190,7 +198,6 @@ public class FuturesTest
                 done.Add(x);
                 return UnitOk();
             })));
-        Assert.Null(ErrorMessage(result));
         Assert.Equal(expectedMax, maxRunning);
         Assert.Equal([1, 2, 3, 4, 5], done.Order());
     }
@@ -202,18 +209,16 @@ public class FuturesTest
         var failing = new Pending<UnitResult>();
         Later(() => failing.Complete(UnitErr("failed")));
         var stream = new ListStream<IoResult>(Ok(1), Ok(2));
-        var result = TestTasks.Run(() => stream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(NoLimit, x => x == 1 ? slow.Task : failing.Task));
-        Assert.Equal("failed", ErrorMessage(result));
+        Assert.Equal("failed", ThrownMessage(() => stream.m_TryForEachConcurrent<int, Exception, OptUsize, OptUsizeInto>(NoLimit, x => x == 1 ? slow.Task : failing.Task)));
         Assert.True(slow.Cancelled);
 
         var errorStream = new ListStream<IoResult>(Ok(1), Err("stream error"), Ok(3));
         var called = new List<int>();
-        result = TestTasks.Run(() => errorStream.m_TryForEachConcurrent<int, crt_Core.mod_Io.mod_Error.s_Error, OptUsize, OptUsizeInto>(NoLimit, x =>
+        Assert.Equal("stream error", ThrownMessage(() => errorStream.m_TryForEachConcurrent<int, Exception, OptUsize, OptUsizeInto>(NoLimit, x =>
         {
             called.Add(x);
             return crt_Core.mod_Future.mod_Ready.m_Ready(UnitOk());
-        }));
-        Assert.Equal("stream error", ErrorMessage(result));
+        })));
         Assert.Equal([1], called);
         Assert.Equal(2, errorStream.Taken);
     }

@@ -5,7 +5,6 @@
 
 use super::{From, TryFrom};
 use crate::num::error::TryFromIntError;
-use crate::result::Result::{self, Err, Ok};
 
 macro_rules! from_impls {
     ($($from:ident => $($to:ident)*;)*) => {
@@ -107,7 +106,6 @@ mod ptr_try_from_impls {
     use super::{i128_in_range, u128_at_most};
     use crate::convert::TryFrom;
     use crate::num::error::TryFromIntError;
-    use crate::result::Result::{self, Err, Ok};
 
     try_from_int_impls! {
         usize => u8 u16 u32 u64 i8 i16 i32 i64;

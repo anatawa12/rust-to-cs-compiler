@@ -149,6 +149,73 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         }))
     }
 
+    /// The value `()`.
+    pub fn unit_expr(&self, unit: hir::Type<'db>) -> Expr {
+        Expr::TupleExpr(new_eir_node!(TupleExpr {
+            fields: vec![].into(),
+            node_info: NodeInfo::Synthetic(self.typed(Some(unit))),
+        }))
+    }
+
+    /// `throw` of the error of the type. The node has the type information of the error.
+    pub fn throw_expr(&self, error: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::PanicExpr(new_eir_node!(PanicExpr {
+            message: error,
+            thrown: true,
+            node_info: self.info(ty),
+        }))
+    }
+
+    /// `try { block } catch (error pat) { handler }` of the type.
+    pub fn try_catch(
+        &self,
+        try_block: BlockExpr,
+        error: hir::Type<'db>,
+        pat: Pat,
+        handler: BlockExpr,
+        ty: hir::Type<'db>,
+    ) -> Expr {
+        Expr::TryCatchExpr(new_eir_node!(TryCatchExpr {
+            try_block,
+            error: self.typed(Some(error)),
+            pat,
+            handler,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// The node info of a call of the type that throws.
+    pub fn throwing_info<T>(&self, ty: hir::Type<'db>) -> NodeInfo<T> {
+        NodeInfo::Synthetic(self.register(SyntheticInfo {
+            ty: Some(ty),
+            throws: true,
+            ..Default::default()
+        }))
+    }
+
+    /// The conversion of `expr`, whose `Result` is `result`, to the type.
+    pub fn result_conv(&self, kind: ResultConv, result: hir::Type<'db>, expr: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::ResultConvExpr(new_eir_node!(ResultConvExpr {
+            kind,
+            result: self.typed(Some(result)),
+            expr,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
+    /// The node info of a node of the type.
+    pub fn info<T>(&self, ty: hir::Type<'db>) -> NodeInfo<T> {
+        NodeInfo::Synthetic(self.typed(Some(ty)))
+    }
+
+    /// An `await` of the type.
+    pub fn await_expr(&self, expr: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::AwaitExpr(new_eir_node!(AwaitExpr {
+            expr,
+            node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
+        }))
+    }
+
     /// A `return expr` expression.
     pub fn return_expr(&self, expr: Option<Expr>) -> Expr {
         Expr::ReturnExpr(new_eir_node!(ReturnExpr {
@@ -164,6 +231,22 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
             initializer: Some(initializer),
             let_else: None,
             node_info: NodeInfo::None,
+        }))
+    }
+
+    /// A statement `let pat = init;` that evaluates an argument of a call before the call, at the
+    /// start of the block that replaces the call: the temporaries in it live as they did in the
+    /// call, to the end of the statement around the block, and so does the value if it is borrowed
+    /// (the receiver of `open()?.read(..)`).
+    pub fn early_let_stmt(&self, pat: Pat, initializer: Expr) -> Stmt {
+        Stmt::LetStmt(new_eir_node!(LetStmt {
+            pat,
+            initializer: Some(initializer),
+            let_else: None,
+            node_info: NodeInfo::Synthetic(self.register(SyntheticInfo {
+                early_let: true,
+                ..Default::default()
+            })),
         }))
     }
 
@@ -191,6 +274,13 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
     /// A block `{ statements; tail }`.
     pub fn block_expr(&self, statements: Vec<Stmt>, tail_expr: Option<Expr>) -> Expr {
         Expr::BlockExpr(self.block(statements, tail_expr))
+    }
+
+    /// A block `{ statements; tail }` of the type.
+    pub fn typed_block_expr(&self, statements: Vec<Stmt>, tail_expr: Expr, ty: hir::Type<'db>) -> Expr {
+        let mut block = self.block(statements, Some(tail_expr));
+        block.as_mut().node_info = self.info(ty);
+        Expr::BlockExpr(block)
     }
 
     /// A block `{ statements; tail }` as [`BlockExpr`].

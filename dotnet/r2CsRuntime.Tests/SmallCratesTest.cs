@@ -6,17 +6,17 @@ namespace r2CsRuntime.Tests;
 public class SmallCratesTest
 {
     // the transpiled hex crate: `<[u8; N]>::from_hex` is the witness of each length
-    private static crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError> FromHex2(string hex) =>
+    private static byte[] FromHex2(string hex) =>
         default(crt_Hex.Impl_Hex_FromHex_for_Array_2_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str(hex));
 
     [Fact]
     public void FromHexChecksLength()
     {
-        Assert.True(FromHex2("0aFf").Value is crt_Core.mod_Result.s_Result<byte[], crt_Hex.mod_Error.s_FromHexError>.v_Ok { f_0: [0x0a, 0xff] });
-        Assert.True(default(crt_Hex.Impl_Hex_FromHex_for_Array_3_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
-        Assert.True(default(crt_Hex.Impl_Hex_FromHex_for_Array_1_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")).m_IsErr());
-        Assert.True(FromHex2("0afg").m_IsErr());
-        Assert.True(FromHex2("0af").m_IsErr());
+        Assert.Equal([0x0a, 0xff], FromHex2("0aFf"));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_3_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_1_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => FromHex2("0afg"));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => FromHex2("0af"));
     }
 
     [Fact]
@@ -44,16 +44,10 @@ public class SmallCratesTest
     [InlineData("not a url", null)]
     public void UrlParse(string input, string? expected)
     {
-        var result = System.Uri.m_Parse(Str(input));
         if (expected == null)
-        {
-            Assert.True(result.m_IsErr());
-        }
+            Assert.Throws<RustError<crt_Url.mod_Parser.s_ParseError>>(() => System.Uri.m_Parse(Str(input)));
         else
-        {
-            Assert.True(result.Value is crt_Core.mod_Result.s_Result<System.Uri, crt_Url.mod_Parser.s_ParseError>.v_Ok ok
-                        && ok.f_0.m_AsStr().ToString() == expected);
-        }
+            Assert.Equal(expected, System.Uri.m_Parse(Str(input)).m_AsStr().ToString());
     }
 
     [Fact]

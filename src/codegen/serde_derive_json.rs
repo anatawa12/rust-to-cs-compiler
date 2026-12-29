@@ -502,7 +502,6 @@ impl<'db> CodeGenerator<'db> {
                 return true;
             }
         };
-        let result = self.rust_type_to_cs(&f.ret_ty(db));
         let self_cs = self.rust_type_to_cs(&adt.ty(db));
         let [deserializer] = self.param_names_cs(f).try_into().unwrap_or_else(|_| panic!("deserialize takes one parameter"));
         let read = |ty: &hir::Type<'db>, with: Option<hir::Function>, value: &str| match with {
@@ -512,7 +511,6 @@ impl<'db> CodeGenerator<'db> {
                 self.witness_cs(&WitnessGoal::new(deserialize, vec![ty.clone()]))
             ),
         };
-        let err = format!("return {result}.v_Err.ctor(l_e);");
         let literal = |name: &str| format!("\"{}\"", crate::codegen::body::escape_cs(name));
         match shape {
             Shape::Newtype { with } => {
@@ -522,10 +520,10 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v, out var l_e)) {err}",
+                    "var l_v = {};",
                     read(&field.ty(db), with, &deserializer)
                 ));
-                out.wln(format!("return {result}.v_Ok.ctor({self_cs}.ctor(l_v));"));
+                out.wln(format!("return {self_cs}.ctor(l_v);"));
                 out.close_brace();
             }
             Shape::Tuple => {
@@ -535,18 +533,18 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Elements((nuint){}), out var l_elements, out var l_e)) {err}",
+                    "var l_elements = {deserializer}.m_Elements((nuint){});",
                     fields.len()
                 ));
                 let mut args = Vec::new();
                 for (i, field) in fields.iter().enumerate() {
                     out.wln(format!(
-                        "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v{i}, out l_e)) {err}",
+                        "var l_v{i} = {};",
                         read(&field.ty(db), None, "l_elements.m_Next()")
                     ));
                     args.push(format!("l_v{i}"));
                 }
-                out.wln(format!("return {result}.v_Ok.ctor({self_cs}.ctor({}));", args.join(", ")));
+                out.wln(format!("return {self_cs}.ctor({});", args.join(", ")));
                 out.close_brace();
             }
             Shape::Enum { variants, other } => {
@@ -554,7 +552,7 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Variant(), out var l_variant, out var l_e)) {err}"
+                    "var l_variant = {deserializer}.m_Variant();"
                 ));
                 out.wln("switch (l_variant.m_Name())");
                 let mut seen = std::collections::HashSet::new();
@@ -573,22 +571,22 @@ impl<'db> CodeGenerator<'db> {
                     }
                     out.open_brace();
                     if plan.newtype {
-                        out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_variant.m_Value(), out var l_d, out l_e)) {err}"));
+                        out.wln(format!("var l_d = l_variant.m_Value();"));
                         out.wln(format!(
-                            "if (!r2CsRuntime.TryHelper.Unwrap({}, out var l_v, out l_e)) {err}",
+                            "var l_v = {};",
                             read(&plan.variant.fields(db)[0].ty(db), None, "l_d")
                         ));
-                        out.wln(format!("return {result}.v_Ok.ctor({name}.ctor(l_v));"));
+                        out.wln(format!("return {name}.ctor(l_v);"));
                     } else {
-                        out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_variant.m_Unit(), out _, out l_e)) {err}"));
-                        out.wln(format!("return {result}.v_Ok.ctor({name}.instance);"));
+                        out.wln(format!("l_variant.m_Unit();"));
+                        out.wln(format!("return {name}.instance;"));
                     }
                     out.close_brace();
                 }
                 if other.is_none() {
                     out.wln("default:");
                     out.indent();
-                    out.wln(format!("return {result}.v_Err.ctor(l_variant.m_Unknown());"));
+                    out.wln(format!("throw l_variant.m_Unknown();"));
                     out.dedent();
                 }
                 out.close_brace();
@@ -600,7 +598,7 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Fields(), out var l_fields, out var l_e)) {err}"
+                    "var l_fields = {deserializer}.m_Fields();"
                 ));
                 let mut inits = Vec::new();
                 let order = (fields.iter().enumerate()).filter(|(_, plan)| !plan.flatten).chain(fields.iter().enumerate().filter(|(_, plan)| plan.flatten));
@@ -623,7 +621,7 @@ impl<'db> CodeGenerator<'db> {
                     };
                     match default {
                         _ if plan.flatten || (!plan.names.is_empty() && plan.default.is_none()) => {
-                            out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap({value}, out var l_v{i}, out l_e)) {err}"));
+                            out.wln(format!("var l_v{i} = {value};"));
                         }
                         Some(default) if plan.names.is_empty() => {
                             out.wln(format!("var l_v{i} = {default};"));
@@ -631,16 +629,16 @@ impl<'db> CodeGenerator<'db> {
                         Some(default) => {
                             out.wln(format!("{ty_cs} l_v{i};"));
                             out.wln(format!("if (!l_fields.m_Contains({name})) l_v{i} = {default};"));
-                            out.wln(format!("else if (!r2CsRuntime.TryHelper.Unwrap({value}, out l_v{i}, out l_e)) {err}"));
+                            out.wln(format!("else l_v{i} = {value};"));
                         }
                         None => unreachable!(),
                     }
                     inits.push(format!("{} = l_v{i}", self.field_name(&plan.field)));
                 }
                 if deny_unknown {
-                    out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_fields.m_DenyUnknown(), out _, out l_e)) {err}"));
+                    out.wln(format!("l_fields.m_DenyUnknown();"));
                 }
-                out.wln(format!("return {result}.v_Ok.ctor(new {self_cs}() {{ {} }});", inits.join(", ")));
+                out.wln(format!("return new {self_cs}() {{ {} }};", inits.join(", ")));
                 out.close_brace();
             }
         }

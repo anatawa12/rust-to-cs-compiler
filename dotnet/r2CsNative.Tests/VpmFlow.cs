@@ -3,7 +3,6 @@ using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
 using static r2CsNative.Tests.NetHttpClientTest;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
@@ -58,16 +57,6 @@ public sealed class VpmFlow : IDisposable
 
     public static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
-    public static T OkOf<T, TE>(crt_Core.mod_Result.s_Result<T, TE> result) => result.Value switch
-    {
-        crt_Core.mod_Result.s_Result<T, TE>.v_Ok ok => ok.f_0,
-        crt_Core.mod_Result.s_Result<T, TE>.v_Err err => throw new Exception($"Err: {err.f_0}"),
-        var other => throw new InvalidOperationException($"unexpected {other?.GetType()}"),
-    };
-
-    public static TE ErrOf<T, TE>(crt_Core.mod_Result.s_Result<T, TE> result) =>
-        result.Value is crt_Core.mod_Result.s_Result<T, TE>.v_Err err ? err.f_0 : throw new Exception("not an error");
-
     public static void WriteJson(string path, JsonNode json)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -86,31 +75,28 @@ public sealed class VpmFlow : IDisposable
             "m_EditorVersion: 2022.3.22f1\nm_EditorVersionWithRevision: 2022.3.22f1 (887be4894c44)\n");
     }
 
-    public crt_Core.mod_Result.s_Result<ValueTuple, AddRepositoryErr> TryAddRepository(Uri url, params (string name, string value)[] headers)
+    public void AddRepository(Uri url, params (string name, string value)[] headers)
     {
-        var settings = OkOf(Run(() => Settings.m_Load(EnvIo)));
-        var result = Run(() => Environment.m_AddRemoteRepo<IHttpClient, HttpClientWitness>(settings, url,
+        var settings = Run(() => Settings.m_Load(EnvIo));
+        Run(() => Environment.m_AddRemoteRepo<IHttpClient, HttpClientWitness>(settings, url,
             crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(headers), EnvIo, Http));
-        OkOf(Run(() => settings.m_Save(EnvIo)));
-        return result;
+        Run(() => settings.m_Save(EnvIo));
     }
-
-    public void AddRepository(Uri url, params (string name, string value)[] headers) => OkOf(TryAddRepository(url, headers));
 
     // load_collection
     public PackageCollection LoadCollection()
     {
-        var settings = OkOf(Run(() => Settings.m_Load(EnvIo)));
-        var collection = OkOf(Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, EnvIo,
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http))));
+        var settings = Run(() => Settings.m_Load(EnvIo));
+        var collection = Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, EnvIo,
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http)));
         settings.m_UpdateId(collection);
         var removed = settings.m_RemoveIdDuplication();
         Run(() => collection.m_RemoveRepositories(removed.m_AsSlice(), EnvIo));
-        OkOf(Run(() => settings.m_Save(EnvIo)));
+        Run(() => settings.m_Save(EnvIo));
         return collection;
     }
 
-    public UnityProject LoadProject() => OkOf(Run(() => UnityProject.m_Load(DefaultProjectIo.m_New(P(Project)))));
+    public UnityProject LoadProject() => Run(() => UnityProject.m_Load(DefaultProjectIo.m_New(P(Project))));
 
     public PackageInstaller Installer() =>
         PackageInstaller.m_New<HttpClientWitness>(EnvIo, crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http));
@@ -119,13 +105,13 @@ public sealed class VpmFlow : IDisposable
     {
         var selector = version == null
             ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.v_None.instance, false)
-            : VersionSelector.m_SpecificVersion(OkOf(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(S(version))));
+            : VersionSelector.m_SpecificVersion(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(S(version)));
         return default(CollectionWitness).m_FindPackageByName(collection, S(name), selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
             ? some.f_0
             : throw new Exception($"package not found: {name}");
     }
 
-    public static crt_Core.mod_Result.s_Result<PendingProjectChanges, AddPackageErr> AddRequest(
+    public static PendingProjectChanges AddRequest(
         UnityProject project, PackageCollection collection, params PackageInfo[] packages) =>
         Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, packages, AddPackageOperation.v_InstallToDependencies.instance, false));
 
@@ -134,8 +120,8 @@ public sealed class VpmFlow : IDisposable
     {
         var collection = LoadCollection();
         var project = LoadProject();
-        var changes = OkOf(AddRequest(project, collection, Find(collection, name, version)));
-        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
+        var changes = AddRequest(project, collection, Find(collection, name, version));
+        Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes));
     }
 
     // Resolve
@@ -143,16 +129,16 @@ public sealed class VpmFlow : IDisposable
     {
         var collection = LoadCollection();
         var project = LoadProject();
-        var changes = OkOf(Run(() => project.m_ResolveRequest<PackageCollection, CollectionWitness>(collection)));
-        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
+        var changes = Run(() => project.m_ResolveRequest<PackageCollection, CollectionWitness>(collection));
+        Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes));
     }
 
     // Remove
     public void Remove(params string[] names)
     {
         var project = LoadProject();
-        var changes = OkOf(Run(() => project.m_RemoveRequest(names.Select(S).ToArray())));
-        OkOf(Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes)));
+        var changes = Run(() => project.m_RemoveRequest(names.Select(S).ToArray()));
+        Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes));
     }
 
     public string ProjectFile(string path) => File.ReadAllText(Path.Combine(Project, path));
@@ -180,18 +166,17 @@ public sealed class RecordingHttpClient(IHttpClient inner) : IHttpClient
         lock (_requests) _requests.Add(request);
     }
 
-    public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(Uri url, Headers headers)
+    public RustTask<NetworkBody> m_Get(Uri url, Headers headers)
     {
         Record(new Request(url, null, false));
         return inner.m_Get(url, headers);
     }
 
-    public async RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+    public async RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
         Uri url, Headers headers, crt_Core.mod_Option.s_Option<RustStr> etag)
     {
         var result = await inner.m_GetWithEtag(url, headers, etag);
-        var notModified = result.Value is crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>.v_Ok ok
-                          && ok.f_0.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None;
+        var notModified = result.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None;
         Record(new Request(url, etag.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some some ? some.f_0.ToString() : null, notModified));
         return result;
     }

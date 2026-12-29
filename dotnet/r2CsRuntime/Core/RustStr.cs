@@ -47,7 +47,7 @@ public partial struct RustStr
     };
 
     // `str::from_utf8` (the inherent function; `core::str::from_utf8` is in Core.cs)
-    public static crt_Core.mod_Result.s_Result<RustStr, crt_Core.mod_Str.mod_Error.s_Utf8Error> m_FromUtf8(Slice<byte> v) =>
+    public static RustStr m_FromUtf8(Slice<byte> v) =>
         crt_Core.mod_Str.mod_Converts.m_FromUtf8(v);
     public (RustStr, RustStr) m_SplitAt(nuint at)
     {

@@ -147,6 +147,11 @@ fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
                 tail_expr_to_assignment(&mut arm.as_mut().expr, target);
             }
         }
+        Expr::TryCatchExpr(try_catch) => {
+            let try_catch = try_catch.as_mut();
+            tail_expr_to_assignment_for_block(&mut try_catch.try_block, target);
+            tail_expr_to_assignment_for_block(&mut try_catch.handler, target);
+        }
         // `return` etc. leaves without a value: nothing to assign
         _ if is_divergent_tail(expr) => {}
         _ => {

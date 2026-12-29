@@ -6,7 +6,6 @@ using VrcGetVpm;
 
 namespace r2CsRuntime
 {
-    using FmtResult = crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>;
     using Formatter = crt_Core.mod_Fmt.s_Formatter;
 
     /// Formatting by the `Display` / `Debug` witnesses, for the holes of format strings
@@ -28,13 +27,12 @@ namespace r2CsRuntime
         public static crt_Alloc.mod_String.s_String DebugString<T, W>(T value) where W : struct, crt_Core.mod_Fmt.t_Debug<T> =>
             FormatterToString(f => default(W).m_Fmt(value, f));
 
-        /// The string written by `fmt` to a formatter. A failing `fmt` is a bug, as in Rust's `to_string`.
-        public static crt_Alloc.mod_String.s_String FormatterToString(Func<Formatter, FmtResult> fmt)
+        /// The string written by `fmt` to a formatter. `fmt` fails only by a bug, as in Rust's `to_string`.
+        public static crt_Alloc.mod_String.s_String FormatterToString(Action<Formatter> fmt)
         {
             var builder = crt_Alloc.mod_String.s_String.m_New();
-            var result = fmt(crt_Core.mod_Fmt.s_Formatter.m_New(
+            fmt(crt_Core.mod_Fmt.s_Formatter.m_New(
                 new crt_Core.mod_Fmt.d_Write.Of<crt_Alloc.mod_String.s_String, crt_Alloc.mod_String.Impl_Core_Fmt_Write_for_String>(builder)));
-            if (!result.m_IsOk()) throw new PanicException("a Display implementation returned an error unexpectedly");
             return builder;
         }
     }
@@ -42,7 +40,6 @@ namespace r2CsRuntime
 
 namespace VrcGetVpm
 {
-    using FmtResult = crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>;
     using Formatter = crt_Core.mod_Fmt.s_Formatter;
 
     // the native functions of excore's fmt (the impls of the primitives)
@@ -60,54 +57,54 @@ namespace VrcGetVpm
             {
                 public static partial class Defaults<W_Self_Write>
                 {
-                    public static partial FmtResult m_WriteChar(P_Self self, Rune l_c_0) =>
+                    public static partial void m_WriteChar(P_Self self, Rune l_c_0) =>
                         default(W_Self_Write).m_WriteStr(self, l_c_0.EncodeUtf8());
 
                     // `Arguments` is the formatted `String`
-                    public static partial FmtResult m_WriteFmt(P_Self self, crt_Alloc.mod_String.s_String l_args_0) =>
+                    public static partial void m_WriteFmt(P_Self self, crt_Alloc.mod_String.s_String l_args_0) =>
                         default(W_Self_Write).m_WriteStr(self, l_args_0.m_AsStr());
                 }
             }
 
-            public static partial FmtResult m_DisplayChar(Rune l__value_0, Formatter l__f_0) =>
+            public static partial void m_DisplayChar(Rune l__value_0, Formatter l__f_0) =>
                 l__f_0.m_WriteChar(l__value_0);
 
-            public static partial FmtResult m_DebugChar(Rune l__value_0, Formatter l__f_0) =>
+            public static partial void m_DebugChar(Rune l__value_0, Formatter l__f_0) =>
                 DebugHelper.Write(l__f_0, DebugHelper.Quote(char.ConvertFromUtf32(l__value_0.Value), '\''));
 
-            public static partial FmtResult m_DebugStr(RustStr l__value_0, Formatter l__f_0) =>
+            public static partial void m_DebugStr(RustStr l__value_0, Formatter l__f_0) =>
                 DebugHelper.Write(l__f_0, DebugHelper.Quote(l__value_0.ToString(), '"'));
 
             public static partial class mod_Num
             {
-                public static partial FmtResult m_DisplayI128(r2CsRuntime.I128 l__value_0, Formatter l__f_0) =>
+                public static partial void m_DisplayI128(r2CsRuntime.I128 l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, l__value_0.ToString());
 
-                public static partial FmtResult m_DisplayU128(r2CsRuntime.U128 l__value_0, Formatter l__f_0) =>
+                public static partial void m_DisplayU128(r2CsRuntime.U128 l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, l__value_0.ToString());
 
                 public static partial class mod_Imp
                 {
-                    public static partial FmtResult m_DisplaySigned(long l__value_0, Formatter l__f_0) =>
+                    public static partial void m_DisplaySigned(long l__value_0, Formatter l__f_0) =>
                         DebugHelper.Write(l__f_0, l__value_0.ToString(CultureInfo.InvariantCulture));
 
-                    public static partial FmtResult m_DisplayUnsigned(ulong l__value_0, Formatter l__f_0) =>
+                    public static partial void m_DisplayUnsigned(ulong l__value_0, Formatter l__f_0) =>
                         DebugHelper.Write(l__f_0, l__value_0.ToString(CultureInfo.InvariantCulture));
                 }
             }
 
             public static partial class mod_Float
             {
-                public static partial FmtResult m_DisplayF32(float l__value_0, Formatter l__f_0) =>
+                public static partial void m_DisplayF32(float l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, DisplayFloat(l__value_0, l__value_0.ToString("R", CultureInfo.InvariantCulture)));
 
-                public static partial FmtResult m_DisplayF64(double l__value_0, Formatter l__f_0) =>
+                public static partial void m_DisplayF64(double l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, DisplayFloat(l__value_0, l__value_0.ToString("R", CultureInfo.InvariantCulture)));
 
-                public static partial FmtResult m_DebugF32(float l__value_0, Formatter l__f_0) =>
+                public static partial void m_DebugF32(float l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, DebugHelper.Float(l__value_0, l__value_0.ToString("R", CultureInfo.InvariantCulture)));
 
-                public static partial FmtResult m_DebugF64(double l__value_0, Formatter l__f_0) =>
+                public static partial void m_DebugF64(double l__value_0, Formatter l__f_0) =>
                     DebugHelper.Write(l__f_0, DebugHelper.Float(l__value_0, l__value_0.ToString("R", CultureInfo.InvariantCulture)));
 
                 /// The Display form of a float from its round-trip C# form: no exponent, and no `.0`

@@ -36,14 +36,11 @@ public static partial class crt_Core
             public struct Impl_Core_Str_Traits_FromStr_for_NonZero_u8
                 : crt_Core.mod_Str.mod_Traits.t_FromStr<s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner>, mod_Error.s_ParseIntError>
             {
-                public crt_Core.mod_Result.s_Result<s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner>, mod_Error.s_ParseIntError> m_FromStr(RustStr l_s_0)
+                public s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner> m_FromStr(RustStr l_s_0)
                 {
                     var value = default(mod_Num.Impl_Core_Str_Traits_FromStr_for_u8).m_FromStr(l_s_0);
-                    if (value is crt_Core.mod_Result.s_Result<byte, mod_Error.s_ParseIntError>.v_Ok { f_0: var v and not 0 })
-                        return crt_Core.mod_Result.s_Result<s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner>, mod_Error.s_ParseIntError>.v_Ok.ctor(
-                            new s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner> { inner = new mod_NicheTypes.s_NonZeroU8Inner { inner = v } });
-                    return crt_Core.mod_Result.s_Result<s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner>, mod_Error.s_ParseIntError>.v_Err.ctor(
-                        mod_Error.s_ParseIntError.instance);
+                    if (value == 0) throw new RustError<mod_Error.s_ParseIntError>(mod_Error.s_ParseIntError.instance);
+                    return new s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner> { inner = new mod_NicheTypes.s_NonZeroU8Inner { inner = value } };
                 }
             }
         }

@@ -229,6 +229,14 @@ impl<'db> Walker<'_, '_, 'db> {
                 item: index as isize,
             };
             self.frames.last_mut().unwrap().position = position;
+            if self.is_early_let(&stmt) {
+                // its temporaries are those of the statement around the block
+                let declared = self.walk_stmt(&mut stmt);
+                self.declare(&declared, position);
+                statements.push(stmt);
+                statements.extend(self.declarations_of(declared));
+                continue;
+            }
             self.push_temp_scope();
             let declared = self.walk_stmt(&mut stmt);
             self.declare(&declared, position);
@@ -270,7 +278,17 @@ impl<'db> Walker<'_, '_, 'db> {
         self.frames.pop();
     }
 
+    /// See `SyntheticBuilder::early_let_stmt`.
+    fn is_early_let(&self, stmt: &Stmt) -> bool {
+        let Stmt::LetStmt(let_stmt) = stmt else { return false };
+        match let_stmt.node_info() {
+            NodeInfo::Synthetic(id) => self.t.eir_sem.synthetic(id).early_let,
+            _ => false,
+        }
+    }
+
     fn walk_stmt(&mut self, stmt: &mut Stmt) -> Vec<Declared<'db>> {
+        let early = self.is_early_let(stmt);
         match stmt {
             Stmt::LetStmt(let_stmt) => {
                 let let_stmt = let_stmt.as_mut();
@@ -306,6 +324,10 @@ impl<'db> Walker<'_, '_, 'db> {
                     self.cond += 1;
                     self.walk_block(&mut let_else.as_mut().block_expr, vec![], Use::Move);
                     self.cond -= 1;
+                }
+                // a borrowed value is a temporary, which the scope disposes
+                if early && let_stmt.initializer.as_ref().is_some_and(|init| self.is_autoref(init)) {
+                    return vec![];
                 }
                 let mut declared = self.declared_in(&let_stmt.pat);
                 if pinned
@@ -487,6 +509,7 @@ fn is_statement_like(expr: &Expr) -> bool {
         expr,
         Expr::BlockExpr(_)
             | Expr::IfExpr(_)
+            | Expr::TryCatchExpr(_)
             | Expr::MatchExpr(_)
             | Expr::LoopExpr(_)
             | Expr::WhileExpr(_)
@@ -527,6 +550,7 @@ impl<'db> Walker<'_, '_, 'db> {
             | Expr::IndexExpr(_)
             | Expr::BlockExpr(_)
             | Expr::IfExpr(_)
+            | Expr::TryCatchExpr(_)
             | Expr::MatchExpr(_)
             | Expr::LoopExpr(_)
             | Expr::WhileExpr(_)
@@ -587,7 +611,15 @@ impl<'db> Walker<'_, '_, 'db> {
         let temporary =
             (use_ != Use::Move || matches!(expr, Expr::PinExpr(_))) && self.is_temporary(expr);
 
-        self.walk_children(expr, use_);
+        // a call that throws leaves as `?` does
+        if self.t.is_throwing_form(expr) {
+            self.exit();
+            self.exit_ancestors += 1;
+            self.walk_children(expr, use_);
+            self.exit_ancestors -= 1;
+        } else {
+            self.walk_children(expr, use_);
+        }
 
         if temporary && self.rewriting() {
             self.track(expr);
@@ -873,6 +905,13 @@ impl<'db> Walker<'_, '_, 'db> {
                 stmts.tail_expr = block.tail_expr;
             }
             Expr::IfExpr(if_expr) => self.walk_if(if_expr, use_),
+            Expr::TryCatchExpr(try_catch) => {
+                let try_catch = try_catch.as_mut();
+                self.walk_block(&mut try_catch.try_block, vec![], use_);
+                let declared = self.declared_in(&try_catch.pat);
+                self.conditional(|this| this.walk_block(&mut try_catch.handler, declared, use_));
+            }
+            Expr::ResultConvExpr(e) => self.walk_expr(&mut e.as_mut().expr, Use::Move),
             Expr::MatchExpr(match_expr) => {
                 let match_expr = match_expr.as_mut();
                 self.walk_expr(&mut match_expr.expr, Use::Borrow);
@@ -918,8 +957,12 @@ impl<'db> Walker<'_, '_, 'db> {
                 self.conditional(|this| this.walk_block(&mut for_expr.loop_body, declared, Use::Move));
             }
             Expr::ClosureExpr(closure) => {
-                let body = &mut closure.as_mut().body;
-                self.walk_deferred(|this| this.walk_as_block(body, vec![], Use::Move));
+                let closure = closure.as_mut();
+                let declared = (closure.param_list.params())
+                    .flat_map(|param| self.declared_in(param.pat()))
+                    .collect();
+                let body = &mut closure.body;
+                self.walk_deferred(|this| this.walk_as_block(body, declared, Use::Move));
             }
             Expr::PathExpr(_)
             | Expr::Literal(_)
@@ -1021,7 +1064,10 @@ impl<'db> Walker<'_, '_, 'db> {
 
     /// `d_tmp.CloseScope(expr)`.
     fn close(&mut self, expr: &mut Expr, index: usize) {
-        if !self.rewriting() {
+        // (a call returning `()` is not a value in C#: the `using` of the scope disposes them)
+        if !self.rewriting()
+            || (self.t.eir_sem.type_of_expr_opt(expr)).is_some_and(|info| info.original.is_unit())
+        {
             return;
         }
         let node_info = NodeInfo::Synthetic(self.same_info(expr));

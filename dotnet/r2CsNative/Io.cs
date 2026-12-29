@@ -1,7 +1,5 @@
 using System.IO;
 using r2CsRuntime;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
-using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using s_PathBuf = VrcGetVpm.crt_Std.mod_Path.s_PathBuf;
 
@@ -18,7 +16,7 @@ public partial class crt_VrcGetVpm
             public partial class s_DefaultEnvironmentIo
             {
                 internal string Resolve(s_Path path) =>
-                    PathString(IoTasks.Unwrap(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path)));
+                    PathString(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path));
 
                 public static partial s_PathBuf m_GetLocalConfigFolder()
                 {
@@ -38,7 +36,7 @@ public partial class crt_VrcGetVpm
             public partial class s_DefaultProjectIo
             {
                 internal string Resolve(s_Path path) =>
-                    PathString(IoTasks.Unwrap(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path)));
+                    PathString(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path));
             }
 
             public partial class s_File : t_FileStream, IDisposable
@@ -54,7 +52,7 @@ public partial class crt_VrcGetVpm
                 public void Dispose() => _stream.Dispose();
             }
 
-            public partial class s_ReadDir : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>>, crt_Core.mod_Marker.t_Send, crt_Core.mod_Marker.t_Unpin
+            public partial class s_ReadDir : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>, crt_Core.mod_Marker.t_Send, crt_Core.mod_Marker.t_Unpin
             {
                 // Read at once by DirectoryInfo.GetFileSystemInfos, unlike tokio
                 private readonly FileSystemInfo[] _entries;
@@ -64,11 +62,11 @@ public partial class crt_VrcGetVpm
 
                 public static s_ReadDir m_New(FileSystemInfo[] inner) => new(inner);
 
-                public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>>> m_Next() =>
+                public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>> m_Next() =>
                     Ready(_index < _entries.Length
-                        ? crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>>.v_Some.ctor(
-                            crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>.v_Ok.ctor(new s_DirEntry(_entries[_index++])))
-                        : crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, s_Error>>.v_None.instance);
+                        ? crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.v_Some.ctor(
+                            crt_Core.mod_Result.s_Result<s_DirEntry, Exception>.v_Ok.ctor(new s_DirEntry(_entries[_index++])))
+                        : crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.v_None.instance);
             }
 
             public partial class s_DirEntry
@@ -82,16 +80,15 @@ public partial class crt_VrcGetVpm
                         crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()));
 
                 // Like DirEntry::file_type, a symbolic link is neither a file nor a directory
-                public RustTask<crt_Core.mod_Result.s_Result<s_FileType, s_Error>> m_FileType() =>
-                    Ready(crt_Core.mod_Result.s_Result<s_FileType, s_Error>.v_Ok.ctor(
+                public RustTask<s_FileType> m_FileType() =>
+                    Ready(
                         (_info.Attributes & FileAttributes.ReparsePoint) != 0 ? new s_FileType { f_isFile = false, f_isDir = false }
                         : _info is DirectoryInfo ? s_FileType.m_Dir()
-                        : s_FileType.m_File()));
+                        : s_FileType.m_File());
 
                 // Like DirEntry::metadata (tokio), follows a symbolic link
-                public async RustTask<crt_Core.mod_Result.s_Result<s_Metadata, s_Error>> m_Metadata() =>
-                    (await crt_Tokio.mod_Fs.mod_Metadata.m_Metadata<RustStr, crt_Std.mod_Path.Impl_Core_Convert_AsRef_Path_for_str>(((crt_Alloc.mod_String.s_String)_info.FullName).m_AsStr()))
-                    .m_Map(metadata => default(Impl_Core_Convert_From_Metadata_for_Metadata).m_From(metadata));
+                public async RustTask<s_Metadata> m_Metadata() =>
+                    default(Impl_Core_Convert_From_Metadata_for_Metadata).m_From(await crt_Tokio.mod_Fs.mod_Metadata.m_Metadata<RustStr, crt_Std.mod_Path.Impl_Core_Convert_AsRef_Path_for_str>(((crt_Alloc.mod_String.s_String)_info.FullName).m_AsStr()));
             }
 
             private static RustTask<T> Ready<T>(T value) => crt_Core.mod_Future.mod_Ready.m_Ready(value);

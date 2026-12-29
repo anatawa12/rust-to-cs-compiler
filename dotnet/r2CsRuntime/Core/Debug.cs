@@ -7,13 +7,12 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-using FmtResult = crt_Core.mod_Result.s_Result<ValueTuple, crt_Core.mod_Fmt.s_Error>;
 using Formatter = crt_Core.mod_Fmt.s_Formatter;
 
 public static class DebugHelper
 {
     /// Writes a C# string to the formatter.
-    public static FmtResult Write(Formatter f, string value) => f.m_WriteStr(new RustStr(Encoding.UTF8.GetBytes(value)));
+    public static void Write(Formatter f, string value) => f.m_WriteStr(new RustStr(Encoding.UTF8.GetBytes(value)));
 
     /// `value` quoted by `quote` (`"` for strings, `'` for chars), escaped like `char::escape_debug`.
     public static string Quote(string value, char quote)

@@ -408,22 +408,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     }
 
                     let mut body = Code::new();
-                    let count = pieces.len();
-                    for (pi, piece) in pieces.into_iter().enumerate() {
-                        let piece = match piece {
-                            Ok(s) => fcode!("{f}.m_WriteStr({})", self.cg.string_literal(&s)),
-                            Err(c) => c,
-                        };
-                        if pi + 1 == count {
-                            body.wln(code!("return ", piece, ";"));
-                        } else {
-                            body.wln(code!(
-                                if pi == 0 { "var d_r = " } else { "d_r = " },
-                                piece,
-                                ";"
-                            ));
-                            body.wln("if (d_r.m_IsErr()) return d_r;");
-                        }
+                    for piece in pieces {
+                        body.wln(match piece {
+                            Ok(s) => fcode!("{f}.m_WriteStr({});", self.cg.string_literal(&s)),
+                            Err(c) => code!(c, ";"),
+                        });
+                    }
+                    if is_enum {
+                        body.wln("return;");
                     }
                     match &v.self_pat {
                         Some(pat) => {

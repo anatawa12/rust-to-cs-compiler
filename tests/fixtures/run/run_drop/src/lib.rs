@@ -282,6 +282,70 @@ pub fn test_while_condition() {
     assert!(log.get() == 15253);
 }
 
+/// Fails if `id` is 9.
+fn try_make(id: u32, log: &Cell<u32>) -> Result<Tracker<'_>, u32> {
+    if id == 9 { Err(id) } else { Ok(Tracker::new(id, log)) }
+}
+
+impl Tracker<'_> {
+    fn try_id(&self, log: &Cell<u32>) -> Result<u32, u32> {
+        mark(log, 6);
+        if self.id > 7 { Err(self.id) } else { Ok(self.id) }
+    }
+}
+
+fn try_consume(tracker: Tracker, other: u32, log: &Cell<u32>) -> Result<u32, u32> {
+    mark(log, 6);
+    if other > 7 { Err(other) } else { Ok(tracker.id()) }
+}
+
+// the receiver is a temporary of the statement: dropped after the calls on it
+fn id_of_tried(id: u32, log: &Cell<u32>) -> Option<u32> {
+    let id = try_make(id, log).ok()?.try_id(log).ok()?;
+    mark(log, 5);
+    Some(id)
+}
+
+// the argument that throws after the value is made
+fn consume_tried(id: u32, other: u32, log: &Cell<u32>) -> u32 {
+    match try_consume(Tracker::new(id, log), try_make(other, log).map(|t| t.id()).unwrap_or(8), log) {
+        Ok(id) => id,
+        Err(e) => e * 10,
+    }
+}
+
+fn let_tried(id: u32, log: &Cell<u32>) -> Result<u32, String> {
+    let first = try_make(1, log).map_err(|e| e.to_string())?;
+    let second = try_make(id, log).map_err(|e| e.to_string())?;
+    Ok(first.id() + second.id())
+}
+
+#[cfg_attr(test, test)]
+pub fn test_throwing_calls() {
+    let log = Cell::new(0);
+    assert!(id_of_tried(1, &log) == Some(1));
+    assert!(log.get() == 615);
+    log.set(0);
+    assert!(id_of_tried(8, &log).is_none());
+    assert!(log.get() == 68);
+    log.set(0);
+    assert!(id_of_tried(9, &log).is_none());
+    assert!(log.get() == 0);
+
+    assert!(consume_tried(1, 2, &log) == 1);
+    assert!(log.get() == 261);
+    log.set(0);
+    assert!(consume_tried(1, 9, &log) == 80);
+    assert!(log.get() == 61);
+    log.set(0);
+
+    assert!(let_tried(2, &log) == Ok(3));
+    assert!(log.get() == 21);
+    log.set(0);
+    assert!(let_tried(9, &log).is_err());
+    assert!(log.get() == 1);
+}
+
 #[cfg_attr(test, test)]
 pub fn test_closure_body() {
     let log = Cell::new(0);

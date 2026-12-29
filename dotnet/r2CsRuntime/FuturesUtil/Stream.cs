@@ -34,19 +34,10 @@ public static partial class StreamExt
 
     extension<T, E>(crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self)
     {
-        public async RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>> m_TryNext() =>
-            (await self.m_Next()).Value switch
-            {
-                crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: var item } => item.Value switch
-                {
-                    crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value } =>
-                        crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_Some.ctor(value)),
-                    crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error } =>
-                        crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Err.ctor(error),
-                    _ => throw new InvalidOperationException(),
-                },
-                _ => crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok.ctor(crt_Core.mod_Option.s_Option<T>.v_None.instance),
-            };
+        public async RustTask<crt_Core.mod_Option.s_Option<T>> m_TryNext() =>
+            TryHelper.Unwrap(await self.m_Next(), out var item)
+                ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(TryHelper.OrThrow(item))
+                : crt_Core.mod_Option.s_Option<T>.v_None.instance;
 
         // errors pass through
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_TryFilterMap<U>(
@@ -76,9 +67,9 @@ public static partial class StreamExt
     }
 
     // Runs f for the items concurrently, at most limit at once (None or 0: no limit), while reading
-    // the stream. Returns the first Err of the stream or of f, cancelling the running ones.
+    // the stream. Throws the first Err of the stream or of f, cancelling the running ones.
     // `fn try_for_each_concurrent<Fut, F>(self, limit: impl Into<Option<usize>>, f: F)`
-    public static async RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>> m_TryForEachConcurrent<T, E, P_Limit, W_Limit_Into>(
+    public static async RustTask<ValueTuple> m_TryForEachConcurrent<T, E, P_Limit, W_Limit_Into>(
         this crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self,
         P_Limit l_limit_0, Func<T, RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>> f)
         where W_Limit_Into : struct, crt_Core.mod_Convert.t_Into<P_Limit, crt_Core.mod_Option.s_Option<nuint>>
@@ -96,36 +87,27 @@ public static partial class StreamExt
                 if (!exhausted && next == null && running < max) set.Add(next = self.m_Next());
 
                 var completed = await set.NextCompleted();
-                if (completed == null) return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Ok.ctor(default);
+                if (completed == null) return default;
                 completed.ThrowIfFailed();
 
                 if (completed == next)
                 {
                     var item = await next;
                     next = null;
-                    switch (item.Value)
+                    if (TryHelper.Unwrap(item, out var result))
                     {
-                        case crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>.v_Some { f_0: var result }:
-                            switch (result.Value)
-                            {
-                                case crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value }:
-                                    set.Add(f(value));
-                                    running++;
-                                    break;
-                                case crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error }:
-                                    return crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err.ctor(error);
-                            }
-                            break;
-                        default:
-                            exhausted = true;
-                            break;
+                        set.Add(f(TryHelper.OrThrow(result)));
+                        running++;
+                    }
+                    else
+                    {
+                        exhausted = true;
                     }
                 }
                 else
                 {
                     running--;
-                    var result = await (RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>)completed;
-                    if (result.Value is crt_Core.mod_Result.s_Result<ValueTuple, E>.v_Err) return result;
+                    TryHelper.OrThrow(await (RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>)completed);
                 }
             }
         }

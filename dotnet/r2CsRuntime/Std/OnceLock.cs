@@ -1,4 +1,6 @@
 #nullable enable
+using r2CsRuntime;
+
 namespace VrcGetVpm;
 
 public static partial class crt_Std
@@ -14,20 +16,13 @@ public static partial class crt_Std
                 private object _lock = new object();
                 public static s_OnceLock<T> m_New() => new();
 
-                public crt_Core.mod_Result.s_Result<ValueTuple, T> m_Set(T value)
+                public void m_Set(T value)
                 {
                     lock (_lock)
                     {
-                        if (_initialized)
-                        {
-                            return crt_Core.mod_Result.s_Result<ValueTuple, T>.v_Err.ctor(value);
-                        }
-                        else
-                        {
-                            _value = value;
-                            _initialized = true;
-                            return crt_Core.mod_Result.s_Result<ValueTuple, T>.v_Ok.ctor(default);
-                        }
+                        if (_initialized) throw RustError.Of(value);
+                        _value = value;
+                        _initialized = true;
                     }
                 }
 

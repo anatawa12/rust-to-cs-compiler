@@ -1,7 +1,6 @@
 //! The `FromStr` impls of the integers. The parser is hand-written (`Core/UnsignedInt.cs`).
 
 use crate::option::Option::{self, None, Some};
-use crate::result::Result::{self, Err, Ok};
 use crate::str::traits::FromStr;
 use error::ParseIntError;
 

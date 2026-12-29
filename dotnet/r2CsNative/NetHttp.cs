@@ -21,8 +21,8 @@ public static class NetHttp
         return client;
     }
 
-    // The response once its headers are read. The errors of sending are IOException, which
-    // IoTasks.Catch makes io::Error.
+    // The response once its headers are read. The errors of sending are IOException,
+    // as those of `io::Error` are.
     public static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpRequestMessage request, CancellationToken token)
     {
         try

@@ -177,12 +177,12 @@ impl<T> Option<T> {
     }
 }
 
-impl<T, E> Option<crate::result::Result<T, E>> {
-    pub fn transpose(self) -> crate::result::Result<Option<T>, E> {
+impl<T, E> Option<Result<T, E>> {
+    pub fn transpose(self) -> Result<Option<T>, E> {
         match self {
-            Option::Some(crate::result::Result::Ok(value)) => crate::result::Result::Ok(Option::Some(value)),
-            Option::Some(crate::result::Result::Err(error)) => crate::result::Result::Err(error),
-            Option::None => crate::result::Result::Ok(Option::None),
+            Option::Some(Result::Ok(value)) => Result::Ok(Option::Some(value)),
+            Option::Some(Result::Err(error)) => Result::Err(error),
+            Option::None => Result::Ok(Option::None),
         }
     }
 }

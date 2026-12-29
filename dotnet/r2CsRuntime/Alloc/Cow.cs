@@ -25,7 +25,7 @@ public static partial class crt_Alloc
             : crt_Core.mod_Fmt.t_Debug<P_B>
             where W_B_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_B>
         {
-            public crt_Core.mod_Result.s_Result<System.ValueTuple, crt_Core.mod_Fmt.s_Error> m_Fmt(P_B self, crt_Core.mod_Fmt.s_Formatter f) =>
+            public void m_Fmt(P_B self, crt_Core.mod_Fmt.s_Formatter f) =>
                 default(W_B_Debug).m_Fmt(self, f);
         }
     }

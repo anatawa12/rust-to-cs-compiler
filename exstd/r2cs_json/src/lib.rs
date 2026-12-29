@@ -455,7 +455,7 @@ pub fn parse(input: &[u8]) -> Result<Value, Error> {
 
 #[cfg_attr(
     r2cs,
-    r2cs_cs = "r2CsRuntime.TryHelper.Catch<object, Anatawa12.SimpleJson.JsonException>(() => Anatawa12.SimpleJson.JsonParser.Parse({input}.ToString()))"
+    r2cs_cs = "Anatawa12.SimpleJson.JsonParser.Parse({input}.ToString())"
 )]
 fn parse_str(input: &str) -> Result<Value, Error> {
     serde_json::from_str(input)
@@ -514,7 +514,7 @@ where
 impl<'de> Deserialize<'de> for Deserializer {
     #[cfg_attr(
         all(r2cs, r2cs_serde_json),
-        r2cs_cs = "crt_Core.mod_Result.s_Result<crt_R2csJson.s_Deserializer, Anatawa12.SimpleJson.JsonException>.v_Ok.ctor({deserializer})"
+        r2cs_cs = "{deserializer}"
     )]
     fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Value::deserialize(deserializer).map(Self::of_value)

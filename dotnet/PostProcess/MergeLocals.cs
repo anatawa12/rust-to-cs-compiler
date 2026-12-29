@@ -13,7 +13,7 @@ namespace PostProcess;
 // from `endfinally` to every `leave` target and handler). A local whose address is taken
 // (`ldloca`) is live until that address is consumed, which has to be by a call, a field access or
 // `initobj` / `ldobj` / `stobj` in a straight line (through `ldflda`): `initobj`, the constructor
-// it is the `this` of and a call it is an `out` argument of (`TryHelper.Unwrap` for `?`) write it. Not merged: a local read before it is written (it relies on the zeroing of
+// it is the `this` of and a call it is an `out` argument of (`TryHelper.Unwrap` for `?` of a value) write it. Not merged: a local read before it is written (it relies on the zeroing of
 // the locals), one whose address is kept otherwise, and pinned ones. The witnesses (empty structs,
 // see DropWitnessInit) have no value, so all the locals of a witness type are one.
 //

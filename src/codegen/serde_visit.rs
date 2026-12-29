@@ -9,7 +9,7 @@
 //! ```text
 //! d.m_IsBool() ? W.m_VisitBool(v, d.m_TakeBool())
 //! : d.m_IsString() ? W.m_VisitStr(v, d.m_TakeStr())
-//! : Err(d.m_Invalid("a boolean or a string"))
+//! : throw d.m_Invalid("a boolean or a string")
 //! ```
 //!
 //! `deserialize_option`, `deserialize_newtype_struct`, `deserialize_enum` and
@@ -60,14 +60,14 @@ pub struct DirectVisit {
 }
 
 impl DirectVisit {
-    /// The C# expression of the call, of the type `result` (a `Result`).
-    pub fn emit(&self, deserializer: Code, visitor: Code, result: &str) -> Code {
+    /// The C# expression of the call, which throws the error.
+    pub fn emit(&self, deserializer: Code, visitor: Code) -> Code {
         let mut code = String::new();
         for (method, is, take) in &self.visits {
             let value = if take.is_empty() { String::new() } else { format!(", r2cs_d.{take}()") };
             code += &format!("r2cs_d.{is}() ? default({}).{method}(r2cs_v{value}) : ", self.witness);
         }
-        code += &format!("{result}.v_Err.ctor(r2cs_d.m_Invalid(\"{}\"))", crate::codegen::body::escape_cs(&self.expected));
+        code += &format!("throw r2cs_d.m_Invalid(\"{}\")", crate::codegen::body::escape_cs(&self.expected));
         code!("((", deserializer, ") switch { var r2cs_d => (", visitor, ") switch { var r2cs_v => ", code, " } })")
     }
 }

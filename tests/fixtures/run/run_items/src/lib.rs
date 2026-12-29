@@ -1142,69 +1142,370 @@ pub mod const_literals {
     }
 }
 
-/// `r2cs_unwrapped`: in C#, the functions return the value of the `Ok`
-mod unwrapped {
-    #[cfg_attr(r2cs, r2cs_unwrapped)]
-    trait Sink {
-        fn put(&mut self, value: i32) -> Result<(), String>;
+/// The functions returning a `Result` throw its error in C#; a `Result` is a value elsewhere.
+mod throwing {
+    use std::fmt;
 
-        fn put_all(&mut self, values: &[i32]) -> Result<usize, String> {
-            for &value in values {
-                self.put(value)?;
-            }
-            Ok(values.len())
+    #[derive(Debug, PartialEq, Clone)]
+    enum Failure {
+        Parse,
+        TooLarge(i32),
+    }
+
+    impl From<std::num::ParseIntError> for Failure {
+        fn from(_: std::num::ParseIntError) -> Self {
+            Failure::Parse
         }
     }
 
-    struct Sum(i32);
+    impl From<String> for Failure {
+        fn from(e: String) -> Self {
+            Failure::TooLarge(e.len() as i32)
+        }
+    }
 
-    impl Sink for Sum {
-        fn put(&mut self, value: i32) -> Result<(), String> {
-            if value == 0 {
-                return Ok(());
-            }
-            if value > 1000 { Err(format!("too large: {value}")) } else {
-                self.0 += value;
-                Ok(())
+    impl fmt::Display for Failure {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            match self {
+                Failure::Parse => f.write_str("parse"),
+                Failure::TooLarge(x) => write!(f, "too large: {x}"),
             }
         }
     }
 
-    macro_rules! tri {
-        ($e:expr) => {
-            match $e {
-                Ok(val) => val,
-                Err(err) => return Err(err),
-            }
+    fn small(x: i32) -> Result<i32, String> {
+        if x > 100 { Err(format!("large {x}")) } else { Ok(x) }
+    }
+
+    fn check(x: i32) -> Result<(), String> {
+        small(x)?;
+        Ok(())
+    }
+
+    // `?` with the same error, and with `From`
+    fn parse(s: &str) -> Result<i32, Failure> {
+        let x: u32 = s.parse()?;
+        Ok(small(x as i32)? + 1)
+    }
+
+    fn map_err(x: i32) -> Result<i32, Failure> {
+        check(x).map_err(|e| Failure::TooLarge(e.len() as i32 * 10))?;
+        small(x).map_err(|_| Failure::TooLarge(x))
+    }
+
+    fn map_err_block(x: i32) -> Result<i32, String> {
+        small(x).map_err(|e| {
+            let mut message = String::from("block ");
+            message.push_str(&e);
+            message
+        })
+    }
+
+    // the value of a `loop` is returned
+    fn looped(mut x: i32) -> Result<i32, String> {
+        loop {
+            x += 40;
+            break match small(x) {
+                Ok(x) if x < 50 => continue,
+                Ok(x) => Ok(x),
+                Err(e) => Err(e),
+            };
+        }
+    }
+
+    fn matched(x: i32) -> String {
+        match small(x) {
+            Ok(50) => "fifty".to_string(),
+            Ok(x) if x < 0 => "negative".to_string(),
+            Ok(x) => x.to_string(),
+            Err(e) => e,
+        }
+    }
+
+    fn if_let(x: i32) -> i32 {
+        if let Ok(x) = small(x) { x } else { -1 }
+    }
+
+    fn if_let_err(x: i32) -> usize {
+        if let Err(e) = check(x) {
+            return e.len();
+        }
+        0
+    }
+
+    fn let_else(x: i32) -> i32 {
+        let Ok(x) = small(x) else {
+            return -2;
         };
+        x * 2
     }
 
-    #[cfg_attr(r2cs, r2cs_unwrapped)]
-    fn put_twice<S: Sink>(sink: &mut S, values: Option<&[i32]>) -> Result<usize, String> {
-        match values {
-            Some(values) => {
-                let first = tri!(sink.put_all(values));
-                let second = match sink.put_all(values) {
-                    Ok(second) => second + 1,
-                    Err(err) => return Err(err),
-                };
-                Ok(first + second)
-            }
-            None if tri!(sink.put_all(&[7])) == 1 => sink.put_all(&[]),
-            None => unreachable!(),
+    // in the right of `&&`
+    fn condition(a: bool, x: i32) -> bool {
+        a && small(x).is_ok() && check(x).map(|()| true).unwrap_or(false)
+    }
+
+    // the error of the argument is not that of the call around it
+    fn nested(x: i32) -> Result<i32, String> {
+        small(small(x)? * 2).map_err(|e| format!("outer {e}"))
+    }
+
+    fn nested_match(x: i32) -> Result<i32, String> {
+        match small(small(x)? * 2) {
+            Ok(x) => Ok(x),
+            Err(e) => Err(format!("outer {e}")),
         }
     }
 
-    // a function that returns the `Result` calls them with `?`
-    fn sum(values: Option<&[i32]>) -> Result<(i32, usize), String> {
-        let mut sum = Sum(0);
-        let count = put_twice(&mut sum, values)?;
-        Ok((sum.0, count))
+    // values of `Result`: variables, fields, closures, generic types
+    struct Holder {
+        result: Result<i32, String>,
+    }
+
+    fn holder(x: i32) -> Holder {
+        Holder { result: small(x) }
+    }
+
+    fn of_value(holder: Holder) -> Result<i32, Failure> {
+        let x = holder.result?;
+        Ok(x)
+    }
+
+    fn return_value(x: i32) -> Result<i32, String> {
+        let result = small(x);
+        if result.is_err() {
+            return result;
+        }
+        result.map(|x| x + 1)
+    }
+
+    fn apply<R>(f: impl Fn(i32) -> R, x: i32) -> R {
+        f(x)
+    }
+
+    fn closures(x: i32) -> Result<i32, String> {
+        let add = |y: i32| -> Result<i32, String> {
+            let x = small(x)?;
+            check(y)?;
+            Ok(x + y)
+        };
+        add(1)?;
+        apply(add, 100)
+    }
+
+    // a function that throws as a value
+    fn collect(values: &[i32]) -> Result<Vec<i32>, String> {
+        values.iter().copied().map(small).collect()
+    }
+
+    fn unit_as_value(values: &[i32]) -> usize {
+        values.iter().copied().map(check).filter(|r| r.is_err()).count()
+    }
+
+    // a panic is not an `Err`
+    fn panics(x: i32) -> Result<i32, String> {
+        if x == 0 {
+            panic!("zero");
+        }
+        Ok(x)
+    }
+
+    // generic errors
+    trait Source {
+        type Error;
+        fn next(&mut self) -> Result<i32, Self::Error>;
+
+        fn sum(&mut self, n: usize) -> Result<i32, Self::Error> {
+            let mut sum = 0;
+            for _ in 0..n {
+                sum += self.next()?;
+            }
+            Ok(sum)
+        }
+    }
+
+    struct Never3;
+    impl Source for Never3 {
+        type Error = std::convert::Infallible;
+        fn next(&mut self) -> Result<i32, Self::Error> {
+            Ok(3)
+        }
+    }
+
+    struct UpTo(i32);
+    impl Source for UpTo {
+        type Error = Failure;
+        fn next(&mut self) -> Result<i32, Failure> {
+            self.0 += 1;
+            if self.0 > 3 { Err(Failure::TooLarge(self.0)) } else { Ok(self.0) }
+        }
+    }
+
+    fn double<S: Source>(source: &mut S, n: usize) -> Result<i32, S::Error> {
+        match source.sum(n) {
+            Ok(x) => Ok(x * 2),
+            Err(e) => Err(e),
+        }
+    }
+
+    // the `Ok` type of the trait is `()` in an impl
+    trait Visit {
+        type Value;
+        fn visit(&self, x: i32) -> Result<Self::Value, String>;
+    }
+    struct Unit;
+    impl Visit for Unit {
+        type Value = ();
+        fn visit(&self, x: i32) -> Result<(), String> {
+            check(x)?;
+            check(x + 1)
+        }
+    }
+    fn visit<V: Visit>(v: &V, x: i32) -> Result<Option<V::Value>, String> {
+        Ok(Some(v.visit(x)?))
+    }
+
+    fn ignored(x: i32) {
+        let _ = small(x);
+        check(x).ok();
+        small(x).ok();
     }
 
     #[cfg_attr(test, test)]
-    pub fn test_unwrapped() {
-        assert!(sum(Some(&[1, 0, 2])) == Ok((6, 7)));
-        assert!(sum(None) == Ok((7, 0)));
+    pub fn test_question_mark() {
+        assert!(parse("7") == Ok(8));
+        assert!(parse("x") == Err(Failure::Parse));
+        assert!(parse("700") == Err(Failure::TooLarge(9)));
+        assert!(map_err_block(5) == Ok(5));
+        assert!(map_err_block(500) == Err("block large 500".to_string()));
+        assert!(looped(1) == Ok(81) && looped(70) == Err("large 110".to_string()));
+        assert!(map_err(5) == Ok(5));
+        assert!(map_err(500) == Err(Failure::TooLarge(90)));
+        assert!(format!("{}", parse("700").unwrap_err()) == "too large: 9");
+        ignored(500);
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_matched() {
+        assert!(matched(50) == "fifty" && matched(-1) == "negative");
+        assert!(matched(1) == "1" && matched(101) == "large 101");
+        assert!(if_let(3) == 3 && if_let(300) == -1);
+        assert!(if_let_err(3) == 0 && if_let_err(300) == 9);
+        assert!(let_else(3) == 6 && let_else(300) == -2);
+        assert!(condition(true, 1) && !condition(true, 101) && !condition(false, 1));
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_nested() {
+        assert!(nested(10) == Ok(20) && nested_match(10) == Ok(20));
+        assert!(nested(60) == Err("outer large 120".to_string()));
+        assert!(nested_match(60) == Err("outer large 120".to_string()));
+        assert!(nested(200) == Err("large 200".to_string()));
+        assert!(nested_match(200) == Err("large 200".to_string()));
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_result_values() {
+        assert!(of_value(holder(1)) == Ok(1));
+        assert!(of_value(holder(1000)) == Err(Failure::TooLarge(10)));
+        assert!(return_value(1) == Ok(2) && return_value(101) == Err("large 101".to_string()));
+        assert!(closures(1) == Ok(101) && closures(101) == Err("large 101".to_string()));
+        assert!(collect(&[1, 2]) == Ok(vec![1, 2]));
+        assert!(collect(&[1, 200, 300]) == Err("large 200".to_string()));
+        assert!(unit_as_value(&[1, 200, 300]) == 2);
+        assert!(panics(1).is_ok());
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_generic_errors() {
+        assert!(matches!(double(&mut Never3, 2), Ok(12)));
+        assert!(double(&mut UpTo(0), 3) == Ok(12));
+        assert!(double(&mut UpTo(0), 5) == Err(Failure::TooLarge(4)));
+        assert!(visit(&Unit, 1) == Ok(Some(())));
+        assert!(visit(&Unit, 100) == Err("large 101".to_string()));
+    }
+}
+
+/// `r2cs_exception` (r2cs-attrs.toml): an error enum is an exception with the text of `Display`.
+mod exception_enum {
+    use std::fmt;
+    use std::io;
+
+    #[derive(Debug)]
+    enum SaveError {
+        Io(io::Error),
+        Missing { name: String, count: usize },
+        Pair(i32, i32),
+        Closed,
+    }
+
+    impl fmt::Display for SaveError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            use SaveError::*;
+            match self {
+                Io(e) => fmt::Display::fmt(e, f),
+                Missing { name, count: n } => {
+                    f.write_str("missing")?;
+                    for _ in 0..*n {
+                        write!(f, " {name}")?;
+                    }
+                    Ok(())
+                }
+                Pair(a, b) => write!(f, "{a}-{b}"),
+                Closed => f.write_str("closed"),
+            }
+        }
+    }
+
+    impl std::error::Error for SaveError {}
+
+    impl From<io::Error> for SaveError {
+        fn from(e: io::Error) -> Self {
+            Self::Io(e)
+        }
+    }
+
+    fn io_error() -> io::Result<i32> {
+        Err(io::Error::new(io::ErrorKind::NotFound, "no file"))
+    }
+
+    fn save(x: i32) -> Result<i32, SaveError> {
+        match x {
+            0 => Ok(io_error()?),
+            1 => Err(SaveError::Missing { name: "a".to_string(), count: 2 }),
+            2 => Err(SaveError::Pair(x, x + 1)),
+            3 => Err(SaveError::Closed),
+            _ => Ok(x),
+        }
+    }
+
+    // the enum as a value
+    fn message(x: i32) -> String {
+        match save(x) {
+            Ok(x) => x.to_string(),
+            Err(e) => format!("error: {e}"),
+        }
+    }
+
+    fn string_error(x: i32) -> Result<i32, String> {
+        save(x).map_err(|e| e.to_string())
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_exception_enum() {
+        assert!(message(0) == "error: no file");
+        assert!(message(1) == "error: missing a a");
+        assert!(message(2) == "error: 2-3");
+        assert!(message(3) == "error: closed");
+        assert!(message(4) == "4");
+        assert!(string_error(3) == Err("closed".to_string()));
+        assert!(save(3).is_err());
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_io_error_kind() {
+        let error = io_error().unwrap_err();
+        assert!(error.kind() == io::ErrorKind::NotFound);
+        assert!(error.to_string() == "no file");
     }
 }

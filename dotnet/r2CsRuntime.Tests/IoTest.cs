@@ -1,6 +1,5 @@
 using System.Text;
 using VrcGetVpm;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 
 namespace r2CsRuntime.Tests;
@@ -43,15 +42,13 @@ public class IoTest
             _index < items.Length ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(items[_index++]) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
     }
 
-    private static T Ok<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) => result.Value switch
+    // the kind of the io error that the task throws
+    private static s_ErrorKind ThrownKind<T>(Func<RustTask<T>> task)
     {
-        crt_Core.mod_Result.s_Result<T, s_Error>.v_Ok ok => ok.f_0,
-        crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err => throw new Exception(err.f_0.f_message.ToString()),
-        _ => throw new InvalidOperationException(),
-    };
-
-    private static s_Error Err<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) =>
-        result.Value is crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err ? err.f_0 : throw new Exception("not an error");
+        var exception = Assert.ThrowsAny<Exception>(() => TestTasks.Run(task));
+        Assert.True(IoError.Is(exception));
+        return IoError.Kind(exception);
+    }
 
     [Fact]
     public void ErrorKindEquality()
@@ -63,6 +60,20 @@ public class IoTest
         Assert.False(crt_Core.mod_Cmp.s_Ordering.v_Equal.instance != crt_Core.mod_Cmp.s_Ordering.v_Equal.instance);
     }
 
+    // as in Rust, the call only makes the future: its error is that of the task
+    [Fact]
+    public void ErrorsAreInTheTask()
+    {
+        var kind = TestTasks.Run(async () =>
+        {
+            var read = ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream([1])).m_ReadExact(new byte[2]);
+            var result = await TryHelper.CatchTask<ValueTuple, Exception>(read);
+            Assert.False(TryHelper.Unwrap(result, out _, out var error));
+            return IoError.Kind(error);
+        });
+        Assert.True(kind == s_ErrorKind.v_UnexpectedEof.instance);
+    }
+
     [Fact]
     public void ContinuationsRunOnTheDrivingThread()
     {
@@ -71,9 +82,9 @@ public class IoTest
         {
             var seen = new List<int>();
             var stream = new ChunkedStream("hello"u8.ToArray());
-            Ok(await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)stream).m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte>.m_New()));
+            await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)stream).m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte>.m_New());
             seen.Add(Environment.CurrentManagedThreadId);
-            Ok(await IoTasks.Run(() => 1));
+            await IoTasks.Run(() => 1);
             seen.Add(Environment.CurrentManagedThreadId);
             return seen;
         });
@@ -85,7 +96,7 @@ public class IoTest
     {
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
         var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
-        Assert.Equal(5u, Ok(read));
+        Assert.Equal(5u, read);
         Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
     }
 
@@ -94,11 +105,10 @@ public class IoTest
     {
         var buf = (crt_Alloc.mod_String.s_String)"a";
         var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("bあc"u8.ToArray())).m_ReadToString(buf));
-        Assert.Equal(5u, Ok(read));
+        Assert.Equal(5u, read);
         Assert.Equal("abあc", buf.ToString());
 
-        var invalid = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream([0x61, 0xff])).m_ReadToString(buf));
-        Assert.True(Err(invalid).m_Kind() == s_ErrorKind.v_InvalidData.instance);
+        Assert.True(ThrownKind(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream([0x61, 0xff])).m_ReadToString(buf)) == s_ErrorKind.v_InvalidData.instance);
         Assert.Equal("abあc", buf.ToString());
     }
 
@@ -110,8 +120,8 @@ public class IoTest
         TestTasks.Run(async () =>
         {
             var writer = (crt_FuturesIo.mod_IfStd.t_AsyncWrite)stream;
-            Ok(await writer.m_WriteAll(data.Index(Range<nuint>.NewRangeFrom(2))));
-            Ok(await writer.m_Flush());
+            await writer.m_WriteAll(data.Index(Range<nuint>.NewRangeFrom(2)));
+            await writer.m_Flush();
             return 0;
         });
         Assert.Equal("23456789"u8.ToArray(), stream.ToArray());
@@ -126,7 +136,7 @@ public class IoTest
         var src = new ChunkedStream(content, 5000);
         var dst = new ChunkedStream([]);
         var copied = TestTasks.Run(() => crt_FuturesUtil.mod_Io.mod_Copy.m_Copy(src, dst));
-        Assert.Equal(20000ul, Ok(copied));
+        Assert.Equal(20000ul, copied);
         Assert.Equal(content, dst.ToArray());
         Assert.Equal(1, dst.Flushed);
     }
@@ -138,12 +148,12 @@ public class IoTest
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
         var threads = TestTasks.Run(async () =>
         {
-            Assert.Equal(5u, Ok(await new NetworkBody(new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf)));
+            Assert.Equal(5u, await new NetworkBody(new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
             var seen = Environment.CurrentManagedThreadId;
             var content = new byte[20000];
             new Random(1).NextBytes(content);
             var dst = new ChunkedStream([]);
-            Assert.Equal(20000ul, Ok(await crt_FuturesUtil.mod_Io.mod_Copy.m_Copy<NetworkBody, ChunkedStream>(new NetworkBody(new NetworkStream(content, 5000)), dst)));
+            Assert.Equal(20000ul, await crt_FuturesUtil.mod_Io.mod_Copy.m_Copy<NetworkBody, ChunkedStream>(new NetworkBody(new NetworkStream(content, 5000)), dst));
             Assert.Equal(content, dst.ToArray());
             Assert.Equal(1, dst.Flushed);
             return new[] { seen, Environment.CurrentManagedThreadId };
@@ -167,7 +177,7 @@ public class IoTest
             while (true)
             {
                 var buf = crt_Alloc.mod_String.s_String.m_New();
-                var read = Ok(await reader.m_ReadLine(buf));
+                var read = await reader.m_ReadLine(buf);
                 result.Add((read, buf.ToString()));
                 if (read == 0) return result;
             }
@@ -182,8 +192,8 @@ public class IoTest
         var buf = (crt_Alloc.mod_String.s_String)"a";
         TestTasks.Run(async () =>
         {
-            Ok(await reader.m_ReadLine(buf));
-            Ok(await reader.m_ReadLine(buf));
+            await reader.m_ReadLine(buf);
+            await reader.m_ReadLine(buf);
             return 0;
         });
         Assert.Equal("ab\nc", buf.ToString());
@@ -192,26 +202,25 @@ public class IoTest
     [Fact]
     public void TryNext()
     {
-        var error = s_Error.New(s_ErrorKind.v_Other.instance, "e");
-        var stream = new ListStream<crt_Core.mod_Result.s_Result<int, s_Error>>(
-            crt_Core.mod_Result.s_Result<int, s_Error>.v_Ok.ctor(1),
-            crt_Core.mod_Result.s_Result<int, s_Error>.v_Err.ctor(error));
-        var results = TestTasks.Run(async () => new[] { await stream.m_TryNext(), await stream.m_TryNext(), await stream.m_TryNext() });
-        Assert.True(Ok(results[0]).Value is crt_Core.mod_Option.s_Option<int>.v_Some { f_0: 1 });
-        Assert.Same(error, Err(results[1]));
-        Assert.True(Ok(results[2]).Value is crt_Core.mod_Option.s_Option<int>.v_None);
+        var error = new IoErrorException(s_ErrorKind.v_Other.instance, "e");
+        var stream = new ListStream<crt_Core.mod_Result.s_Result<int, Exception>>(
+            crt_Core.mod_Result.s_Result<int, Exception>.v_Ok.ctor(1),
+            crt_Core.mod_Result.s_Result<int, Exception>.v_Err.ctor(error));
+        Assert.True(TestTasks.Run(() => stream.m_TryNext()).Value is crt_Core.mod_Option.s_Option<int>.v_Some { f_0: 1 });
+        Assert.Same(error, Assert.Throws<IoErrorException>(() => TestTasks.Run(() => stream.m_TryNext())));
+        Assert.True(TestTasks.Run(() => stream.m_TryNext()).Value is crt_Core.mod_Option.s_Option<int>.v_None);
     }
 
     [Fact]
-    public void ExceptionsBecomeErrors()
+    public void ExceptionsAreErrors()
     {
-        s_ErrorKind KindOf(Action action) => Err(TestTasks.Run(() => IoTasks.Run(action))).m_Kind();
+        static s_ErrorKind KindOf(Action action) => ThrownKind(() => IoTasks.Run(action));
 
         Assert.True(KindOf(() => File.OpenRead(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))) == s_ErrorKind.v_NotFound.instance);
         Assert.True(KindOf(() => throw new UnauthorizedAccessException()) == s_ErrorKind.v_PermissionDenied.instance);
         Assert.True(KindOf(() => throw new IOException()) == s_ErrorKind.v_Other.instance);
         Assert.True(KindOf(() => throw new IoErrorException(s_ErrorKind.v_AlreadyExists.instance, "x")) == s_ErrorKind.v_AlreadyExists.instance);
         // other exceptions are bugs, not io errors
-        Assert.Throws<InvalidOperationException>(() => TestTasks.Run(() => IoTasks.Run(() => throw new InvalidOperationException())));
+        Assert.False(IoError.Is(new InvalidOperationException()));
     }
 }

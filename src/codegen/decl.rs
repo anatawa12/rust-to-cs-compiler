@@ -1,7 +1,7 @@
 use super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::EirEmitter;
 use crate::codegen::body::ItemInBody;
-use crate::codegen::item_exclusion::{has_attr, is_r2cs_native, should_emit};
+use crate::codegen::item_exclusion::{is_r2cs_native, should_emit};
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::generic_types;
 use hir::{AssocItem, GenericDef, HasContainer, Impl, ItemContainer, Trait, Type};
@@ -426,7 +426,7 @@ impl<'db> CodeGenerator<'db> {
                 let instantiate = Some((type_args.as_slice(), hir::GenericDef::from(t)));
                 let ret_ty = self.emitted_ret_ty(f);
                 let ret_ty = ret_ty.normalize_in_own_env(db).try_instantiate(db, instantiate.map(|x| x.0)).try_with_owner(instantiate.map(|x| x.1));
-                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let cs_ret = self.cs_ret_type(f, &ret_ty);
                 let params = self.build_param_list(f, CsFunctionType::Witness, instantiate);
                 let (tp_names, _) = self.generic_def_params_cs(f.into());
                 let generics = self.format_generics(&tp_names);
@@ -537,7 +537,7 @@ impl<'db> CodeGenerator<'db> {
             for f in methods_of(*super_trait) {
                 // a dyn compatible trait has no generic methods
                 let ret_ty = self.emitted_ret_ty(f);
-                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let cs_ret = self.cs_ret_type(f, &ret_ty);
                 let params = self.build_param_list(f, CsFunctionType::Normal, None);
                 let name = self.function_name(f);
                 let args = std::iter::once("value".to_string()).chain(self.param_names_cs(f)).join(", ");
@@ -572,7 +572,7 @@ impl<'db> CodeGenerator<'db> {
             for f in methods_of(implemented) {
                 let (tp_names, _) = self.generic_def_params_cs(f.into());
                 let ret_ty = self.emitted_ret_ty(f);
-                let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
+                let cs_ret = self.cs_ret_type(f, &ret_ty);
                 let params = std::iter::once(format!("{dyn_iface} self"))
                     .chain(Some(self.build_param_list(f, CsFunctionType::Normal, None)).filter(|x| !x.is_empty()))
                     .join(", ");
@@ -645,15 +645,14 @@ impl<'db> CodeGenerator<'db> {
         }
 
         // (a derived function: below, with the signature of the method of the trait)
-        if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db)
+        if let Some(body) = self.cs_body(f, impl_ctx)
             && !f.is_builtin_derive(db)
         {
-            self.emit_function_signature(out, f, "", cs_type, None);
-            out.wln("");
-            out.indent();
-            out.w("=> ").w(self.cs_body_expr(f, &body, cs_type)).wln(";");
-            out.dedent();
-            out.blank_line();
+            // the block of an async function is the body of an `async` method: what it throws is the
+            // error of the task
+            let is_async_block = f.is_async(db) && body.starts_with("{{");
+            self.emit_function_signature(out, f, if is_async_block { "async " } else { "" }, cs_type, None);
+            self.emit_cs_body(out, f, &body, cs_type);
             return;
         }
 
@@ -708,12 +707,10 @@ impl<'db> CodeGenerator<'db> {
             );
             // the derived functions have no parameters of their own: the names are those of the
             // method of the trait
-            if let Some(body) = crate::codegen::item_exclusion::r2cs_cs(f, db) {
-                out.wln("");
-                out.indent();
-                out.w("=> ").w(self.cs_body_expr(base_method, &body, cs_type)).wln(";");
-                out.dedent();
-                out.blank_line();
+            let body = crate::codegen::item_exclusion::r2cs_cs(f, db)
+                .or_else(|| self.exception_fmt_body(base_method, Some(impl_)));
+            if let Some(body) = body {
+                self.emit_cs_body(out, base_method, &body, cs_type);
                 return;
             }
 
@@ -814,9 +811,27 @@ impl<'db> CodeGenerator<'db> {
         out.blank_line();
     }
 
+    fn cs_body(&self, f: hir::Function, impl_: Option<Impl>) -> Option<String> {
+        crate::codegen::item_exclusion::r2cs_cs(f, self.db).or_else(|| self.exception_fmt_body(f, impl_))
+    }
+
+    /// The body of `r2cs_cs`: an expression, or a block of statements (`{{ ..; }}`).
+    fn emit_cs_body(&self, out: &mut Code, f: hir::Function, body: &str, cs_type: CsFunctionType) {
+        let body = self.cs_body_expr(f, body, cs_type);
+        out.wln("");
+        out.indent();
+        if body.starts_with('{') {
+            out.wln(body);
+        } else {
+            out.w("=> ").w(body).wln(";");
+        }
+        out.dedent();
+        out.blank_line();
+    }
+
     /// The C# expression of `r2cs_cs = "..."`, with `{name}` replaced by the C# name of the
     /// parameter (`{self}` for the receiver) and `{{` / `}}` by a brace. That of an async function
-    /// is the `RustTask<T>` it returns (the method is not `async`).
+    /// is the `RustTask<T>` it returns (the method is not `async`; it is with a block).
     fn cs_body_expr(&self, f: hir::Function, body: &str, cs_type: CsFunctionType) -> String {
         let db = self.db;
         let this = match cs_type {
@@ -874,7 +889,6 @@ impl<'db> CodeGenerator<'db> {
         }
         let generics = self.format_generics(&tp_names);
 
-        let is_async = f.is_async(db);
         let ret_ty = self.emitted_ret_ty(f);
         // the bounds of the function's own parameters are not in the environment of the impl it is
         // instantiated into (`V::Value` of `V: Visitor<Value = Content>`)
@@ -882,7 +896,7 @@ impl<'db> CodeGenerator<'db> {
         let ret_ty = ret_ty
             .try_instantiate(db, instanciate.map(|x| x.0))
             .try_with_owner(instanciate.map(|x| x.1));
-        let cs_ret = self.cs_ret_type(is_async, &ret_ty);
+        let cs_ret = self.cs_ret_type(f, &ret_ty);
         let m_name = self.function_name(f);
         let has_self = f.has_self_param(db);
         let is_static = match function_type {
@@ -908,7 +922,7 @@ impl<'db> CodeGenerator<'db> {
 
     /// The items in the body of a function: emitted after the type if it is in one (see
     /// `hoist_locals`).
-    fn deferred_of_function(&self, out: &mut Code, deferred: &[ItemInBody], parent: hir::Module) {
+    pub fn deferred_of_function(&self, out: &mut Code, deferred: &[ItemInBody], parent: hir::Module) {
         match &mut *self.hoisted_locals.borrow_mut() {
             Some(hoisted) => {
                 if !deferred.is_empty() {
@@ -1053,41 +1067,101 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
-    /// Whether the function returns the value of the `Ok` of its `Result` in C# (`r2cs_unwrapped` of
-    /// the function, of the method of the trait it implements, or of the trait).
-    pub fn is_unwrapped(&self, f: hir::Function) -> bool {
+    /// The declaration that decides how the function returns in C#: the method of the trait, for a
+    /// method of an impl of a trait.
+    fn declared_function(&self, f: hir::Function) -> hir::Function {
         let db = self.db;
-        let has = |f: hir::Function| has_attr(f, "r2cs_unwrapped", db);
-        let of_trait = match f.container(db) {
-            ItemContainer::Trait(t) => has_attr(t, "r2cs_unwrapped", db),
-            ItemContainer::Impl(impl_) => impl_.trait_(db).is_some_and(|t| {
-                has_attr(t, "r2cs_unwrapped", db)
-                    || (t.items(db).into_iter())
-                        .filter_map(|x| variant_or_none!(x, hir::AssocItem::Function))
-                        .any(|method| method.name(db) == f.name(db) && has(method))
-            }),
-            _ => false,
-        };
-        (of_trait || has(f)) && !f.is_async(db) && self.ok_type(&f.ret_ty(db)).is_some()
+        let ItemContainer::Impl(impl_) = f.container(db) else { return f };
+        (impl_.trait_(db).into_iter())
+            .flat_map(|t| t.items(db))
+            .filter_map(|x| variant_or_none!(x, hir::AssocItem::Function))
+            .find(|method| method.name(db) == f.name(db))
+            .unwrap_or(f)
+    }
+
+    /// Whether the function throws its errors in C#: its declared return type is `Result<T, E>`
+    /// (or it is async, or returns a future, of one), and the C# function returns the `T`. The
+    /// methods of `Result` itself are not such functions. See `transformer::results`.
+    pub fn throws(&self, f: hir::Function) -> bool {
+        if let Some(&throws) = self.throwing_functions.borrow().get(&f) {
+            return throws;
+        }
+        let db = self.db;
+        let declared = self.declared_function(f);
+        let of_result = matches!(declared.container(db), ItemContainer::Impl(impl_)
+            if impl_.trait_(db).is_none() && self.ok_type(&impl_.self_ty(db)).is_some());
+        let throws = !of_result && self.returned_result(declared).is_some();
+        self.throwing_functions.borrow_mut().insert(f, throws);
+        throws
+    }
+
+    /// The `Result` type that the function (or the future it returns) gives.
+    fn returned_result(&self, f: hir::Function) -> Option<hir::Type<'db>> {
+        let db = self.db;
+        let ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+        if self.ok_type(&ty).is_some() {
+            return Some(ty);
+        }
+        // not a type parameter whose future is given by the caller
+        if f.is_async(db) || ty.as_type_param(db).is_some() {
+            return None;
+        }
+        // `future_output` leaves the output of `impl Future<Output = Result<impl Trait, E>>` as the
+        // projection
+        let is_result = |output: &hir::Type<'db>| self.ok_type(output).is_some();
+        (ty.clone().future_output(db)).filter(is_result).or_else(|| {
+            let is_future = (ty.as_impl_traits_with_params(db).into_iter().flatten())
+                .any(|(trait_, _)| Some(trait_) == self.lang_items.Future());
+            let output = is_future.then(|| ty.normalize_assoc(db, &[], self.lang_items.FutureOutput()?))??;
+            Some(output.resolve_associated_type(db)).filter(is_result)
+        })
+    }
+
+    /// Whether the function throws, and returns a task that is not made by an `async fn`.
+    pub fn throws_in_returned_task(&self, f: hir::Function) -> bool {
+        self.throws(f) && !f.is_async(self.db) && self.ok_type(&f.ret_ty(self.db)).is_none()
     }
 
     /// `T` of `Result<T, E>`.
     pub fn ok_type(&self, ty: &hir::Type<'db>) -> Option<hir::Type<'db>> {
+        Some(self.result_args(ty)?.0)
+    }
+
+    /// `T` and `E` of `Result<T, E>`.
+    pub fn result_args(&self, ty: &hir::Type<'db>) -> Option<(hir::Type<'db>, hir::Type<'db>)> {
         let (adt, args) = ty.as_adt_with_args()?;
-        (Some(adt) == self.lang_items.Result().map(Into::into)).then(|| args.into_iter().next().flatten())?
+        if Some(adt) != self.lang_items.Result().map(Into::into) {
+            return None;
+        }
+        let mut args = args.into_iter();
+        Some((args.next()??, args.next()??))
     }
 
     /// The type of the values that the function returns in C#: of the output if it is async, and of
-    /// the `Ok` if it is `r2cs_unwrapped`.
+    /// the `Ok` if it throws the errors.
     pub fn emitted_ret_ty(&self, f: hir::Function) -> hir::Type<'db> {
-        let ty = f.async_ret_type(self.db).unwrap_or_else(|| f.ret_ty(self.db));
-        if self.is_unwrapped(f) { self.ok_type(&ty).unwrap() } else { ty }
+        if self.throws(f)
+            && let Some(result) = self.returned_result(f)
+        {
+            return self.ok_type(&result).unwrap();
+        }
+        f.async_ret_type(self.db).unwrap_or_else(|| f.ret_ty(self.db))
     }
 
-    fn cs_ret_type(&self, is_async: bool, ret_ty: &hir::Type<'db>) -> String {
-        if is_async {
+    /// Whether the function returns `()` where the method of the trait it implements returns a type
+    /// parameter or an associated type: the C# function returns the `ValueTuple`, not `void`.
+    pub fn returns_unit_value(&self, f: hir::Function) -> bool {
+        // (the type may be an unnormalized projection such as `Self::Value`)
+        !self.emitted_ret_ty(self.declared_function(f)).is_unit()
+            && self.rust_type_to_cs(&self.emitted_ret_ty(f)) == "global::System.ValueTuple"
+    }
+
+    /// The C# return type of the function, whose [`Self::emitted_ret_ty`] is instantiated to
+    /// `ret_ty`.
+    fn cs_ret_type(&self, f: hir::Function, ret_ty: &hir::Type<'db>) -> String {
+        if f.is_async(self.db) || self.throws_in_returned_task(f) {
             format!("r2CsRuntime.RustTask<{}>", self.rust_type_to_cs(ret_ty))
-        } else if ret_ty.is_unit() || ret_ty.is_never() {
+        } else if ret_ty.is_never() || self.emitted_ret_ty(self.declared_function(f)).is_unit() {
             "void".to_string()
         } else {
             self.rust_type_to_cs(ret_ty)

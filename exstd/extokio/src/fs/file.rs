@@ -31,7 +31,7 @@ impl File {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {self}.Flush(true)))"
+        r2cs_cs = "{{ {self}.Flush(true); return default; }}"
     )]
     pub async fn sync_data(&self) -> io::Result<()> {
         unimplemented!()
@@ -41,14 +41,14 @@ impl File {
 impl AsyncWrite for File {
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {{ var bytes = {src}.ToArray(); {self}.Write(bytes, 0, bytes.Length); }}))"
+        r2cs_cs = "{{ var bytes = {src}.ToArray(); {self}.Write(bytes, 0, bytes.Length); return default; }}"
     )]
     async fn r2cs_write_all(&mut self, src: &[u8]) -> io::Result<()> {
         let _ = src;
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.RustTask.Ready(r2CsRuntime.IoTasks.Try(() => {self}.Flush()))")]
+    #[cfg_attr(r2cs, r2cs_cs = "{{ {self}.Flush(); return default; }}")]
     async fn r2cs_flush(&mut self) -> io::Result<()> {
         unimplemented!()
     }

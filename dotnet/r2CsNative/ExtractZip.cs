@@ -1,7 +1,6 @@
 using System.IO;
 using System.IO.Compression;
 using r2CsRuntime;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 
@@ -16,19 +15,18 @@ public partial class crt_VrcGetVpm
     {
         public static partial class mod_ExtractZip
         {
-            public static partial RustTask<crt_Core.mod_Result.s_Result<ValueTuple, s_Error>> m_ExtractZip(
-                mod_Io.t_FileStream l_zip_file_0, mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0, s_Path l_dest_folder_0) =>
-                IoTasks.Catch(async () =>
+            public static async partial RustTask<ValueTuple> m_ExtractZip(
+                mod_Io.t_FileStream l_zip_file_0, mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0, s_Path l_dest_folder_0)
+            {
+                // the zip file is taken by value and dropped at the end
+                using var zipFile = l_zip_file_0 as IDisposable;
+                var destFolder = l_io_0.Resolve(l_dest_folder_0);
+                return await IoTasks.Await(ct => Task.Run(() =>
                 {
-                    // the zip file is taken by value and dropped at the end
-                    using var zipFile = l_zip_file_0 as IDisposable;
-                    var destFolder = l_io_0.Resolve(l_dest_folder_0);
-                    return await IoTasks.Await(ct => Task.Run(() =>
-                    {
-                        Extract(l_zip_file_0.AsStream(), destFolder, ct);
-                        return default(ValueTuple);
-                    }, ct));
-                });
+                    Extract(l_zip_file_0.AsStream(), destFolder, ct);
+                    return default(ValueTuple);
+                }, ct));
+            }
 
             private static void Extract(Stream zipStream, string destFolder, CancellationToken ct)
             {

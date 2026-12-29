@@ -1,6 +1,6 @@
 // The file system on System.IO: the operations that tokio::fs (exstd/extokio) runs, and the types
 // vrc-get-vpm converts from (`From<std::fs::FileType>` etc.).
-// .NET reports the errors by exceptions, which `IoTasks.Try` turns into `Err(io::Error)`. The
+// .NET reports the errors by exceptions, which are the `io::Error` of the functions in C#. The
 // error kinds that the exception type does not tell are checked here.
 
 use crate::path::Path;
@@ -198,7 +198,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => new System.IO.FileStream({path}.ToString(), (System.IO.FileMode){mode}, (System.IO.FileAccess){access}, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, bufferSize: 1, useAsync: true))"
+        r2cs_cs = "new System.IO.FileStream({path}.ToString(), (System.IO.FileMode){mode}, (System.IO.FileAccess){access}, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, bufferSize: 1, useAsync: true)"
     )]
     // No buffering in FileStream: the transpiled code does not always dispose a file when it is
     // dropped, so a buffer could be left unwritten.
@@ -209,7 +209,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => {{ System.IO.Directory.CreateDirectory({path}.ToString()); }})"
+        r2cs_cs = "System.IO.Directory.CreateDirectory({path}.ToString())"
     )]
     pub fn create_dir_all(path: &str) -> io::Result<()> {
         let _ = path;
@@ -218,14 +218,14 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.File.WriteAllBytes({path}.ToString(), {contents}.ToArray()))"
+        r2cs_cs = "System.IO.File.WriteAllBytes({path}.ToString(), {contents}.ToArray())"
     )]
     pub fn write(path: &str, contents: &[u8]) -> io::Result<()> {
         let _ = (path, contents);
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.File.Delete({path}.ToString()))")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.IO.File.Delete({path}.ToString())")]
     pub fn delete_file(path: &str) -> io::Result<()> {
         let _ = path;
         unimplemented!()
@@ -233,7 +233,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.Directory.Delete({path}.ToString(), {recursive}))"
+        r2cs_cs = "System.IO.Directory.Delete({path}.ToString(), {recursive})"
     )]
     pub fn delete_dir(path: &str, recursive: bool) -> io::Result<()> {
         let _ = (path, recursive);
@@ -242,7 +242,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.Directory.Move({from}.ToString(), {to}.ToString()))"
+        r2cs_cs = "System.IO.Directory.Move({from}.ToString(), {to}.ToString())"
     )]
     pub fn move_dir(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);
@@ -251,7 +251,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.File.Move({from}.ToString(), {to}.ToString()))"
+        r2cs_cs = "System.IO.File.Move({from}.ToString(), {to}.ToString())"
     )]
     pub fn move_file(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);
@@ -260,7 +260,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.IoTasks.Try(() => System.IO.File.Replace({from}.ToString(), {to}.ToString(), null))"
+        r2cs_cs = "System.IO.File.Replace({from}.ToString(), {to}.ToString(), null)"
     )]
     pub fn replace_file(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);

@@ -156,8 +156,30 @@ def_eir!(
         #[common_info_ast_ty = ast::MacroExpr]
         PanicExpr {
             message: Expr,
-            // The message is the exception itself: `throw message` (see `transformer::unwrapped`)
+            // The message is the error of a `Result`: `throw` of it (see `transformer::results`)
             thrown: bool,
+        },
+        // `try { block } catch (E pat) { handler }`: the value of the block, whose calls throw an
+        // error of the type of the synthetic info `error`, or of the handler (see
+        // `transformer::results`). A statement form, as `if`. The node has the type information of
+        // the value.
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        TryCatchExpr {
+            try_block: BlockExpr,
+            error: SyntheticId,
+            pat: Pat,
+            handler: BlockExpr,
+        },
+        // A `Result` value or a task of one, to or from the form that throws (see
+        // `transformer::results`)
+        #[manual_construct]
+        #[common_info_ast_ty = NoNode]
+        ResultConvExpr {
+            kind: ResultConv,
+            // the `Result`
+            result: SyntheticId,
+            expr: Expr,
         },
         // `pin!(expr)`: moves `expr` into a temporary pinned in place, emitted as `expr`. The node
         // has the type information of the macro call (`Pin<&mut T>`). For drop, the temporary
@@ -469,6 +491,17 @@ impl std::fmt::Debug for Static {
             .field("name", &self.name().text())
             .finish_non_exhaustive()
     }
+}
+
+/// The conversion of [`ResultConvExpr`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ResultConv {
+    /// The `T` of a `Result<T, E>` value, or throws its error.
+    Unwrap,
+    /// The task of `Result<T, E>` of a task of `T` that throws.
+    CatchTask,
+    /// The task of `T` that throws, of a task of `Result<T, E>`.
+    UnwrapTask,
 }
 
 /// A disposal declared by [`DropDeclExpr`].

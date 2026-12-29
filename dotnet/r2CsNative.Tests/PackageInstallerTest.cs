@@ -4,7 +4,6 @@ using System.Text;
 using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
-using s_Error = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_Error;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_File = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
@@ -35,16 +34,6 @@ public sealed class PackageInstallerTest : IDisposable
     private string Full(string path) => Path.Combine(_root, path);
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
-    private static T Ok<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) => result.Value switch
-    {
-        crt_Core.mod_Result.s_Result<T, s_Error>.v_Ok ok => ok.f_0,
-        crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err => throw new Exception(err.f_0.f_message.ToString()),
-        _ => throw new InvalidOperationException(),
-    };
-
-    private static s_Error Err<T>(crt_Core.mod_Result.s_Result<T, s_Error> result) =>
-        result.Value is crt_Core.mod_Result.s_Result<T, s_Error>.v_Err err ? err.f_0 : throw new Exception("not an error");
-
     private static byte[] Zip(params (string name, string? content)[] entries)
     {
         var memory = new MemoryStream();
@@ -61,20 +50,23 @@ public sealed class PackageInstallerTest : IDisposable
         return memory.ToArray();
     }
 
-    private crt_Core.mod_Result.s_Result<ValueTuple, s_Error> Extract(byte[] zip, string dest, out s_File file)
+    private RustTask<ValueTuple> Extract(byte[] zip, string dest, out s_File file)
     {
         File.WriteAllBytes(Full("package.zip"), zip);
-        var opened = file = Ok(Run(() => default(IoWitness).m_Open(_projectIo, P("package.zip"))));
+        var opened = file = Run(() => default(IoWitness).m_Open(_projectIo, P("package.zip")));
         // read a little so that extracting starts from the middle, as after hashing
         opened.AsStream().ReadByte();
-        return Run(() => crt_VrcGetVpm.mod_Utils.mod_ExtractZip.m_ExtractZip(opened, _projectIo, P(dest)));
+        return crt_VrcGetVpm.mod_Utils.mod_ExtractZip.m_ExtractZip(opened, _projectIo, P(dest));
     }
+
+    private s_ErrorKind ExtractError(byte[] zip, string dest) => IoError.Kind(NetHttpClientTest.Thrown(() => Extract(zip, dest, out _)));
 
     [Fact]
     public void ExtractZip()
     {
         var zip = Zip(("empty/", null), ("dir/a.txt", "a"), ("b\\c.txt", "c"), ("./d.txt", "d"));
-        Ok(Extract(zip, "Packages/pkg", out var file));
+        s_File file = null!;
+        Run(() => Extract(zip, "Packages/pkg", out file));
         Assert.True(Directory.Exists(Full("Packages/pkg/empty")));
         Assert.Equal("a", File.ReadAllText(Full("Packages/pkg/dir/a.txt")));
         Assert.Equal("c", File.ReadAllText(Full(OperatingSystem.IsWindows() ? "Packages/pkg/b\\c.txt" : "Packages/pkg/b/c.txt")));
@@ -89,9 +81,9 @@ public sealed class PackageInstallerTest : IDisposable
     [InlineData("a/../../evil.txt")]
     public void ExtractZipRejectsTraversal(string name)
     {
-        var error = Err(Extract(Zip(("ok.txt", "ok"), (name, "evil")), "Packages/pkg", out _));
-        Assert.True(error.m_Kind() == s_ErrorKind.v_InvalidData.instance);
-        Assert.Contains("directory traversal", error.f_message.ToString());
+        var error = NetHttpClientTest.Thrown(() => Extract(Zip(("ok.txt", "ok"), (name, "evil")), "Packages/pkg", out _));
+        Assert.True(IoError.Kind(error) == s_ErrorKind.v_InvalidData.instance);
+        Assert.Contains("directory traversal", error.Message);
         Assert.False(File.Exists(Full("Packages/evil.txt")));
         Assert.False(File.Exists(Full("evil.txt")));
     }
@@ -99,8 +91,8 @@ public sealed class PackageInstallerTest : IDisposable
     [Fact]
     public void ExtractBrokenZip()
     {
-        Assert.True(Err(Extract("not a zip file"u8.ToArray(), "Packages/pkg", out _)).m_Kind() == s_ErrorKind.v_InvalidData.instance);
-        Assert.True(Err(Extract(Zip(("a.txt", "a")), "/abs", out _)).m_Kind() == s_ErrorKind.v_InvalidInput.instance);
+        Assert.True(ExtractError("not a zip file"u8.ToArray(), "Packages/pkg") == s_ErrorKind.v_InvalidData.instance);
+        Assert.True(ExtractError(Zip(("a.txt", "a")), "/abs") == s_ErrorKind.v_InvalidInput.instance);
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
@@ -140,15 +132,15 @@ public sealed class PackageInstallerTest : IDisposable
     {
         public readonly List<(Uri, string)> Requests = new();
 
-        public RustTask<crt_Core.mod_Result.s_Result<NetworkBody, s_Error>> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers)
+        public RustTask<NetworkBody> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers)
         {
             var pairs = new List<string>();
             for (var iter = headers.m_Iter(); iter.MoveNext();) pairs.Add($"{iter.Current.Item1}={iter.Current.Item2}");
             Requests.Add((url, string.Join(",", pairs)));
-            return crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Result.s_Result<NetworkBody, s_Error>.v_Ok.ctor(new NetworkBody(new MemoryStream(content))));
+            return crt_Core.mod_Future.mod_Ready.m_Ready(new NetworkBody(new MemoryStream(content)));
         }
 
-        public RustTask<crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>, s_Error>> m_GetWithEtag(
+        public RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
             Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> etag) => throw new NotSupportedException();
     }
 
@@ -162,8 +154,8 @@ public sealed class PackageInstallerTest : IDisposable
         headers.m_Insert<StrHash, StrEq>(S("Authorization"), S("token"));
         var url = new Uri("https://example.com/pkg.zip");
 
-        var (file, hash) = Ok(Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url)));
+        var (file, hash) = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
         Assert.Equal([(url, "Authorization=token")], http.Requests);
         Assert.Equal(SHA256.HashData(content), hash);
         Assert.Equal(0, file.AsStream().Position);
@@ -174,8 +166,8 @@ public sealed class PackageInstallerTest : IDisposable
         // the downloaded file is then a valid cache
         LoadCache(crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(Hex(hash))))!.Dispose();
 
-        var offline = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
+        var offline = NetHttpClientTest.Thrown(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
             crt_Core.mod_Option.s_Option<IHttpClient>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
-        Assert.True(Err(offline).m_Kind() == s_ErrorKind.v_NotFound.instance);
+        Assert.True(IoError.Kind(offline) == s_ErrorKind.v_NotFound.instance);
     }
 }

@@ -54,8 +54,8 @@ public static partial class crt_FuturesUtil
 
         public static partial class mod_TryJoin
         {
-            // returns the first Err without waiting for the other
-            public static async RustTask<crt_Core.mod_Result.s_Result<(T1, T2), E>> m_TryJoin<T1, E, T2>(
+            // throws the first Err without waiting for the other
+            public static async RustTask<(T1, T2)> m_TryJoin<T1, E, T2>(
                 RustTask<crt_Core.mod_Result.s_Result<T1, E>> future1, RustTask<crt_Core.mod_Result.s_Result<T2, E>> future2)
             {
                 var set = new TaskSet();
@@ -67,7 +67,7 @@ public static partial class crt_FuturesUtil
                     {
                         completed.ThrowIfFailed();
                         if (completed == future1 ? IsErr(await future1, out var error) : IsErr(await future2, out error))
-                            return crt_Core.mod_Result.s_Result<(T1, T2), E>.v_Err.ctor(error);
+                            throw RustError.Of(error);
                     }
                 }
                 finally
@@ -75,7 +75,7 @@ public static partial class crt_FuturesUtil
                     set.CancelAll();
                 }
 
-                return crt_Core.mod_Result.s_Result<(T1, T2), E>.v_Ok.ctor((Ok(await future1), Ok(await future2)));
+                return (Ok(await future1), Ok(await future2));
 
                 static T Ok<T>(crt_Core.mod_Result.s_Result<T, E> result) =>
                     ((crt_Core.mod_Result.s_Result<T, E>.v_Ok)result.Value).f_0;
@@ -106,6 +106,6 @@ public static partial class TryFutureExt
 {
     extension<T, E>(RustTask<crt_Core.mod_Result.s_Result<T, E>> self)
     {
-        public async RustTask<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) => (await self).m_Map(f);
+        public async RustTask<U> m_MapOk<U>(Func<T, U> f) => f(TryHelper.OrThrow(await self));
     }
 }
