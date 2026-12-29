@@ -6,6 +6,10 @@
 //! serde_json's own serializers (of a writer and of a `Value`) are not transpiled: the functions
 //! that use them (`serde_json::to_string`, ..., vrc-get's `to_vec_pretty_os_eol`) are replaced by
 //! those of this module (`r2cs_cs` of `r2cs-attrs-json.toml`).
+//!
+//! Nothing that vrc-get serializes fails, so in C# the methods of `Serialize` and serde's output traits
+//! return the values, not a `Result` (`r2cs_unwrapped`). An error (a key of a map that is not a
+//! string) is thrown, as a panic is.
 
 use crate::{Deserializer, Items, Name, Object, Value};
 use serde_core::ser::{self, Error as _, Serialize};
@@ -56,6 +60,7 @@ impl<'a> Serializer<'a> {
 }
 
 /// The node, or for a flattened value, null with its entries added to the map.
+#[cfg_attr(r2cs, r2cs_unwrapped)]
 fn done(flat: Flat<'_>, node: Value) -> Result<Value, Error> {
     match (flat, node) {
         (None, node) => Ok(node),
@@ -68,6 +73,7 @@ fn done(flat: Flat<'_>, node: Value) -> Result<Value, Error> {
     }
 }
 
+#[cfg_attr(r2cs, r2cs_unwrapped)]
 fn value_of<T: ?Sized + Serialize>(value: &T) -> Result<Value, Error> {
     value.serialize(Serializer { flat: None })
 }
@@ -235,6 +241,22 @@ impl<'a> ser::Serializer for Serializer<'a> {
         Ok(Seq { items: Items::new(), flat: self.flat })
     }
 
+    fn collect_seq<I: IntoIterator<Item: Serialize>>(self, iter: I) -> Result<Value, Error> {
+        let mut items = Items::new();
+        for item in iter {
+            items.push(value_of(&item)?);
+        }
+        done(self.flat, items.into_value())
+    }
+
+    fn collect_map<K: Serialize, V: Serialize, I: IntoIterator<Item = (K, V)>>(self, iter: I) -> Result<Value, Error> {
+        let mut entries = Object::new();
+        for (key, value) in iter {
+            add(&mut entries, key_of(&key)?, value_of(&value)?);
+        }
+        done(self.flat, Value::Object(entries))
+    }
+
     fn serialize_tuple(self, _len: usize) -> Result<Seq<'a>, Error> {
         Ok(Seq { items: Items::new(), flat: self.flat })
     }
@@ -330,6 +352,7 @@ impl ser::SerializeTupleVariant for TupleVariant<'_> {
 
 /// The key of an entry of a map: a string, or a number or a bool as a string (serde_json's
 /// `MapKeySerializer`).
+#[cfg_attr(r2cs, r2cs_unwrapped)]
 fn key_of<T: ?Sized + Serialize>(key: &T) -> Result<Name, Error> {
     let key = value_of(key)?;
     if is_key(&key) { Ok(key_text(key)) } else { Err(Error::custom("key must be a string")) }
@@ -433,21 +456,23 @@ pub fn to_vec_pretty<T: ?Sized + Serialize>(value: &T) -> Result<Vec<u8>, Error>
 
 /// The value as pretty JSON with the line ending of the OS (vrc-get's `to_vec_pretty_os_eol`).
 pub fn to_vec_pretty_os_eol<T: ?Sized + Serialize>(value: &T) -> std::io::Result<Vec<u8>> {
-    let value = value_of(value).map_err(std::io::Error::from)?;
+    let value = value_of(value)?;
     Ok(write_pretty_os_eol(&value).into_bytes())
 }
 
 /// The value as a serde_json `Value` (`serde_json::to_value`).
 pub fn to_value<T: Serialize>(value: T) -> Result<serde_json::Value, Error> {
-    value_of(&value).map(Deserializer::owned)
+    Ok(Deserializer::owned(value_of(&value)?))
 }
 
 /// `Serialize` of serde_json's `Value` (without serializing its parts one by one).
+#[cfg_attr(r2cs, r2cs_unwrapped)]
 pub fn serialize_value(value: &serde_json::Value, serializer: Serializer<'_>) -> Result<Value, Error> {
     done(serializer.flat, share(value))
 }
 
 /// `Serialize` of serde_json's `Map`.
+#[cfg_attr(r2cs, r2cs_unwrapped)]
 pub fn serialize_map(map: &serde_json::Map<String, serde_json::Value>, serializer: Serializer<'_>) -> Result<Value, Error> {
     done(serializer.flat, share_map(map))
 }

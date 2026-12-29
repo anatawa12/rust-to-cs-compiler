@@ -156,6 +156,8 @@ def_eir!(
         #[common_info_ast_ty = ast::MacroExpr]
         PanicExpr {
             message: Expr,
+            // The message is the exception itself: `throw message` (see `transformer::unwrapped`)
+            thrown: bool,
         },
         // `pin!(expr)`: moves `expr` into a temporary pinned in place, emitted as `expr`. The node
         // has the type information of the macro call (`Pin<&mut T>`). For drop, the temporary

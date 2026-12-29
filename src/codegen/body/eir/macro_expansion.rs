@@ -727,6 +727,7 @@ enum FormatSegment<'a> {
 fn panic_expr(macro_expr: ast::MacroExpr, message: eir::FormatArgsExpr) -> eir::Expr {
     From::from(new_eir_node!(eir::PanicExpr {
         message: message.into(),
+        thrown: false,
         node_info: eir::NodeInfo::Ast(macro_expr),
     }))
 }

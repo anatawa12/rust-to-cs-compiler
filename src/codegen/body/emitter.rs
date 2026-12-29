@@ -350,9 +350,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let f_def = self.eir_sem.to_def(&f).unwrap();
         let _scope = self.new_ctx(CodeContext {
             is_async: self.is_async(),
-            returning: f_def
-                .async_ret_type(self.db)
-                .unwrap_or_else(|| f_def.ret_ty(self.db)),
+            returning: self.cg.emitted_ret_ty(f_def),
             returns_by_exception: false,
         });
         if let Some(self_param) = params.self_param() {
@@ -2119,6 +2117,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 } else {
                     code!("NewVec<", cg.rust_type_to_cs(&element), ">()")
                 }
+            }
+            eir::Expr::PanicExpr(panic) if panic.thrown() => {
+                // (the type can be a type parameter: the `Self::Error` of a trait)
+                code!("throw (System.Exception)(object)", self.emit_expr_str_ast(panic.message()))
             }
             eir::Expr::PanicExpr(panic) => code!(
                 "throw new PanicException(",

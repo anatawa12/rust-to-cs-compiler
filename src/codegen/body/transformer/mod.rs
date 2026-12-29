@@ -149,6 +149,7 @@ mod label_breaks;
 mod match_or_pattern_definition;
 mod serde_visit_map;
 mod try_to_match;
+mod unwrapped;
 
 pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     macro_rules! accept {
@@ -158,6 +159,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     }
 
     accept!(serde_visit_map::SerdeVisitMap);
+    accept!(unwrapped::Unwrapped);
     accept!(drop_scopes::DropScopes);
     accept!(try_to_match::TryToMatch);
     accept!(hoist_statement_forms::HoistStatementForms);

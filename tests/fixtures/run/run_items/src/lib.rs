@@ -1141,3 +1141,70 @@ pub mod const_literals {
         assert!(TABLE[0] == 98 && TABLE[2] == 98 && TABLE[3] == 1);
     }
 }
+
+/// `r2cs_unwrapped`: in C#, the functions return the value of the `Ok`
+mod unwrapped {
+    #[cfg_attr(r2cs, r2cs_unwrapped)]
+    trait Sink {
+        fn put(&mut self, value: i32) -> Result<(), String>;
+
+        fn put_all(&mut self, values: &[i32]) -> Result<usize, String> {
+            for &value in values {
+                self.put(value)?;
+            }
+            Ok(values.len())
+        }
+    }
+
+    struct Sum(i32);
+
+    impl Sink for Sum {
+        fn put(&mut self, value: i32) -> Result<(), String> {
+            if value == 0 {
+                return Ok(());
+            }
+            if value > 1000 { Err(format!("too large: {value}")) } else {
+                self.0 += value;
+                Ok(())
+            }
+        }
+    }
+
+    macro_rules! tri {
+        ($e:expr) => {
+            match $e {
+                Ok(val) => val,
+                Err(err) => return Err(err),
+            }
+        };
+    }
+
+    #[cfg_attr(r2cs, r2cs_unwrapped)]
+    fn put_twice<S: Sink>(sink: &mut S, values: Option<&[i32]>) -> Result<usize, String> {
+        match values {
+            Some(values) => {
+                let first = tri!(sink.put_all(values));
+                let second = match sink.put_all(values) {
+                    Ok(second) => second + 1,
+                    Err(err) => return Err(err),
+                };
+                Ok(first + second)
+            }
+            None if tri!(sink.put_all(&[7])) == 1 => sink.put_all(&[]),
+            None => unreachable!(),
+        }
+    }
+
+    // a function that returns the `Result` calls them with `?`
+    fn sum(values: Option<&[i32]>) -> Result<(i32, usize), String> {
+        let mut sum = Sum(0);
+        let count = put_twice(&mut sum, values)?;
+        Ok((sum.0, count))
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_unwrapped() {
+        assert!(sum(Some(&[1, 0, 2])) == Ok((6, 7)));
+        assert!(sum(None) == Ok((7, 0)));
+    }
+}

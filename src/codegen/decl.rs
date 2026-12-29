@@ -1,7 +1,7 @@
 use super::{CodeGenerator, generic_args, names, output::Code};
 use crate::codegen::body::EirEmitter;
 use crate::codegen::body::ItemInBody;
-use crate::codegen::item_exclusion::{is_r2cs_native, should_emit};
+use crate::codegen::item_exclusion::{has_attr, is_r2cs_native, should_emit};
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::generic_types;
 use hir::{AssocItem, GenericDef, HasContainer, Impl, ItemContainer, Trait, Type};
@@ -424,7 +424,7 @@ impl<'db> CodeGenerator<'db> {
                     .chain(generic_types(&self_def.params0(db)).map(|param| param.ty(db)))
                     .collect::<Vec<_>>();
                 let instantiate = Some((type_args.as_slice(), hir::GenericDef::from(t)));
-                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let ret_ty = self.emitted_ret_ty(f);
                 let ret_ty = ret_ty.normalize_in_own_env(db).try_instantiate(db, instantiate.map(|x| x.0)).try_with_owner(instantiate.map(|x| x.1));
                 let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
                 let params = self.build_param_list(f, CsFunctionType::Witness, instantiate);
@@ -536,7 +536,7 @@ impl<'db> CodeGenerator<'db> {
         for (super_trait, super_iface) in &supers {
             for f in methods_of(*super_trait) {
                 // a dyn compatible trait has no generic methods
-                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let ret_ty = self.emitted_ret_ty(f);
                 let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
                 let params = self.build_param_list(f, CsFunctionType::Normal, None);
                 let name = self.function_name(f);
@@ -571,7 +571,7 @@ impl<'db> CodeGenerator<'db> {
             out.open_brace();
             for f in methods_of(implemented) {
                 let (tp_names, _) = self.generic_def_params_cs(f.into());
-                let ret_ty = f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db));
+                let ret_ty = self.emitted_ret_ty(f);
                 let cs_ret = self.cs_ret_type(f.is_async(db), &ret_ty);
                 let params = std::iter::once(format!("{dyn_iface} self"))
                     .chain(Some(self.build_param_list(f, CsFunctionType::Normal, None)).filter(|x| !x.is_empty()))
@@ -875,7 +875,7 @@ impl<'db> CodeGenerator<'db> {
         let generics = self.format_generics(&tp_names);
 
         let is_async = f.is_async(db);
-        let ret_ty = (f.async_ret_type(db).unwrap_or_else(|| f.ret_ty(db)));
+        let ret_ty = self.emitted_ret_ty(f);
         // the bounds of the function's own parameters are not in the environment of the impl it is
         // instantiated into (`V::Value` of `V: Visitor<Value = Content>`)
         let ret_ty = if instanciate.is_some() { ret_ty.normalize_in_own_env(db) } else { ret_ty };
@@ -1051,6 +1051,37 @@ impl<'db> CodeGenerator<'db> {
             out.dedent();
             out.wln("}");
         }
+    }
+
+    /// Whether the function returns the value of the `Ok` of its `Result` in C# (`r2cs_unwrapped` of
+    /// the function, of the method of the trait it implements, or of the trait).
+    pub fn is_unwrapped(&self, f: hir::Function) -> bool {
+        let db = self.db;
+        let has = |f: hir::Function| has_attr(f, "r2cs_unwrapped", db);
+        let of_trait = match f.container(db) {
+            ItemContainer::Trait(t) => has_attr(t, "r2cs_unwrapped", db),
+            ItemContainer::Impl(impl_) => impl_.trait_(db).is_some_and(|t| {
+                has_attr(t, "r2cs_unwrapped", db)
+                    || (t.items(db).into_iter())
+                        .filter_map(|x| variant_or_none!(x, hir::AssocItem::Function))
+                        .any(|method| method.name(db) == f.name(db) && has(method))
+            }),
+            _ => false,
+        };
+        (of_trait || has(f)) && !f.is_async(db) && self.ok_type(&f.ret_ty(db)).is_some()
+    }
+
+    /// `T` of `Result<T, E>`.
+    pub fn ok_type(&self, ty: &hir::Type<'db>) -> Option<hir::Type<'db>> {
+        let (adt, args) = ty.as_adt_with_args()?;
+        (Some(adt) == self.lang_items.Result().map(Into::into)).then(|| args.into_iter().next().flatten())?
+    }
+
+    /// The type of the values that the function returns in C#: of the output if it is async, and of
+    /// the `Ok` if it is `r2cs_unwrapped`.
+    pub fn emitted_ret_ty(&self, f: hir::Function) -> hir::Type<'db> {
+        let ty = f.async_ret_type(self.db).unwrap_or_else(|| f.ret_ty(self.db));
+        if self.is_unwrapped(f) { self.ok_type(&ty).unwrap() } else { ty }
     }
 
     fn cs_ret_type(&self, is_async: bool, ret_ty: &hir::Type<'db>) -> String {

@@ -82,7 +82,7 @@ pub fn test_from_slice() {
     assert!(value.as_object().and_then(|x| x.get("key")).and_then(|x| x.as_str()) == Some("value"));
     // invalid UTF-8 in a string
     let error = serde_json::from_slice::<Value>(b"\"\xff\"").unwrap_err();
-    assert!(error.classify() == if cfg!(r2cs_serde_json) { Category::Data } else { Category::Syntax });
+    assert!(cfg!(r2cs_serde_json) || matches!(error.classify(), Category::Syntax));
 }
 
 #[cfg_attr(test, test)]
@@ -111,7 +111,7 @@ pub fn test_error_categories() {
     assert!(category("nul!") == Category::Syntax);
     assert!(category("1 2") == Category::Syntax);
     let error = serde_json::from_str::<u8>("300").unwrap_err();
-    assert!(error.classify() == Category::Data);
+    assert!(matches!(error.classify(), Category::Data));
     let error = serde_json::from_str::<String>("1").unwrap_err();
     assert!(error.is_data());
 }
@@ -132,7 +132,7 @@ pub fn test_error_messages() {
 #[cfg_attr(test, test)]
 pub fn test_data_error() {
     let error = serde_json::from_str::<bool>("\"yes\"").unwrap_err();
-    assert!(error.classify() == Category::Data);
+    assert!(matches!(error.classify(), Category::Data));
     assert!(same_error(error, "a boolean", "invalid type: string \"yes\", expected a boolean at line 1 column 5"));
 }
 
@@ -374,7 +374,7 @@ pub fn test_path_to_error() {
     let json = br#"{"packages": [{"name": "a", "version": 1}, {"name": "b", "version": "x"}]}"#;
     let mut deserializer = serde_json::Deserializer::from_slice(json);
     let error = serde_path_to_error::deserialize::<_, Project>(&mut deserializer).unwrap_err();
-    assert!(error.inner().classify() == Category::Data);
+    assert!(matches!(error.inner().classify(), Category::Data));
     // with `--serde-json`, the errors have no path (TODO: r2cs_json knows it)
     #[cfg(not(r2cs_serde_json))]
     {

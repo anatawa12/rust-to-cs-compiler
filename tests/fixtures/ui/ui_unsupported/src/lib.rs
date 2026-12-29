@@ -104,3 +104,19 @@ pub fn assign_through_reference(point: &mut Point, s: &mut String) {
     *point = Point { x: 1 }; //~ ERROR r2cs_unsupported_assignment_through_reference
     *s = String::new();
 }
+
+// `r2cs_unwrapped`: only `?` takes its result, and it returns only `Ok(..)`, `Err(..)` and the calls
+
+#[cfg_attr(r2cs, r2cs_unwrapped)]
+pub fn unwrapped(x: u32) -> Result<u32, String> {
+    Ok(x)
+}
+
+#[cfg_attr(r2cs, r2cs_unwrapped)]
+pub fn unwrapped_returns_result(x: Result<u32, String>) -> Result<u32, String> {
+    x //~ ERROR r2cs_unsupported_unwrapped_result
+}
+
+pub fn unwrapped_as_result() -> bool {
+    unwrapped(1).is_ok() //~ ERROR r2cs_unsupported_unwrapped_result
+}
