@@ -1,3 +1,5 @@
+// not with `--serde-json`, where r2cs_json reads the JSON (see Directory.Build.targets)
+#if R2CS_SERDE_JSON_READER
 #nullable enable
 
 namespace VrcGetVpm;
@@ -53,3 +55,4 @@ public static partial class crt_SerdeJson
         }
     }
 }
+#endif

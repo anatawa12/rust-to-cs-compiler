@@ -9,4 +9,4 @@ edition = "2024"
 serde_core = "1"
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
-serde-value = "0.7"
+

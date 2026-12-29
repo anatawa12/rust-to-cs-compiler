@@ -199,6 +199,11 @@ impl R2csHasAttrBlanket for hir::Macro {
         ItemKey::Macro(self)
     }
 }
+impl R2csHasAttrBlanket for hir::EnumVariant {
+    fn key(self) -> ItemKey {
+        ItemKey::Variant(self)
+    }
+}
 impl R2csHasAttrBlanket for hir::Impl {
     fn key(self) -> ItemKey {
         ItemKey::Impl(self)
@@ -267,10 +272,8 @@ where
 {
     use syntax::ast::Meta;
     let krate = f.krate0(db);
-    // an item without attributes (e.g. a builtin) has nothing to collect
-    let Some(attrs) = f.attrs(db) else {
-        return vec![];
-    };
+    // an item without a source (a builtin, an impl of a builtin derive) has none in it
+    let attrs = f.attrs(db).into_iter().flatten();
 
     let mut result = vec![];
 

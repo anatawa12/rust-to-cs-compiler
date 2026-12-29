@@ -4,7 +4,7 @@
 //! type. The arguments of other types given to them are converted with `r2cs_to_fixed` of the type
 //! (see `fixed_conversion`).
 //!
-//! `r2cs_fixed = "crate::path::Type"` of an ADT without type parameters: the ADT is that type in
+//! `r2cs_fixed = "crate::path::Type"` of an ADT: the ADT (with any type arguments) is that type in
 //! the types and the witnesses, and it and its impls are not emitted (serde-value's
 //! `DeserializerError`, the error of its deserializer, is serde_json's `Error` of the fixed one).
 

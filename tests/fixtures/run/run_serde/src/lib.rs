@@ -133,17 +133,23 @@ fn from_value<'de, T: Deserialize<'de>>(value: Value) -> Result<T, ValueError> {
 // with `--serde-json`, the deserializers are fixed to r2cs_json's, and ours are not transpiled
 #[cfg(r2cs_serde_json)]
 fn from_value<'de, T: Deserialize<'de>>(value: Value) -> Result<T, ValueError> {
-    fn node(value: Value) -> r2cs_json::Node {
+    fn json(value: Value) -> String {
         match value {
-            Value::Null => r2cs_json::Node::Null,
-            Value::Bool(value) => r2cs_json::Node::Bool(value),
-            Value::Number(value) => r2cs_json::Node::U64(value),
-            Value::String(value) => r2cs_json::Node::String(value),
-            Value::Array(values) => r2cs_json::Node::Array(values.into_iter().map(node).collect()),
-            Value::Object(entries) => r2cs_json::Node::Object(entries.into_iter().map(|(k, v)| (k, node(v))).collect()),
+            Value::Null => "null".to_string(),
+            Value::Bool(value) => value.to_string(),
+            Value::Number(value) => value.to_string(),
+            Value::String(value) => format!("\"{value}\""),
+            Value::Array(values) => {
+                format!("[{}]", values.into_iter().map(json).collect::<Vec<_>>().join(","))
+            }
+            Value::Object(entries) => format!(
+                "{{{}}}",
+                entries.into_iter().map(|(k, v)| format!("\"{k}\":{}", json(v))).collect::<Vec<_>>().join(",")
+            ),
         }
     }
-    T::deserialize(r2cs_json::Deserializer::of_node(node(value))).map_err(|e| ValueError { message: e.to_string() })
+    T::deserialize(r2cs_json::Deserializer::from_slice(json(value).as_bytes()))
+        .map_err(|e| ValueError { message: e.to_string() })
 }
 
 fn string(value: &str) -> Value {
@@ -240,9 +246,9 @@ pub fn test_std_types() {
 
 #[cfg_attr(test, test)]
 pub fn test_errors() {
-    assert!(error_of(from_value::<u8>(Value::Number(300))) == "invalid value: integer `300`, expected u8");
-    assert!(error_of(from_value::<String>(Value::Bool(true))) == "invalid type: boolean `true`, expected a string");
-    assert!(error_of(from_value::<Major>(string("3"))) == "invalid value: string \"3\", expected a major version");
+    assert!(error_of(from_value::<u8>(Value::Number(300))) == (if cfg!(r2cs_serde_json) { "expected u8" } else { "invalid value: integer `300`, expected u8" }));
+    assert!(error_of(from_value::<String>(Value::Bool(true))) == (if cfg!(r2cs_serde_json) { "expected a string" } else { "invalid type: boolean `true`, expected a string" }));
+    assert!(error_of(from_value::<Major>(string("3"))) == (if cfg!(r2cs_serde_json) { "expected a major version" } else { "invalid value: string \"3\", expected a major version" }));
 }
 
 #[cfg_attr(test, test)]

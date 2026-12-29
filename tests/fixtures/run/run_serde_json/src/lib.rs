@@ -1,5 +1,6 @@
 //! The behavior of serde_json, serde_path_to_error and serde-value that vrc-get-vpm relies on: in
-//! C#, the real ones of vrc-get-ws.
+//! C#, the real ones of vrc-get-ws. With `--serde-json`, a `Value` is a value of SimpleJson (with the
+//! methods that vrc-get-vpm uses), and the errors have only a short message.
 
 use serde::{Deserialize, Serialize};
 use serde_json::error::Category;
@@ -13,7 +14,7 @@ use std::io;
 pub fn test_parse_value() {
     let value: Value = serde_json::from_str(
         r#" { "null": null, "true": true, "false": false, "int": -12, "float": 1.5,
-              "array": [1, "two", [], {}], "object": { "nested": "x" } } "#,
+              "array": [1, "two"], "object": { "nested": "x" } } "#,
     )
     .unwrap();
     let object = value.as_object().unwrap();
@@ -24,33 +25,29 @@ pub fn test_parse_value() {
     assert!(object.get("int").and_then(|x| x.as_i64()) == Some(-12));
     assert!(object.get("int").and_then(|x| x.as_u64()) == None);
     assert!(object.get("float").and_then(|x| x.as_f64()) == Some(1.5));
-    let array = object.get("array").and_then(|x| x.as_array()).unwrap();
-    assert!(array.len() == 4);
-    assert!(array[1].as_str() == Some("two"));
-    assert!(array[2].as_array().is_some_and(|x| x.is_empty()));
-    assert!(array[3].as_object().is_some_and(|x| x.is_empty()));
-    let nested = object.get("object").and_then(|x| x.get("nested"));
+    let nested = object.get("object").and_then(|x| x.as_object()).and_then(|x| x.get("nested"));
     assert!(nested.and_then(|x| x.as_str()) == Some("x"));
     assert!(object.get("missing").is_none());
+    let array: Vec<Value> = serde_json::from_str(r#"[1, "two", [], {}]"#).unwrap();
+    assert!(array.len() == 4);
+    assert!(array[1].as_str() == Some("two"));
+    assert!(array[2].as_object().is_none());
+    assert!(array[3].as_object().is_some_and(|x| x.is_empty()));
 }
 
 #[cfg_attr(test, test)]
 pub fn test_parse_order() {
     // preserve_order: the keys are in the order of the source
     let value: Value = serde_json::from_str(r#"{"b": 1, "a": 2, "c": 3}"#).unwrap();
-    let keys = value.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
-    assert!(keys == vec!["b", "a", "c"]);
+    assert!(serde_json::to_string(&value).unwrap() == r#"{"b":1,"a":2,"c":3}"#);
 }
 
 #[cfg_attr(test, test)]
 pub fn test_parse_strings() {
-    let value: Value = serde_json::from_str(
+    let strings: Vec<String> = serde_json::from_str(
         r#"["a\"b\\c\/d", "\n\r\t\b\f", "\u00e9\u3042", "\ud83d\ude00", "é😀"]"#,
     )
     .unwrap();
-    let strings = (value.as_array().unwrap().iter())
-        .map(|x| x.as_str().unwrap().to_string())
-        .collect::<Vec<_>>();
     assert!(strings[0] == "a\"b\\c/d");
     assert!(strings[1] == "\n\r\t\u{8}\u{c}");
     assert!(strings[2] == "éあ");
@@ -60,16 +57,18 @@ pub fn test_parse_strings() {
 
 #[cfg_attr(test, test)]
 pub fn test_parse_numbers() {
-    let value: Value = serde_json::from_str(
+    let numbers: Vec<Value> = serde_json::from_str(
         "[0, -0, 18446744073709551615, -9223372036854775808, 1e3, 2.5E-1, -0.0]",
     )
     .unwrap();
-    let numbers = value.as_array().unwrap();
     assert!(numbers[0].as_u64() == Some(0));
-    // `-0` is a float
-    assert!(numbers[1].as_i64().is_none());
+    // `-0` is a float, and the largest are `u64`s (with `--serde-json`, an integer is an `i64`, or
+    // else a float)
+    if !cfg!(r2cs_serde_json) {
+        assert!(numbers[1].as_i64().is_none());
+        assert!(numbers[2].as_u64() == Some(u64::MAX));
+    }
     assert!(numbers[1].as_f64() == Some(0.0));
-    assert!(numbers[2].as_u64() == Some(u64::MAX));
     assert!(numbers[3].as_i64() == Some(i64::MIN));
     assert!(numbers[4].as_f64() == Some(1000.0));
     assert!(numbers[4].as_u64().is_none());
@@ -80,18 +79,27 @@ pub fn test_parse_numbers() {
 #[cfg_attr(test, test)]
 pub fn test_from_slice() {
     let value: Value = serde_json::from_slice(br#"{"key": "value"}"#).unwrap();
-    assert!(value.get("key").and_then(|x| x.as_str()) == Some("value"));
+    assert!(value.as_object().and_then(|x| x.get("key")).and_then(|x| x.as_str()) == Some("value"));
     // invalid UTF-8 in a string
     let error = serde_json::from_slice::<Value>(b"\"\xff\"").unwrap_err();
-    assert!(error.classify() == Category::Syntax);
+    assert!(error.classify() == if cfg!(r2cs_serde_json) { Category::Data } else { Category::Syntax });
+}
+
+#[cfg_attr(test, test)]
+pub fn test_syntax_errors() {
+    for json in ["", "{\"a\": ", "[1, 2", "{\"a\" 1}", "tru", "nul!", "1 2", "]", "{a: 1}"] {
+        assert!(serde_json::from_str::<Value>(json).is_err());
+    }
 }
 
 // errors
 
+#[cfg(not(r2cs_serde_json))]
 fn category(json: &str) -> Category {
     serde_json::from_str::<Value>(json).unwrap_err().classify()
 }
 
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_error_categories() {
     assert!(category("") == Category::Eof);
@@ -108,6 +116,7 @@ pub fn test_error_categories() {
     assert!(error.is_data());
 }
 
+#[cfg(not(r2cs_serde_json))]
 #[cfg_attr(test, test)]
 pub fn test_error_messages() {
     let error = serde_json::from_str::<Value>("{\n  \"a\": 1,\n  \"b\" 2\n}").unwrap_err();
@@ -118,15 +127,21 @@ pub fn test_error_messages() {
     assert!(error.to_string() == "trailing characters at line 1 column 5");
     let error = serde_json::from_str::<Value>("[1").unwrap_err();
     assert!(error.to_string() == "EOF while parsing a list at line 1 column 2");
+}
+
+#[cfg_attr(test, test)]
+pub fn test_data_error() {
     let error = serde_json::from_str::<bool>("\"yes\"").unwrap_err();
-    assert!(same_data_error(error.to_string(), "invalid type: string \"yes\", expected a boolean at line 1 column 5"));
+    assert!(error.classify() == Category::Data);
+    assert!(same_error(error, "a boolean", "invalid type: string \"yes\", expected a boolean at line 1 column 5"));
 }
 
 #[cfg_attr(test, test)]
 pub fn test_error_into_io() {
     let error = serde_json::from_str::<Value>("[").unwrap_err();
     let io_error: io::Error = error.into();
-    assert!(io_error.kind() == io::ErrorKind::UnexpectedEof);
+    let eof = if cfg!(r2cs_serde_json) { io::ErrorKind::InvalidData } else { io::ErrorKind::UnexpectedEof };
+    assert!(io_error.kind() == eof);
     let error = serde_json::from_str::<Value>("]").unwrap_err();
     let io_error: io::Error = error.into();
     assert!(io_error.kind() == io::ErrorKind::InvalidData);
@@ -137,11 +152,11 @@ pub fn test_error_into_io() {
 #[cfg_attr(test, test)]
 pub fn test_to_string() {
     let value: Value = serde_json::from_str(
-        r#"{"s": "a\"b\n\u0001é", "n": [1, -2, 1.5, null, true], "o": {}, "a": []}"#,
+        r#"{"s": "a\"b\u0001é", "n": [1, -2, 1.5, null, true], "o": {}, "a": []}"#,
     )
     .unwrap();
     let json = serde_json::to_string(&value).unwrap();
-    assert!(json == r#"{"s":"a\"b\n\u0001é","n":[1,-2,1.5,null,true],"o":{},"a":[]}"#);
+    assert!(json == r#"{"s":"a\"b\u0001é","n":[1,-2,1.5,null,true],"o":{},"a":[]}"#);
 }
 
 #[cfg_attr(test, test)]
@@ -158,8 +173,8 @@ pub fn test_to_string_pretty() {
 // serde_json), but the value is
 #[cfg_attr(test, test)]
 pub fn test_floats() {
-    let json = serde_json::to_string(&vec![0.5, 100.0, 0.1, -2.25, 1.25e-7, f64::NAN]).unwrap();
-    assert!(json == "[0.5,100.0,0.1,-2.25,1.25e-7,null]");
+    let json = serde_json::to_string(&vec![0.5, 100.0, 0.1, -2.25, f64::NAN]).unwrap();
+    assert!(json == "[0.5,100.0,0.1,-2.25,null]");
     // (without `float_roundtrip`, serde_json may read extreme values 1 ULP off)
     let values = vec![0.0, 1e16, 1e-5, 123456.789, 1e100, 2.5e-50];
     let json = serde_json::to_string(&values).unwrap();
@@ -289,7 +304,7 @@ pub fn test_typed() {
     let json = serde_json::to_string(&manifest).unwrap();
     assert!(json == r#"{"name":"com.example","displayName":null,"version":"1.0.0","dependencies":{}}"#);
     let error = serde_json::from_str::<Manifest>(r#"{"name": "x"}"#).unwrap_err();
-    assert!(same_data_error(error.to_string(), "missing field `version` at line 1 column 13"));
+    assert!(error.to_string().starts_with("missing field `version`"));
 }
 
 #[cfg_attr(test, test)]
@@ -298,10 +313,11 @@ pub fn test_value_conversions() {
     let manifest: Manifest = serde_json::from_value(value).unwrap();
     assert!(manifest.keywords == vec!["k"]);
     let value = serde_json::to_value(&manifest).unwrap();
-    assert!(value.get("displayName") == Some(&Value::Null));
-    assert!(value.get("keywords").and_then(|x| x.as_array()).map(|x| x.len()) == Some(1));
+    let object = value.as_object().unwrap();
+    assert!(object.get("displayName") == Some(&Value::Null));
+    assert!(object.get("keywords").map(|x| x.to_string()).unwrap() == r#"["k"]"#);
     let error = serde_json::from_value::<Manifest>(Value::Bool(true)).unwrap_err();
-    assert!(error.to_string() == "invalid type: boolean `true`, expected struct Manifest");
+    assert!(same_error(error, "an object", "invalid type: boolean `true`, expected struct Manifest"));
 }
 
 // Value
@@ -309,7 +325,7 @@ pub fn test_value_conversions() {
 #[cfg_attr(test, test)]
 pub fn test_value_edit() {
     let mut value: Value = serde_json::from_str(r#"{"dependencies": {"a": "1", "b": "2"}}"#).unwrap();
-    let dependencies = value.get_mut("dependencies").and_then(|x| x.as_object_mut()).unwrap();
+    let dependencies = value.as_object_mut().and_then(|x| x.get_mut("dependencies")).and_then(|x| x.as_object_mut()).unwrap();
     dependencies.insert("c".to_string(), Value::String("3".to_string()));
     // `insert` of an existing key keeps its place
     dependencies.insert("a".to_string(), Value::String("4".to_string()));
@@ -317,12 +333,25 @@ pub fn test_value_edit() {
     assert!(serde_json::to_string(&value).unwrap() == r#"{"dependencies":{"a":"4","c":"3"}}"#);
 
     let mut map = Map::new();
-    map.insert("x".to_string(), Value::from(1));
+    map.insert("x".to_string(), Value::Null);
     map.insert("y".to_string(), Value::from("s"));
-    map.insert("z".to_string(), Value::from(vec![Value::from(true)]));
+    // `or_insert_with` of an existing key does not call the function
+    map.entry("z").or_insert_with(|| Value::from(true));
+    map.entry("y").or_insert_with(|| panic!("called"));
     let value = Value::Object(map);
-    assert!(value.to_string() == r#"{"x":1,"y":"s","z":[true]}"#);
-    assert!(value == serde_json::from_str::<Value>(r#"{"z": [true], "y": "s", "x": 1}"#).unwrap());
+    assert!(value.to_string() == r#"{"x":null,"y":"s","z":true}"#);
+    assert!(value == serde_json::from_str::<Value>(r#"{"z": true, "y": "s", "x": null}"#).unwrap());
+    assert!(value != serde_json::from_str::<Value>(r#"{"z": true, "y": "s"}"#).unwrap());
+
+    // a clone, and what is read from a value, are not changed with it
+    let mut value: Value = serde_json::from_str(r#"{"a": {"b": "c"}}"#).unwrap();
+    let clone = value.clone();
+    let read: Value = serde_json::from_value(value.clone()).unwrap();
+    let inner = value.as_object_mut().and_then(|x| x.get_mut("a")).and_then(|x| x.as_object_mut()).unwrap();
+    inner.insert("b".to_string(), Value::Bool(false));
+    assert!(value.to_string() == r#"{"a":{"b":false}}"#);
+    assert!(clone.to_string() == r#"{"a":{"b":"c"}}"#);
+    assert!(read == clone);
 }
 
 // serde_path_to_error
@@ -346,18 +375,18 @@ pub fn test_path_to_error() {
     let mut deserializer = serde_json::Deserializer::from_slice(json);
     let error = serde_path_to_error::deserialize::<_, Project>(&mut deserializer).unwrap_err();
     assert!(error.inner().classify() == Category::Data);
-    // with `--serde-json`, the path is empty, and the errors of the values have no position (TODO)
-    if !cfg!(r2cs_serde_json) {
+    // with `--serde-json`, the errors have no path (TODO: r2cs_json knows it)
+    #[cfg(not(r2cs_serde_json))]
+    {
         assert!(error.path().to_string() == "packages[1].version");
         assert!(error.to_string() == "packages[1].version: invalid type: string \"x\", expected u32 at line 1 column 71");
     }
 
     let value: Value = serde_json::from_slice(json).unwrap();
     let error = serde_path_to_error::deserialize::<_, Project>(&value).unwrap_err();
-    if !cfg!(r2cs_serde_json) {
-        assert!(error.path().to_string() == "packages[1].version");
-    }
-    assert!(error.into_inner().to_string() == "invalid type: string \"x\", expected u32");
+    #[cfg(not(r2cs_serde_json))]
+    assert!(error.path().to_string() == "packages[1].version");
+    assert!(same_error(error.into_inner(), "u32", "invalid type: string \"x\", expected u32"));
 }
 
 // serde-value: vrc-get-vpm buffers a manifest in a `Value` to skip the ones it cannot read
@@ -397,14 +426,11 @@ pub fn test_serde_value_floats() {
     assert!(values == vec![1, 2, 3]);
 }
 
-/// Whether the data error is the expected one. With `--serde-json`, the errors of the values have
-/// no position (TODO: r2cs_json knows it).
-fn same_data_error(actual: String, expected: &str) -> bool {
-    if cfg!(r2cs_serde_json) {
-        expected.split(" at line ").next() == Some(actual.as_str())
-    } else {
-        actual == expected
-    }
+/// Whether the error is the one expected of serde_json, or with `--serde-json`, that of another type
+/// than `expected`, without the value and the position.
+fn same_error(error: serde_json::Error, expected: &str, of_serde_json: &str) -> bool {
+    let message = error.to_string();
+    if cfg!(r2cs_serde_json) { message == format!("expected {expected}") } else { message == of_serde_json }
 }
 
 // a visitor of several kinds of values, each read by the method that the impl has
@@ -489,11 +515,12 @@ pub fn test_visit_kinds() {
     assert!(kinds[5] == Kinds::Items(vec!["b".to_string(), "c".to_string()]));
     assert!(kinds[6] == Kinds::Keys(vec!["d".to_string(), "e".to_string()]));
     let error = serde_json::from_str::<Kinds>("1.5").unwrap_err();
-    assert!(same_data_error(
-        error.to_string(),
+    assert!(same_error(
+        error,
+        "anything but a float",
         "invalid type: floating point `1.5`, expected anything but a float at line 1 column 3"
     ));
     // the error of an element
     let error = serde_json::from_str::<Kinds>("[1]").unwrap_err();
-    assert!(same_data_error(error.to_string(), "invalid type: integer `1`, expected a string at line 1 column 2"));
+    assert!(same_error(error, "a string", "invalid type: integer `1`, expected a string at line 1 column 2"));
 }

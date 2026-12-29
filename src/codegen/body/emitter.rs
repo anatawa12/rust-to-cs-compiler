@@ -1115,6 +1115,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if let Some(constant) = self.identifier_constant(&def, false) {
                         return constant.into();
                     }
+                    if let Some(value) = self.cs_type_variant_value(&def) {
+                        return match def.kind(self.db) {
+                            StructKind::Unit => code!("(", value, ")"),
+                            // the variant as a function
+                            _ => code!("(r2cs_v => ", value.replace("{0}", "r2cs_v"), ")"),
+                        };
+                    }
                     match def.kind(self.db) {
                         StructKind::Unit => {
                             let ty_args = expr_type.expect_adt_of(def.adt(self.db));
@@ -1311,6 +1318,19 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         Some((PathResolution::Def(def), _))
                             if let Some(def) = ConstructableDef::from_module_def(def) =>
                         {
+                            if let Some(value) = self.cs_type_variant_value(&def)
+                                && let Some((before, after)) = value.split_once("{0}")
+                            {
+                                // a string literal as a C# `string`, not converted at run time
+                                if before.is_empty()
+                                    && after == ".ToString()"
+                                    && let Some(eir::Expr::Literal(lit)) = call_expr.arg_list().args().next()
+                                    && let eir::LiteralKind::String(s) = lit.kind()
+                                {
+                                    return code!("\"", escape_cs(&s.value().unwrap()), "\"");
+                                }
+                                return code!("(", before, join(args_codes, ", "), after, ")");
+                            }
                             let expr_type = self.eir_sem.type_of_expr(expr).original;
                             let generic_args = expr_type.expect_adt_of(def.adt(self.db));
                             let callee_type =
@@ -2860,6 +2880,39 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         Some(if pattern { format!("{name}{{f_0: {index}u}}") } else { format!("{name}.ctor({index}u)") })
     }
 
+    /// The C# value of a variant of an enum, or of a tuple struct, of `r2cs_cs_type` (`r2cs_cs` of
+    /// the variant or the struct), where `{0}` is the field.
+    fn cs_type_variant_value(&self, def: &ConstructableDef) -> Option<String> {
+        self.cs_type_variant_attr(def, "r2cs_cs")
+    }
+
+    /// The C# type pattern (or constant) of a variant of an enum of `r2cs_cs_type`
+    /// (`r2cs_cs_type` of the variant): the field of the variant is the value itself.
+    fn cs_type_variant_pattern(&self, def: &ConstructableDef) -> Option<String> {
+        self.cs_type_variant_attr(def, "r2cs_cs_type")
+    }
+
+    fn cs_type_variant_attr(&self, def: &ConstructableDef, attr: &str) -> Option<String> {
+        let db = self.db;
+        let variant = match *def {
+            ConstructableDef::EnumVariant(variant) => variant,
+            ConstructableDef::Struct(s) if attr == "r2cs_cs" => {
+                crate::codegen::item_exclusion::r2cs_cs_type(hir::Adt::from(s), db)?;
+                return crate::codegen::item_exclusion::attr_value(hir::Adt::from(s), attr, db);
+            }
+            _ => return None,
+        };
+        crate::codegen::item_exclusion::r2cs_cs_type(def.adt(db), db)?;
+        Some(crate::codegen::item_exclusion::attr_value(variant, attr, db).unwrap_or_else(|| {
+            crate::codegen::diagnostics::error(
+                "r2cs_unsupported_cs_type",
+                format!("a variant without `{attr}` of an enum of `r2cs_cs_type`"),
+                variant.name(db).as_str(),
+            );
+            "r2cs_unsupported_cs_type".to_string()
+        }))
+    }
+
     /// `FlatIdentifier::Other` for `__other` of a flat identifier enum of serde_derive (see
     /// `serde_identifier`), with its type arguments.
     fn flat_identifier_other(&self, def: &ConstructableDef) -> Option<(ConstructableDef, Vec<hir::Type<'db>>)> {
@@ -2921,6 +2974,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Pat::TupleStructPat(tuple_struct) => {
                 let path = tuple_struct.path();
+                if let Some(PathResolution::Def(module_def)) = self.eir_sem.resolve_pattern_path(path)
+                    && let Some(def) = ConstructableDef::from_module_def(module_def)
+                    && let Some(test) = self.cs_type_variant_pattern(&def)
+                {
+                    // the field is the value itself
+                    let fields = tuple_struct.fields().collect::<Vec<_>>();
+                    return match fields.as_slice() {
+                        [eir::Pat::WildcardPat(_)] => code!("(", test, ")"),
+                        [field] => code!("((", test, ") and ", self.emit_pattern_ast(*field), ")"),
+                        _ => unreachable!(),
+                    };
+                }
 
                 let (cs_type_name, field_count) = match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(module_def))
@@ -2979,6 +3044,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     {
                         if let Some(constant) = self.identifier_constant(&def, true) {
                             return constant.into();
+                        }
+                        if let Some(test) = self.cs_type_variant_pattern(&def) {
+                            return code!("(", test, ")");
                         }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(def.adt(self.db));

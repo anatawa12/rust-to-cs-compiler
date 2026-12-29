@@ -93,7 +93,7 @@ pub fn map_type_params<'db>(
     map_type_params_and_adts(ty, db, f, |_| None)
 }
 
-/// `map_type_params`, also with the ADTs without type arguments replaced by `f_adt` where it gives
+/// `map_type_params`, also with the ADTs replaced by `f_adt` where it gives
 /// a type.
 pub fn map_type_params_and_adts<'db>(
     ty: &Type<'db>,
@@ -114,7 +114,7 @@ pub fn map_type_params_and_adts<'db>(
                     }
                     None => ty,
                 },
-                rustc_type_ir::TyKind::Adt(def, args) if args.types().next().is_none() => {
+                rustc_type_ir::TyKind::Adt(def, _) => {
                     match f_adt(hir::Adt::from(def.def_id())) {
                         Some(new) => {
                             changed.set(true);

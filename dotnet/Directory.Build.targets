@@ -1,0 +1,8 @@
+<Project>
+  <!-- With R2CS_SERDE_JSON=0 (run-test.sh), r2cs_json is not transpiled (its file is empty), and
+       serde_json's own reader is, whose unsafe functions are in r2CsRuntime/SerdeJson/Read.cs. -->
+  <PropertyGroup>
+    <R2csJsonFile>$(MSBuildThisFileDirectory)r2CsRuntime/R2csJson/Generated.cs</R2csJsonFile>
+    <DefineConstants Condition="Exists('$(R2csJsonFile)') And '$([System.IO.File]::ReadAllText(`$(R2csJsonFile)`).Trim())' == ''">$(DefineConstants);R2CS_SERDE_JSON_READER</DefineConstants>
+  </PropertyGroup>
+</Project>

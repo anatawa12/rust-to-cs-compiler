@@ -30,4 +30,17 @@ public static class TryHelper
         val = default!;
         return false;
     }
+
+    // the call of C# code that throws, as a `Result`
+    public static crt_Core.mod_Result.s_Result<T, E> Catch<T, E>(Func<T> call) where E : Exception
+    {
+        try
+        {
+            return crt_Core.mod_Result.s_Result<T, E>.v_Ok.ctor(call());
+        }
+        catch (E e)
+        {
+            return crt_Core.mod_Result.s_Result<T, E>.v_Err.ctor(e);
+        }
+    }
 }

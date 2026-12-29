@@ -1,20 +1,20 @@
 //! The JSON writer that the transpiled serde writes with when the transpiler fixes serde's output
 //! traits (`Serializer`, `SerializeSeq`, `ser::Error`, ...) to the types of this module
-//! (`--serde-json`; see CLAUDE.md). A value is serialized to a [`Node`], which is then written as
+//! (`--serde-json`; see CLAUDE.md). A value is serialized to a serde_json `Value`, which is then written as
 //! JSON in the form of serde_json (compact, or pretty with an indent of two spaces).
 //!
 //! serde_json's own serializers (of a writer and of a `Value`) are not transpiled: the functions
 //! that use them (`serde_json::to_string`, ..., vrc-get's `to_vec_pretty_os_eol`) are replaced by
 //! those of this module (`r2cs_cs` of `r2cs-attrs-json.toml`).
 
-use crate::Node;
+use crate::{Deserializer, Items, Name, Object, Value};
 use serde_core::ser::{self, Error as _, Serialize};
 pub use serde_json::Error;
 
 /// The entries that a flattened value (`#[serde(flatten)]`) is serialized into.
-type Flat<'a> = Option<&'a mut Vec<(String, Node)>>;
+type Flat<'a> = Option<&'a mut Object>;
 
-/// The serializer of a value to a [`Node`], or of a flattened value (`#[serde(flatten)]`, serde's
+/// The serializer of a value to a `Value`, or of a flattened value (`#[serde(flatten)]`, serde's
 /// `FlatMapSerializer`) into the entries of the map of its struct (then the node is null).
 pub struct Serializer<'a> {
     flat: Flat<'a>,
@@ -22,28 +22,28 @@ pub struct Serializer<'a> {
 
 /// The elements of a sequence, a tuple and a tuple struct.
 pub struct Seq<'a> {
-    items: Vec<Node>,
+    items: Items,
     flat: Flat<'a>,
 }
 
 /// The elements of a tuple variant.
 pub struct TupleVariant<'a> {
     variant: &'static str,
-    items: Vec<Node>,
+    items: Items,
     flat: Flat<'a>,
 }
 
 /// The entries of a map and a struct.
 pub struct Map<'a> {
-    entries: Vec<(String, Node)>,
-    key: Option<String>,
+    entries: Object,
+    key: Option<Name>,
     flat: Flat<'a>,
 }
 
 /// The fields of a struct variant.
 pub struct StructVariant<'a> {
     variant: &'static str,
-    entries: Vec<(String, Node)>,
+    entries: Object,
     flat: Flat<'a>,
 }
 
@@ -56,33 +56,78 @@ impl<'a> Serializer<'a> {
 }
 
 /// The node, or for a flattened value, null with its entries added to the map.
-fn done(flat: Flat<'_>, node: Node) -> Result<Node, Error> {
+fn done(flat: Flat<'_>, node: Value) -> Result<Value, Error> {
     match (flat, node) {
         (None, node) => Ok(node),
-        (Some(entries), Node::Object(more)) => {
-            entries.extend(more);
-            Ok(Node::Null)
+        (Some(entries), Value::Object(more)) => {
+            extend(entries, more);
+            Ok(Value::Null)
         }
-        (Some(_), Node::Null) => Ok(Node::Null),
+        (Some(_), Value::Null) => Ok(Value::Null),
         (Some(_), _) => Err(Error::custom("can only flatten structs and maps")),
     }
 }
 
-fn node_of<T: ?Sized + Serialize>(value: &T) -> Result<Node, Error> {
+fn value_of<T: ?Sized + Serialize>(value: &T) -> Result<Value, Error> {
     value.serialize(Serializer { flat: None })
 }
 
-fn variant_node(variant: &'static str, value: Node) -> Node {
-    Node::Object(vec![(variant.to_string(), value)])
+fn variant_node(variant: &'static str, value: Value) -> Value {
+    let mut entries = Object::new();
+    add(&mut entries, Name(variant), value);
+    Value::Object(entries)
 }
 
-fn float(value: f64) -> Node {
-    // serde_json writes the non-finite ones as null
-    if value.is_finite() { Node::F64(value) } else { Node::Null }
+#[cfg_attr(r2cs, r2cs_cs = "{value}")]
+fn of_bool(value: bool) -> Value {
+    value.into()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{value}")]
+fn of_i64(value: i64) -> Value {
+    value.into()
+}
+
+/// (a larger one than an `i64` is a float in C#)
+#[cfg_attr(r2cs, r2cs_cs = "{value} <= long.MaxValue ? (object)(long){value} : (double){value}")]
+fn of_u64(value: u64) -> Value {
+    value.into()
+}
+
+/// The non-finite ones are null, as in serde_json.
+#[cfg_attr(r2cs, r2cs_cs = "double.IsNaN({value}) || double.IsInfinity({value}) ? null! : {value}")]
+fn of_f64(value: f64) -> Value {
+    value.into()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{value}.ToString()")]
+fn of_str(value: &str) -> Value {
+    value.into()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{entries}.Add({key}, {value})")]
+fn add(entries: &mut Object, key: Name, value: Value) {
+    entries.insert(key.0.to_string(), value);
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{entries}.Obj.AddRange({more}.Obj)")]
+fn extend(entries: &mut Object, more: Object) {
+    entries.extend(more);
+}
+
+/// The value itself in C#: what is serialized is not changed before it is written.
+#[cfg_attr(r2cs, r2cs_cs = "{value}")]
+fn share(value: &Value) -> Value {
+    value.clone()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{value}")]
+fn share_map(value: &Object) -> Value {
+    Value::Object(value.clone())
 }
 
 impl<'a> ser::Serializer for Serializer<'a> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
     type SerializeSeq = Seq<'a>;
     type SerializeTuple = Seq<'a>;
@@ -92,84 +137,88 @@ impl<'a> ser::Serializer for Serializer<'a> {
     type SerializeStruct = Map<'a>;
     type SerializeStructVariant = StructVariant<'a>;
 
-    fn serialize_bool(self, v: bool) -> Result<Node, Error> {
-        done(self.flat, Node::Bool(v))
+    fn serialize_bool(self, v: bool) -> Result<Value, Error> {
+        done(self.flat, of_bool(v))
     }
 
-    fn serialize_i8(self, v: i8) -> Result<Node, Error> {
-        done(self.flat, Node::I64(v as i64))
+    fn serialize_i8(self, v: i8) -> Result<Value, Error> {
+        done(self.flat, of_i64(v as i64))
     }
 
-    fn serialize_i16(self, v: i16) -> Result<Node, Error> {
-        done(self.flat, Node::I64(v as i64))
+    fn serialize_i16(self, v: i16) -> Result<Value, Error> {
+        done(self.flat, of_i64(v as i64))
     }
 
-    fn serialize_i32(self, v: i32) -> Result<Node, Error> {
-        done(self.flat, Node::I64(v as i64))
+    fn serialize_i32(self, v: i32) -> Result<Value, Error> {
+        done(self.flat, of_i64(v as i64))
     }
 
-    fn serialize_i64(self, v: i64) -> Result<Node, Error> {
-        done(self.flat, Node::I64(v))
+    fn serialize_i64(self, v: i64) -> Result<Value, Error> {
+        done(self.flat, of_i64(v))
     }
 
-    fn serialize_u8(self, v: u8) -> Result<Node, Error> {
-        done(self.flat, Node::U64(v as u64))
+    fn serialize_u8(self, v: u8) -> Result<Value, Error> {
+        done(self.flat, of_u64(v as u64))
     }
 
-    fn serialize_u16(self, v: u16) -> Result<Node, Error> {
-        done(self.flat, Node::U64(v as u64))
+    fn serialize_u16(self, v: u16) -> Result<Value, Error> {
+        done(self.flat, of_u64(v as u64))
     }
 
-    fn serialize_u32(self, v: u32) -> Result<Node, Error> {
-        done(self.flat, Node::U64(v as u64))
+    fn serialize_u32(self, v: u32) -> Result<Value, Error> {
+        done(self.flat, of_u64(v as u64))
     }
 
-    fn serialize_u64(self, v: u64) -> Result<Node, Error> {
-        done(self.flat, Node::U64(v))
+    fn serialize_u64(self, v: u64) -> Result<Value, Error> {
+        done(self.flat, of_u64(v))
     }
 
-    fn serialize_f32(self, v: f32) -> Result<Node, Error> {
-        done(self.flat, float(v as f64))
+    fn serialize_f32(self, v: f32) -> Result<Value, Error> {
+        done(self.flat, of_f64(v as f64))
     }
 
-    fn serialize_f64(self, v: f64) -> Result<Node, Error> {
-        done(self.flat, float(v))
+    fn serialize_f64(self, v: f64) -> Result<Value, Error> {
+        done(self.flat, of_f64(v))
     }
 
-    fn serialize_char(self, v: char) -> Result<Node, Error> {
-        done(self.flat, Node::String(v.to_string()))
+    fn serialize_char(self, v: char) -> Result<Value, Error> {
+        done(self.flat, of_str(&v.to_string()))
     }
 
-    fn serialize_str(self, v: &str) -> Result<Node, Error> {
-        done(self.flat, Node::String(v.to_string()))
+    fn serialize_str(self, v: &str) -> Result<Value, Error> {
+        done(self.flat, of_str(v))
     }
 
-    fn serialize_bytes(self, v: &[u8]) -> Result<Node, Error> {
-        done(self.flat, Node::Array(v.iter().map(|&b| Node::U64(b as u64)).collect()))
+    fn serialize_bytes(self, v: &[u8]) -> Result<Value, Error> {
+        let mut items = Items::new();
+        for &b in v {
+            items.push(of_u64(b as u64));
+        }
+        done(self.flat, items.into_value())
     }
 
-    fn serialize_none(self) -> Result<Node, Error> {
-        done(self.flat, Node::Null)
+    fn serialize_none(self) -> Result<Value, Error> {
+        done(self.flat, Value::Null)
     }
 
-    fn serialize_some<T: ?Sized + Serialize>(self, value: &T) -> Result<Node, Error> {
-        done(self.flat, node_of(value)?)
+    fn serialize_some<T: ?Sized + Serialize>(self, value: &T) -> Result<Value, Error> {
+        done(self.flat, value_of(value)?)
     }
 
-    fn serialize_unit(self) -> Result<Node, Error> {
-        done(self.flat, Node::Null)
+    fn serialize_unit(self) -> Result<Value, Error> {
+        done(self.flat, Value::Null)
     }
 
-    fn serialize_unit_struct(self, _name: &'static str) -> Result<Node, Error> {
-        done(self.flat, Node::Null)
+    fn serialize_unit_struct(self, _name: &'static str) -> Result<Value, Error> {
+        done(self.flat, Value::Null)
     }
 
-    fn serialize_unit_variant(self, _name: &'static str, _index: u32, variant: &'static str) -> Result<Node, Error> {
-        done(self.flat, Node::String(variant.to_string()))
+    fn serialize_unit_variant(self, _name: &'static str, _index: u32, variant: &'static str) -> Result<Value, Error> {
+        done(self.flat, of_str(variant))
     }
 
-    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _name: &'static str, value: &T) -> Result<Node, Error> {
-        done(self.flat, node_of(value)?)
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _name: &'static str, value: &T) -> Result<Value, Error> {
+        done(self.flat, value_of(value)?)
     }
 
     fn serialize_newtype_variant<T: ?Sized + Serialize>(
@@ -178,20 +227,20 @@ impl<'a> ser::Serializer for Serializer<'a> {
         _index: u32,
         variant: &'static str,
         value: &T,
-    ) -> Result<Node, Error> {
-        done(self.flat, variant_node(variant, node_of(value)?))
+    ) -> Result<Value, Error> {
+        done(self.flat, variant_node(variant, value_of(value)?))
     }
 
-    fn serialize_seq(self, len: Option<usize>) -> Result<Seq<'a>, Error> {
-        Ok(Seq { items: Vec::with_capacity(len.unwrap_or(0)), flat: self.flat })
+    fn serialize_seq(self, _len: Option<usize>) -> Result<Seq<'a>, Error> {
+        Ok(Seq { items: Items::new(), flat: self.flat })
     }
 
-    fn serialize_tuple(self, len: usize) -> Result<Seq<'a>, Error> {
-        Ok(Seq { items: Vec::with_capacity(len), flat: self.flat })
+    fn serialize_tuple(self, _len: usize) -> Result<Seq<'a>, Error> {
+        Ok(Seq { items: Items::new(), flat: self.flat })
     }
 
-    fn serialize_tuple_struct(self, _name: &'static str, len: usize) -> Result<Seq<'a>, Error> {
-        Ok(Seq { items: Vec::with_capacity(len), flat: self.flat })
+    fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Seq<'a>, Error> {
+        Ok(Seq { items: Items::new(), flat: self.flat })
     }
 
     fn serialize_tuple_variant(
@@ -199,17 +248,17 @@ impl<'a> ser::Serializer for Serializer<'a> {
         _name: &'static str,
         _index: u32,
         variant: &'static str,
-        len: usize,
+        _len: usize,
     ) -> Result<TupleVariant<'a>, Error> {
-        Ok(TupleVariant { variant, items: Vec::with_capacity(len), flat: self.flat })
+        Ok(TupleVariant { variant, items: Items::new(), flat: self.flat })
     }
 
     fn serialize_map(self, _len: Option<usize>) -> Result<Map<'a>, Error> {
-        Ok(Map { entries: Vec::new(), key: None, flat: self.flat })
+        Ok(Map { entries: Object::new(), key: None, flat: self.flat })
     }
 
     fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Map<'a>, Error> {
-        Ok(Map { entries: Vec::new(), key: None, flat: self.flat })
+        Ok(Map { entries: Object::new(), key: None, flat: self.flat })
     }
 
     fn serialize_struct_variant(
@@ -219,80 +268,88 @@ impl<'a> ser::Serializer for Serializer<'a> {
         variant: &'static str,
         _len: usize,
     ) -> Result<StructVariant<'a>, Error> {
-        Ok(StructVariant { variant, entries: Vec::new(), flat: self.flat })
+        Ok(StructVariant { variant, entries: Object::new(), flat: self.flat })
     }
 }
 
 impl ser::SerializeSeq for Seq<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        self.items.push(node_of(value)?);
+        self.items.push(value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, Node::Array(self.items))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, self.items.into_value())
     }
 }
 
 impl ser::SerializeTuple for Seq<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        self.items.push(node_of(value)?);
+        self.items.push(value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, Node::Array(self.items))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, self.items.into_value())
     }
 }
 
 impl ser::SerializeTupleStruct for Seq<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        self.items.push(node_of(value)?);
+        self.items.push(value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, Node::Array(self.items))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, self.items.into_value())
     }
 }
 
 impl ser::SerializeTupleVariant for TupleVariant<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        self.items.push(node_of(value)?);
+        self.items.push(value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, variant_node(self.variant, Node::Array(self.items)))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, variant_node(self.variant, self.items.into_value()))
     }
 }
 
 /// The key of an entry of a map: a string, or a number or a bool as a string (serde_json's
 /// `MapKeySerializer`).
-fn key_of<T: ?Sized + Serialize>(key: &T) -> Result<String, Error> {
-    match node_of(key)? {
-        Node::String(s) => Ok(s),
-        Node::U64(n) => Ok(n.to_string()),
-        Node::I64(n) => Ok(n.to_string()),
-        Node::Bool(b) => Ok(b.to_string()),
-        _ => Err(Error::custom("key must be a string")),
+fn key_of<T: ?Sized + Serialize>(key: &T) -> Result<Name, Error> {
+    let key = value_of(key)?;
+    if is_key(&key) { Ok(key_text(key)) } else { Err(Error::custom("key must be a string")) }
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{value} is string or long or double or bool")]
+fn is_key(value: &Value) -> bool {
+    value.is_string() || value.is_number() || value.is_boolean()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{value} as string ?? Anatawa12.SimpleJson.JsonWriter.Write({value})")]
+fn key_text(value: Value) -> Name {
+    match value {
+        Value::String(_) => Name::of(value),
+        _ => Name(Box::leak(value.to_string().into_boxed_str())),
     }
 }
 
 impl ser::SerializeMap for Map<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_key<T: ?Sized + Serialize>(&mut self, key: &T) -> Result<(), Error> {
@@ -302,141 +359,66 @@ impl ser::SerializeMap for Map<'_> {
 
     fn serialize_value<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
         let key = self.key.take().expect("serialize_value called before serialize_key");
-        self.entries.push((key, node_of(value)?));
+        add(&mut self.entries, key, value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, Node::Object(self.entries))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, Value::Object(self.entries))
     }
 }
 
 impl ser::SerializeStruct for Map<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, value: &T) -> Result<(), Error> {
-        self.entries.push((key.to_string(), node_of(value)?));
+        add(&mut self.entries, Name(key), value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, Node::Object(self.entries))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, Value::Object(self.entries))
     }
 }
 
 impl ser::SerializeStructVariant for StructVariant<'_> {
-    type Ok = Node;
+    type Ok = Value;
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, value: &T) -> Result<(), Error> {
-        self.entries.push((key.to_string(), node_of(value)?));
+        add(&mut self.entries, Name(key), value_of(value)?);
         Ok(())
     }
 
-    fn end(self) -> Result<Node, Error> {
-        done(self.flat, variant_node(self.variant, Node::Object(self.entries)))
+    fn end(self) -> Result<Value, Error> {
+        done(self.flat, variant_node(self.variant, Value::Object(self.entries)))
     }
 }
 
-/// How the JSON is written: compact, or pretty with the indent and the line ending.
-struct Style {
-    indent: &'static str,
-    eol: &'static str,
-    pretty: bool,
+#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.Write({value})")]
+fn write(value: &Value) -> String {
+    serde_json::to_string(value).unwrap()
 }
 
-fn write_string(out: &mut String, s: &str) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                const HEX: &[u8; 16] = b"0123456789abcdef";
-                out.push_str("\\u00");
-                out.push(HEX[(c as usize) >> 4] as char);
-                out.push(HEX[(c as usize) & 0xf] as char);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
+#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, \"\\n\")")]
+fn write_pretty(value: &Value) -> String {
+    serde_json::to_string_pretty(value).unwrap()
 }
 
-fn write_line(out: &mut String, style: &Style, level: usize) {
-    if style.pretty {
-        out.push_str(style.eol);
-        for _ in 0..level {
-            out.push_str(style.indent);
-        }
-    }
+#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, System.Environment.NewLine)")]
+fn write_pretty_os_eol(value: &Value) -> String {
+    write_pretty(value).replace("\n", if cfg!(windows) { "\r\n" } else { "\n" })
 }
-
-fn write_node(out: &mut String, node: &Node, style: &Style, level: usize) {
-    match node {
-        Node::Null => out.push_str("null"),
-        Node::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Node::U64(n) => out.push_str(&n.to_string()),
-        Node::I64(n) => out.push_str(&n.to_string()),
-        // serde_json writes a positive exponent with its sign (`1e+21`)
-        Node::F64(f) => out.push_str(&format!("{f:?}").replace("e", "e+").replace("e+-", "e-")),
-        Node::String(s) => write_string(out, s),
-        Node::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_line(out, style, level + 1);
-                write_node(out, item, style, level + 1);
-            }
-            if !items.is_empty() {
-                write_line(out, style, level);
-            }
-            out.push(']');
-        }
-        Node::Object(entries) => {
-            out.push('{');
-            for (i, (key, value)) in entries.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_line(out, style, level + 1);
-                write_string(out, key);
-                out.push_str(if style.pretty { ": " } else { ":" });
-                write_node(out, value, style, level + 1);
-            }
-            if !entries.is_empty() {
-                write_line(out, style, level);
-            }
-            out.push('}');
-        }
-    }
-}
-
-fn write(node: &Node, style: Style) -> String {
-    let mut out = String::new();
-    write_node(&mut out, node, &style, 0);
-    out
-}
-
-const COMPACT: Style = Style { indent: "", eol: "", pretty: false };
-const PRETTY: Style = Style { indent: "  ", eol: "\n", pretty: true };
 
 /// The value as compact JSON (`serde_json::to_string`).
 pub fn to_string<T: ?Sized + Serialize>(value: &T) -> Result<String, Error> {
-    Ok(write(&node_of(value)?, COMPACT))
+    Ok(write(&value_of(value)?))
 }
 
 /// The value as pretty JSON (`serde_json::to_string_pretty`).
 pub fn to_string_pretty<T: ?Sized + Serialize>(value: &T) -> Result<String, Error> {
-    Ok(write(&node_of(value)?, PRETTY))
+    Ok(write_pretty(&value_of(value)?))
 }
 
 /// The value as compact JSON (`serde_json::to_vec`).
@@ -451,30 +433,28 @@ pub fn to_vec_pretty<T: ?Sized + Serialize>(value: &T) -> Result<Vec<u8>, Error>
 
 /// The value as pretty JSON with the line ending of the OS (vrc-get's `to_vec_pretty_os_eol`).
 pub fn to_vec_pretty_os_eol<T: ?Sized + Serialize>(value: &T) -> std::io::Result<Vec<u8>> {
-    let eol = if cfg!(windows) { "\r\n" } else { "\n" };
-    let node = node_of(value).map_err(std::io::Error::from)?;
-    Ok(write(&node, Style { indent: "  ", eol, pretty: true }).into_bytes())
+    let value = value_of(value).map_err(std::io::Error::from)?;
+    Ok(write_pretty_os_eol(&value).into_bytes())
 }
 
 /// The value as a serde_json `Value` (`serde_json::to_value`).
 pub fn to_value<T: Serialize>(value: T) -> Result<serde_json::Value, Error> {
-    Ok(crate::json_value(node_of(&value)?, false))
+    value_of(&value).map(Deserializer::owned)
 }
 
 /// `Serialize` of serde_json's `Value` (without serializing its parts one by one).
-pub fn serialize_value(value: &serde_json::Value, serializer: Serializer<'_>) -> Result<Node, Error> {
-    done(serializer.flat, Node::of_value(value))
+pub fn serialize_value(value: &serde_json::Value, serializer: Serializer<'_>) -> Result<Value, Error> {
+    done(serializer.flat, share(value))
 }
 
 /// `Serialize` of serde_json's `Map`.
-pub fn serialize_map(map: &serde_json::Map<String, serde_json::Value>, serializer: Serializer<'_>) -> Result<Node, Error> {
-    done(serializer.flat, Node::of_map(map))
+pub fn serialize_map(map: &serde_json::Map<String, serde_json::Value>, serializer: Serializer<'_>) -> Result<Value, Error> {
+    done(serializer.flat, share_map(map))
 }
 
 /// `Display` of serde_json's `Value`: compact, or pretty with `{:#}`.
 pub fn fmt_value(value: &serde_json::Value, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-    let node = Node::of_value(value);
-    f.write_str(&write(&node, if f.alternate() { PRETTY } else { COMPACT }))
+    f.write_str(&if f.alternate() { write_pretty(value) } else { write(value) })
 }
 
 #[cfg(test)]
@@ -512,10 +492,9 @@ mod tests {
         let mut map = super::Serializer { flat: None }.serialize_map(None).unwrap();
         map.serialize_entry("a", &1).unwrap();
         let rest = json!({"b": 2, "c": [3]});
-        assert!(matches!(serde_core::Serialize::serialize(&rest, super::Serializer::flat(&mut map)), Ok(crate::Node::Null)));
+        assert!(matches!(serde_core::Serialize::serialize(&rest, super::Serializer::flat(&mut map)), Ok(crate::Value::Null)));
         assert!(serde_core::Serialize::serialize(&1, super::Serializer::flat(&mut map)).is_err());
-        let node = map.end().unwrap();
-        assert_eq!(crate::json_value(node, false), json!({"a": 1, "b": 2, "c": [3]}));
+        assert_eq!(map.end().unwrap(), json!({"a": 1, "b": 2, "c": [3]}));
     }
 
     struct Fmt<'a>(&'a serde_json::Value);

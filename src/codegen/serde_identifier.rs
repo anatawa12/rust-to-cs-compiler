@@ -215,7 +215,7 @@ fn compute(e: hir::Enum, db: &dyn HirDatabase) -> Option<SerdeIdentifier> {
 }
 
 /// The string that `expecting` writes.
-fn expecting_text(expecting: ast::BlockExpr) -> Option<String> {
+pub fn expecting_text(expecting: ast::BlockExpr) -> Option<String> {
     (expecting.syntax().descendants_with_tokens())
         .filter_map(|element| element.into_token())
         .filter_map(ast::String::cast)

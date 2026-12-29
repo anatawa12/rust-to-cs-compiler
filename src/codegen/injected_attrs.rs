@@ -19,6 +19,10 @@
 //! header (inherent impls with different bounds), the one that has the item is taken. A function
 //! declared in the body of a function follows it (`..::{impl UnityProject}::load::fix`).
 //!
+//! The variants of an enum follow it (`value::Value::Null`). A path that ends with `*` is the items
+//! in the module, the impl or the trait (of the crate for `"*"`) that the table does not name, for
+//! `r2cs_skip`: only the others are transpiled.
+//!
 //! A path that names no item, or more than one, is an error: the transpiler lists the impls of
 //! the module, as they are written here.
 
@@ -40,6 +44,7 @@ pub enum ItemKey {
     Function(hir::Function),
     Macro(hir::Macro),
     Impl(hir::Impl),
+    Variant(hir::EnumVariant),
 }
 
 #[derive(Default)]
@@ -110,6 +115,11 @@ fn load_table(
         if crates.is_empty() {
             continue;
         }
+        // the items named in the table, for the `*` below, and those that they are in
+        let mut named = HashSet::new();
+        let mut inside = HashSet::new();
+        let (rest, items): (Vec<_>, Vec<_>) =
+            items.iter().partition(|(path, _)| *path == "*" || path.ends_with("::*"));
         for (path, attrs) in items {
             let Some(attrs) = attrs.as_array().and_then(|a| a.iter().map(|v| v.as_str()).collect::<Option<Vec<_>>>())
             else {
@@ -125,8 +135,13 @@ fn load_table(
             let mut found = vec![];
             let mut messages = vec![];
             for &krate in &crates {
-                match resolve(db, krate.root_module(db), path) {
-                    Ok(key) => found.push(key),
+                match resolve_chain(db, krate.root_module(db), path) {
+                    Ok(chain) => {
+                        let (&key, outer) = chain.split_last().unwrap();
+                        inside.extend(outer.iter().copied());
+                        named.insert(key);
+                        found.push(key);
+                    }
                     Err(message) => messages.push(message),
                 }
             }
@@ -145,6 +160,69 @@ fn load_table(
                 entry.extend(attrs.iter().map(|a| a.to_string()));
             }
         }
+        // `path::*`: the items in the module (or impl) that the table does not name, at any depth
+        for (path, attrs) in rest {
+            if attrs.as_array().is_none_or(|a| a.len() != 1 || a[0].as_str() != Some("r2cs_skip")) {
+                errors.push(format!("{file}: `{crate_name}::{path}`: only `r2cs_skip` is for `*`"));
+                continue;
+            }
+            for &krate in &crates {
+                let root = krate.root_module(db);
+                let scope = match path.strip_suffix("::*") {
+                    Some(path) => resolve(db, root, path),
+                    None => Ok(ItemKey::Module(root)),
+                };
+                match scope {
+                    Ok(scope) => {
+                        for key in unnamed_items(db, scope, &named, &inside) {
+                            injected.not_transpiled.extend(source_of(db, key));
+                            injected.attrs.entry(key).or_default().push("r2cs_skip".to_string());
+                        }
+                    }
+                    Err(e) if crate_name == transpiled => {
+                        errors.push(format!("{file}: `{crate_name}::{path}`: {e}"));
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+}
+
+/// The items in the module, impl or trait that are not `named`. Those that a named one is in
+/// (`inside`) are not among them, but the others in them are.
+fn unnamed_items(
+    db: &dyn HirDatabase,
+    scope: ItemKey,
+    named: &HashSet<ItemKey>,
+    inside: &HashSet<ItemKey>,
+) -> Vec<ItemKey> {
+    let functions = |items: Vec<hir::AssocItem>| -> Vec<ItemKey> {
+        (items.into_iter()).filter_map(|item| item.as_function()).map(ItemKey::Function).collect()
+    };
+    let items = match scope {
+        ItemKey::Module(module) => (module.declarations(db).into_iter())
+            .filter_map(module_def_key)
+            .chain(module.impl_defs(db).into_iter().map(ItemKey::Impl))
+            .collect(),
+        ItemKey::Impl(impl_) => functions(impl_.items(db)),
+        ItemKey::Trait(trait_) => functions(trait_.items(db)),
+        _ => vec![],
+    };
+    (items.into_iter())
+        .filter(|key| !named.contains(key))
+        .flat_map(|key| if inside.contains(&key) { unnamed_items(db, key, named, inside) } else { vec![key] })
+        .collect()
+}
+
+fn module_def_key(def: hir::ModuleDef) -> Option<ItemKey> {
+    match def {
+        hir::ModuleDef::Module(m) => Some(ItemKey::Module(m)),
+        hir::ModuleDef::Adt(a) => Some(ItemKey::Adt(a)),
+        hir::ModuleDef::Trait(t) => Some(ItemKey::Trait(t)),
+        hir::ModuleDef::Function(f) => Some(ItemKey::Function(f)),
+        hir::ModuleDef::Macro(m) => Some(ItemKey::Macro(m)),
+        _ => None,
     }
 }
 
@@ -180,6 +258,7 @@ fn source_of(db: &dyn HirDatabase, key: ItemKey) -> Option<(HirFileId, TextRange
         ItemKey::Function(f) => of(f.source(db)?),
         ItemKey::Macro(m) => of(m.source(db)?),
         ItemKey::Impl(i) => of(i.source(db)?),
+        ItemKey::Variant(v) => of(v.source(db)?),
     })
 }
 
@@ -213,16 +292,22 @@ enum Scope {
     Impl(hir::Impl),
     Trait(hir::Trait),
     Function(hir::Function),
+    Enum(hir::Enum),
 }
 
 fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKey, String> {
+    resolve_chain(db, root, path).map(|chain| *chain.last().unwrap())
+}
+
+/// The items of the segments of the path, the last one that it names.
+fn resolve_chain(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<Vec<ItemKey>, String> {
     let mut scope = Scope::Module(root);
-    let mut key = ItemKey::Module(root);
+    let mut chain = vec![];
     let segments = split_path(path);
     for (index, segment) in segments.iter().enumerate() {
         let segment = segment.trim();
         let member = segments.get(index + 1).map(|s| s.trim());
-        key = match scope {
+        let key = match scope {
             Scope::Module(module) => {
                 if let Some(header) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
                     ItemKey::Impl(resolve_impl(db, module, header, member)?)
@@ -233,29 +318,28 @@ fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKe
             Scope::Impl(impl_) => resolve_assoc(db, impl_.items(db), segment)?,
             Scope::Trait(trait_) => resolve_assoc(db, trait_.items(db), segment)?,
             Scope::Function(function) => resolve_in_body(db, function, segment)?,
+            Scope::Enum(e) => (e.variants(db).into_iter())
+                .find(|v| v.name(db).as_str() == segment)
+                .map(ItemKey::Variant)
+                .ok_or_else(|| format!("no variant `{segment}` in `{}`", e.name(db).as_str()))?,
         };
         scope = match key {
             ItemKey::Module(m) => Scope::Module(m),
             ItemKey::Impl(i) => Scope::Impl(i),
             ItemKey::Trait(t) => Scope::Trait(t),
             ItemKey::Function(f) => Scope::Function(f),
+            ItemKey::Adt(hir::Adt::Enum(e)) => Scope::Enum(e),
             _ => Scope::Module(root), // nothing is in the others: the next segment is not found
         };
+        chain.push(key);
     }
-    Ok(key)
+    Ok(chain)
 }
 
 fn resolve_in_module(db: &dyn HirDatabase, module: hir::Module, name: &str) -> Result<ItemKey, String> {
     let mut found = (module.declarations(db).into_iter())
         .filter(|def| def.name(db).is_some_and(|n| n.as_str() == name))
-        .filter_map(|def| match def {
-            hir::ModuleDef::Module(m) => Some(ItemKey::Module(m)),
-            hir::ModuleDef::Adt(a) => Some(ItemKey::Adt(a)),
-            hir::ModuleDef::Trait(t) => Some(ItemKey::Trait(t)),
-            hir::ModuleDef::Function(f) => Some(ItemKey::Function(f)),
-            hir::ModuleDef::Macro(m) => Some(ItemKey::Macro(m)),
-            _ => None,
-        })
+        .filter_map(module_def_key)
         .collect::<Vec<_>>();
     found.dedup();
     match found.as_slice() {

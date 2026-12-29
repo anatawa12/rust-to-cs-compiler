@@ -9,16 +9,20 @@
 //! ```text
 //! d.m_IsBool() ? W.m_VisitBool(v, d.m_TakeBool())
 //! : d.m_IsString() ? W.m_VisitStr(v, d.m_TakeStr())
-//! : Err(d.m_Invalid(v))
+//! : Err(d.m_Invalid("a boolean or a string"))
 //! ```
 //!
 //! `deserialize_option`, `deserialize_newtype_struct`, `deserialize_enum` and
 //! `deserialize_ignored_any` read the value differently, and are called as they are. Unlike
 //! `deserialize_any`, the elements that `visit_seq` or `visit_map` leaves are not an error.
+//!
+//! The error of another kind has the text that `expecting` of the visitor writes, read from its
+//! source, or the type of the value for one that is not a literal.
 
 use crate::codegen::CodeGenerator;
 use crate::codegen::output::Code;
 use crate::codegen::witness::WitnessGoal;
+use hir::HirDisplay;
 use ra_internal::{TraitSelection, select_trait_impl};
 
 /// The tests of the kinds: the methods of `Visitor` that take the value, the first that the impl
@@ -49,7 +53,7 @@ const METHODS: &[&str] = &[
 pub struct DirectVisit {
     /// The type of the witness of the visitor.
     witness: String,
-    /// The visitor as `&dyn Expected`: the type to make with it.
+    /// What the visitor expects, for the error.
     expected: String,
     /// The method of the visitor, the test of the kind, and the function that takes the value.
     visits: Vec<(String, &'static str, &'static str)>,
@@ -63,7 +67,7 @@ impl DirectVisit {
             let value = if take.is_empty() { String::new() } else { format!(", r2cs_d.{take}()") };
             code += &format!("r2cs_d.{is}() ? default({}).{method}(r2cs_v{value}) : ", self.witness);
         }
-        code += &format!("{result}.v_Err.ctor(r2cs_d.m_Invalid(new {}(r2cs_v)))", self.expected);
+        code += &format!("{result}.v_Err.ctor(r2cs_d.m_Invalid(\"{}\"))", crate::codegen::body::escape_cs(&self.expected));
         code!("((", deserializer, ") switch { var r2cs_d => (", visitor, ") switch { var r2cs_v => ", code, " } })")
     }
 }
@@ -113,16 +117,27 @@ impl<'db> CodeGenerator<'db> {
                 visits.push((self.function_name(method), *is, *take));
             }
         }
-        let expected = in_de("Expected")?;
-        Some(DirectVisit {
-            witness: self.witness_call_type_cs(&goal),
-            expected: format!(
-                "{}.Of<{}, {}>",
-                self.dyn_witness_iface_cs(expected, vec![]),
-                self.rust_type_to_cs(&visitor),
-                self.witness_cs(&WitnessGoal::new(expected, vec![visitor.clone()])),
-            ),
-            visits,
+        Some(DirectVisit { witness: self.witness_call_type_cs(&goal), expected: self.expecting(impl_), visits })
+    }
+
+    /// The text of the literal that `expecting` of the `Visitor` impl writes, or the type of its
+    /// value.
+    fn expecting(&self, impl_: hir::Impl) -> String {
+        let db = self.db;
+        let text = (impl_.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .find(|f| f.name(db).as_str() == "expecting")
+            .and_then(|f| hir::HasSource::source(f, db))
+            .and_then(|source| super::serde_identifier::expecting_text(source.value.body()?))
+            .filter(|text| !text.contains('{'));
+        text.unwrap_or_else(|| {
+            (impl_.items(db).into_iter())
+                .find_map(|item| match item {
+                    hir::AssocItem::TypeAlias(alias) if alias.name(db).as_str() == "Value" => Some(alias.ty(db)),
+                    _ => None,
+                })
+                .map(|ty| ty.display(db, hir::DisplayTarget::from_crate(db, self.krate.into())).to_string())
+                .unwrap_or_default()
         })
     }
 }

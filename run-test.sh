@@ -45,7 +45,13 @@ mkdir -p dotnet/r2CsRuntime/Url dotnet/r2CsRuntime/Uuid dotnet/r2CsRuntime/Tokio
 transpile exstd/exurl exurl dotnet/r2CsRuntime/Url/Generated.cs
 transpile exstd/exuuid exuuid dotnet/r2CsRuntime/Uuid/Generated.cs
 transpile exstd/extokio extokio dotnet/r2CsRuntime/Tokio/Generated.cs
-transpile exstd/r2cs_serde r2cs_serde dotnet/r2CsRuntime/R2csSerde/Generated.cs
+# the functions for the expansions of serde_derive, which are not transpiled with `--serde-json`
+mkdir -p dotnet/r2CsRuntime/R2csSerde
+if [ ${#serde_json_args[@]} = 0 ]; then
+  transpile exstd/r2cs_serde r2cs_serde dotnet/r2CsRuntime/R2csSerde/Generated.cs
+else
+  : > dotnet/r2CsRuntime/R2csSerde/Generated.cs
+fi
 # vrc-get-vpm and its dependencies are transpiled in vrc-get-ws, with the versions of vrc-get's lock
 cp vrc-get/Cargo.lock vrc-get-ws/Cargo.lock
 # the real serde_core (the traits and the impls of serde; the items the runtime cannot have are
@@ -58,9 +64,14 @@ transpile ./vrc-get-ws/Cargo.toml serde_json dotnet/r2CsRuntime/SerdeJson/Genera
 # the real serde (the facade, with the helpers of serde_derive's expansions), of the version
 # vrc-get-vpm uses
 transpile ./vrc-get-ws/Cargo.toml serde dotnet/r2CsRuntime/Serde/Generated.cs
-# the JSON reader that serde reads with when its input traits are fixed (see above)
+# the JSON reader that serde reads with when its input traits are fixed (see above; an empty file
+# tells the C# build that it is not, see dotnet/Directory.Build.targets)
 mkdir -p dotnet/r2CsRuntime/R2csJson
-transpile ./vrc-get-ws/Cargo.toml r2cs_json dotnet/r2CsRuntime/R2csJson/Generated.cs
+if [ ${#serde_json_args[@]} = 0 ]; then
+  : > dotnet/r2CsRuntime/R2csJson/Generated.cs
+else
+  transpile ./vrc-get-ws/Cargo.toml r2cs_json dotnet/r2CsRuntime/R2csJson/Generated.cs
+fi
 # the real equivalent (indexmap's key lookup trait)
 mkdir -p dotnet/r2CsRuntime/Equivalent
 transpile ./vrc-get-ws/Cargo.toml equivalent dotnet/r2CsRuntime/Equivalent/Generated.cs

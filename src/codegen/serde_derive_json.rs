@@ -14,11 +14,11 @@
 //! `default` function that takes another type parameter than the deserializer and the value) is
 //! reported as `r2cs_unsupported_serde_derive`, not transpiled from the expansion: that would bring
 //! back the visitor and the identifiers, much larger.
+//! The names are C# strings, as the keys of the object are (`r2cs_json::Name`).
 //! The differences from serde_derive: the fields are read in the order of the struct, not of the
 //! object (the first error is of the first field), a missing field with `deserialize_with`
-//! (without `default`) is given to the function as a missing field, and a duplicate field is an
-//! error of the deserializer of the field (a `deserialize_with` function that ignores errors
-//! ignores it too).
+//! (without `default`) is given to the function as a missing field, an unknown field is an error
+//! (`deny_unknown_fields`) after those of the fields, and a duplicate field is not an error.
 
 use crate::codegen::CodeGenerator;
 use crate::codegen::constructable::{Constructable, ConstructableDef};
@@ -59,11 +59,11 @@ struct VariantPlan {
 }
 
 enum Shape {
-    Named { name: String, fields: Vec<FieldPlan>, deny_unknown: bool },
+    Named { fields: Vec<FieldPlan>, deny_unknown: bool },
     /// A struct of one field, read as the field (serde's newtype struct).
     Newtype { with: Option<hir::Function> },
     /// A tuple struct of more than one field, read from an array.
-    Tuple { name: String },
+    Tuple,
     /// An externally tagged enum. `other` is the variant of the unknown names.
     Enum { variants: Vec<VariantPlan>, other: Option<u32> },
 }
@@ -255,16 +255,14 @@ impl<'db> CodeGenerator<'db> {
         let db = self.db;
         let sema = hir::Semantics::new_dyn(db);
         let source = sema.source(s).ok_or("a struct without source")?;
-        let mut name = s.name(db).as_str().to_string();
         let mut rename_all = None;
         let mut deny_unknown = false;
         for (key, value) in items_of(source.value.attrs(), "the struct")? {
             match (key.as_str(), &value) {
-                ("rename", Some(value)) => name = value.clone(),
                 ("rename_all", Some(value)) => rename_all = Some(value.clone()),
                 ("deny_unknown_fields", None) => deny_unknown = true,
-                // of the serialization
-                ("into", Some(_)) => {}
+                // the name is not in the errors, and `into` is of the serialization
+                ("rename" | "into", Some(_)) => {}
                 _ => return Err(unsupported_attr(&key, &value, "a struct")),
             }
         }
@@ -315,7 +313,7 @@ impl<'db> CodeGenerator<'db> {
             }
             return Ok(match fields.len() {
                 1 => Shape::Newtype { with },
-                _ => Shape::Tuple { name },
+                _ => Shape::Tuple,
             });
         }
         if s.kind(db) != hir::StructKind::Record {
@@ -360,7 +358,7 @@ impl<'db> CodeGenerator<'db> {
         if (flatten.first()).is_some_and(|plan| plan.with.is_some() || plan.default.is_some() || deny_unknown) {
             return Err("a `flatten` field with `default` or `deserialize_with`, or with `deny_unknown_fields`".to_string());
         }
-        Ok(Shape::Named { name, fields: plans, deny_unknown })
+        Ok(Shape::Named { fields: plans, deny_unknown })
     }
 
     fn enum_plan(&self, e: hir::Enum) -> Result<Shape, Unsupported> {
@@ -515,7 +513,7 @@ impl<'db> CodeGenerator<'db> {
             ),
         };
         let err = format!("return {result}.v_Err.ctor(l_e);");
-        let literals = |names: &mut dyn Iterator<Item = &String>| names.map(|n| self.string_literal(n)).collect::<Vec<_>>().join(", ");
+        let literal = |name: &str| format!("\"{}\"", crate::codegen::body::escape_cs(name));
         match shape {
             Shape::Newtype { with } => {
                 let hir::Adt::Struct(s) = adt else { unreachable!() };
@@ -530,15 +528,14 @@ impl<'db> CodeGenerator<'db> {
                 out.wln(format!("return {result}.v_Ok.ctor({self_cs}.ctor(l_v));"));
                 out.close_brace();
             }
-            Shape::Tuple { name } => {
+            Shape::Tuple => {
                 let hir::Adt::Struct(s) = adt else { unreachable!() };
                 let fields = s.fields(db);
                 self.emit_function_signature(out, f, "", cs_type, None);
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Elements({}, (nuint){}), out var l_elements, out var l_e)) {err}",
-                    self.string_literal(&name),
+                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Elements((nuint){}), out var l_elements, out var l_e)) {err}",
                     fields.len()
                 ));
                 let mut args = Vec::new();
@@ -553,21 +550,14 @@ impl<'db> CodeGenerator<'db> {
                 out.close_brace();
             }
             Shape::Enum { variants, other } => {
-                let names = literals(&mut variants.iter().flat_map(|v| &v.names));
-                let indexes = (variants.iter().enumerate())
-                    .flat_map(|(i, v)| v.names.iter().map(move |_| format!("{i}u")))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                out.wln(format!("private static readonly Slice<RustStr> s_names = new RustStr[] {{ {names} }};"));
-                out.wln(format!("private static readonly Slice<uint> s_indexes = new uint[] {{ {indexes} }};"));
                 self.emit_function_signature(out, f, "", cs_type, None);
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Variant(s_names, s_indexes, {}u), out var l_variant, out var l_e)) {err}",
-                    other.unwrap_or(u32::MAX)
+                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Variant(), out var l_variant, out var l_e)) {err}"
                 ));
-                out.wln("switch (l_variant.m_Index())");
+                out.wln("switch (l_variant.m_Name())");
+                let mut seen = std::collections::HashSet::new();
                 out.open_brace();
                 for (i, plan) in variants.iter().enumerate() {
                     // a skipped variant is not read, but is `other`
@@ -575,7 +565,12 @@ impl<'db> CodeGenerator<'db> {
                         continue;
                     }
                     let name = self.constructable_name_cs(&Constructable::new(ConstructableDef::EnumVariant(plan.variant), vec![]));
-                    out.wln(format!("case {i}:"));
+                    for name in plan.names.iter().filter(|name| seen.insert(name.as_str())) {
+                        out.wln(format!("case {}:", literal(name)));
+                    }
+                    if other == Some(i as u32) {
+                        out.wln("default:");
+                    }
                     out.open_brace();
                     if plan.newtype {
                         out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_variant.m_Value(), out var l_d, out l_e)) {err}"));
@@ -590,33 +585,23 @@ impl<'db> CodeGenerator<'db> {
                     }
                     out.close_brace();
                 }
-                out.wln("default:");
-                out.indent();
-                out.wln("throw new PanicException(\"internal error: entered unreachable code\");");
-                out.dedent();
+                if other.is_none() {
+                    out.wln("default:");
+                    out.indent();
+                    out.wln(format!("return {result}.v_Err.ctor(l_variant.m_Unknown());"));
+                    out.dedent();
+                }
                 out.close_brace();
                 out.close_brace();
             }
-            Shape::Named { name, fields, deny_unknown } => {
+            Shape::Named { fields, deny_unknown } => {
                 let hir::Adt::Struct(_) = adt else { unreachable!() };
-                for (i, plan) in fields.iter().enumerate().filter(|(_, plan)| !plan.names.is_empty() && !plan.flatten) {
-                    let names = literals(&mut plan.names.iter());
-                    out.wln(format!("private static readonly Slice<RustStr> s_names_{i} = new RustStr[] {{ {names} }};"));
-                }
-                if deny_unknown {
-                    let all = literals(&mut fields.iter().flat_map(|plan| &plan.names));
-                    out.wln(format!("private static readonly Slice<RustStr> s_names = new RustStr[] {{ {all} }};"));
-                }
                 self.emit_function_signature(out, f, "", cs_type, None);
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Fields({}), out var l_fields, out var l_e)) {err}",
-                    self.string_literal(&name)
+                    "if (!r2CsRuntime.TryHelper.Unwrap({deserializer}.m_Fields(), out var l_fields, out var l_e)) {err}"
                 ));
-                if deny_unknown {
-                    out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_fields.m_DenyUnknown(s_names), out _, out l_e)) {err}"));
-                }
                 let mut inits = Vec::new();
                 let order = (fields.iter().enumerate()).filter(|(_, plan)| !plan.flatten).chain(fields.iter().enumerate().filter(|(_, plan)| plan.flatten));
                 for (i, plan) in order {
@@ -628,9 +613,13 @@ impl<'db> CodeGenerator<'db> {
                         }
                         DefaultValue::Function(f) => format!("{}()", self.generic_function_cs(*f, &ty).unwrap()),
                     });
+                    let name = plan.names.first().map(|name| literal(name)).unwrap_or_default();
+                    for alias in plan.names.iter().skip(1) {
+                        out.wln(format!("l_fields.m_Alias({name}, {});", literal(alias)));
+                    }
                     let value = match plan.flatten {
                         true => read(&ty, None, "l_fields.m_Rest()"),
-                        false => read(&ty, plan.with, &format!("l_fields.m_Value(s_names_{i})")),
+                        false => read(&ty, plan.with, &format!("l_fields.m_Value({name})")),
                     };
                     match default {
                         _ if plan.flatten || (!plan.names.is_empty() && plan.default.is_none()) => {
@@ -641,12 +630,15 @@ impl<'db> CodeGenerator<'db> {
                         }
                         Some(default) => {
                             out.wln(format!("{ty_cs} l_v{i};"));
-                            out.wln(format!("if (!l_fields.m_Contains(s_names_{i})) l_v{i} = {default};"));
+                            out.wln(format!("if (!l_fields.m_Contains({name})) l_v{i} = {default};"));
                             out.wln(format!("else if (!r2CsRuntime.TryHelper.Unwrap({value}, out l_v{i}, out l_e)) {err}"));
                         }
                         None => unreachable!(),
                     }
                     inits.push(format!("{} = l_v{i}", self.field_name(&plan.field)));
+                }
+                if deny_unknown {
+                    out.wln(format!("if (!r2CsRuntime.TryHelper.Unwrap(l_fields.m_DenyUnknown(), out _, out l_e)) {err}"));
                 }
                 out.wln(format!("return {result}.v_Ok.ctor(new {self_cs}() {{ {} }});", inits.join(", ")));
                 out.close_brace();

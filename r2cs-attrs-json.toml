@@ -5,13 +5,11 @@
 # that use serde_json's serializer call it.
 
 [serde_core]
-# the messages of the unexpected values, without the formats (a float is written without `.0`)
-"de::{impl Display for Unexpected}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str({self} switch {{ crt_SerdeCore.mod_De.s_Unexpected.v_Bool x => \"boolean `\" + (x.f_0 ? \"true\" : \"false\") + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Unsigned x => \"integer `\" + x.f_0 + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Signed x => \"integer `\" + x.f_0 + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Float x => \"floating point `\" + r2CsRuntime.FmtHelper.Display<double, crt_Core.mod_Fmt.mod_Float.Impl_Core_Fmt_Display_for_f64>(x.f_0) + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Char x => \"character `\" + r2CsRuntime.FmtHelper.Display<Rune, crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_char>(x.f_0) + \"`\", crt_SerdeCore.mod_De.s_Unexpected.v_Str x => \"string \" + r2CsRuntime.FmtHelper.Debug<RustStr, crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_str>(x.f_0), crt_SerdeCore.mod_De.s_Unexpected.v_Other x => x.f_0.ToString(), crt_SerdeCore.mod_De.s_Unexpected.v_Bytes => \"byte array\", crt_SerdeCore.mod_De.s_Unexpected.v_Unit => \"unit value\", crt_SerdeCore.mod_De.s_Unexpected.v_Option => \"Option value\", crt_SerdeCore.mod_De.s_Unexpected.v_NewtypeStruct => \"newtype struct\", crt_SerdeCore.mod_De.s_Unexpected.v_Seq => \"sequence\", crt_SerdeCore.mod_De.s_Unexpected.v_Map => \"map\", crt_SerdeCore.mod_De.s_Unexpected.v_Enum => \"enum\", crt_SerdeCore.mod_De.s_Unexpected.v_UnitVariant => \"unit variant\", crt_SerdeCore.mod_De.s_Unexpected.v_NewtypeVariant => \"newtype variant\", crt_SerdeCore.mod_De.s_Unexpected.v_TupleVariant => \"tuple variant\", crt_SerdeCore.mod_De.s_Unexpected.v_StructVariant => \"struct variant\", _ => throw null! }}))"']
 "de::Deserializer" = ['r2cs_fixed = "r2cs_json::Deserializer"']
 "de::MapAccess" = ['r2cs_fixed = "r2cs_json::MapAccess"']
 "de::SeqAccess" = ['r2cs_fixed = "r2cs_json::SeqAccess"']
-"de::EnumAccess" = ['r2cs_fixed = "r2cs_json::EnumAccess"']
-"de::VariantAccess" = ['r2cs_fixed = "r2cs_json::VariantAccess"']
+"de::EnumAccess" = ['r2cs_fixed = "r2cs_json::Variant"']
+"de::VariantAccess" = ['r2cs_fixed = "r2cs_json::Variant"']
 "de::Error" = ['r2cs_fixed = "serde_json::error::Error"']
 "ser::Serializer" = ['r2cs_fixed = "r2cs_json::ser::Serializer"']
 "ser::SerializeSeq" = ['r2cs_fixed = "r2cs_json::ser::Seq"']
@@ -39,65 +37,84 @@
 "de::impls::{impl Deserialize for Box<str>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadStr()"']
 "de::impls::{impl Deserialize for Option<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadOption<P_T, W_T_Deserialize_T>()"']
 "de::impls::{impl Deserialize for Vec<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadVec<P_T, W_T_Deserialize_T>()"']
-"de::ignored_any::{impl Deserialize for IgnoredAny}::deserialize" = ['r2cs_cs = "crt_Core.mod_Result.s_Result<crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny, crt_SerdeJson.mod_Error.s_Error>.v_Ok.ctor(crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny.instance)"']
+"de::ignored_any::{impl Deserialize for IgnoredAny}::deserialize" = ['r2cs_cs = "crt_Core.mod_Result.s_Result<crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny, Anatawa12.SimpleJson.JsonException>.v_Ok.ctor(crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny.instance)"']
 
 [serde_json]
-"value::Value" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
-"map::Map" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfMap({})"']
-"de::Deserializer" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfSlice({}.f_read.f_slice)"']
-# read by `from_slice` and `from_str` (below) without it
-"de::from_trait" = ["r2cs_skip"]
-"de::{impl Deserializer<R>}::do_deserialize_i128" = ["r2cs_skip"]
-"de::{impl Deserializer<R>}::do_deserialize_u128" = ["r2cs_skip"]
+# only what is named here: the values are those of SimpleJson (`dotnet/r2CsRuntime/SimpleJson`), and
+# r2cs_json reads and writes them
+"*" = ["r2cs_skip"]
+# null, `bool`, `long`, `double`, `string`, `List<object>` or `JsonObj` (the variants without a type
+# here are not of that of Rust, so they cannot be matched)
+"value::Value" = ['r2cs_cs_type = "object"', 'r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
+"value::Value::Null" = ['r2cs_cs = "null!"', 'r2cs_cs_type = "null"']
+"value::Value::Bool" = ['r2cs_cs = "{0}"', 'r2cs_cs_type = "bool"']
+"value::Value::String" = ['r2cs_cs = "{0}.ToString()"']
+"value::Value::Object" = ['r2cs_cs = "{0}"', 'r2cs_cs_type = "Anatawa12.SimpleJson.JsonObj"']
+"value::{impl Value}::as_object" = ['r2cs_cs = "{self} is Anatawa12.SimpleJson.JsonObj r2cs_v ? crt_Core.mod_Option.s_Option<Anatawa12.SimpleJson.JsonObj>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<Anatawa12.SimpleJson.JsonObj>.v_None.instance"']
+"value::{impl Value}::as_object_mut" = ['r2cs_cs = "{self} is Anatawa12.SimpleJson.JsonObj r2cs_v ? crt_Core.mod_Option.s_Option<Anatawa12.SimpleJson.JsonObj>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<Anatawa12.SimpleJson.JsonObj>.v_None.instance"']
+"value::{impl Value}::as_bool" = ['r2cs_cs = "{self} is bool r2cs_v ? crt_Core.mod_Option.s_Option<bool>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<bool>.v_None.instance"']
+"value::{impl Value}::as_i64" = ['r2cs_cs = "{self} is long r2cs_v ? crt_Core.mod_Option.s_Option<long>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<long>.v_None.instance"']
+"value::{impl Value}::as_u64" = ['r2cs_cs = "{self} is long and >= 0 ? crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor((ulong)(long){self}) : crt_Core.mod_Option.s_Option<ulong>.v_None.instance"']
+"value::{impl Value}::as_f64" = ['r2cs_cs = "{self} is long or double ? crt_Core.mod_Option.s_Option<double>.v_Some.ctor({self} is long r2cs_v ? r2cs_v : (double){self}) : crt_Core.mod_Option.s_Option<double>.v_None.instance"']
+"value::{impl Value}::as_str" = ['r2cs_cs = "{self} is string r2cs_v ? crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(r2CsRuntime.Helpers.Str(r2cs_v)) : crt_Core.mod_Option.s_Option<RustStr>.v_None.instance"']
+"value::{impl Value}::is_null" = ['r2cs_cs = "{self} == null"']
+"value::{impl Default for Value}::default" = ['r2cs_cs = "null!"']
+"value::{impl Clone for Value}::clone" = ['r2cs_cs = "Anatawa12.SimpleJson.JsonValue.Clone({self})"']
+"value::{impl PartialEq<Value> for Value}::eq" = ['r2cs_cs = "Anatawa12.SimpleJson.JsonValue.Same({self}, {other})"']
+"value::{impl Debug for Value}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {formatter})"']
+"value::{impl Display for Value}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {f})"']
+"value::from::{impl From<bool> for Value}::from" = ['r2cs_cs = "{f}"']
+"value::from::{impl From<String> for Value}::from" = ['r2cs_cs = "{f}.ToString()"']
+"value::from::{impl From<&str> for Value}::from" = ['r2cs_cs = "{f}.ToString()"']
+"value::from::{impl From<Map<String, Value>> for Value}::from" = ['r2cs_cs = "{f}"']
+"value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadValue()"']
+"value::ser::{impl Serialize for Value}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeValue({self}, {serializer})"']
+"value::to_value" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToValue<P_T, W_T_Serialize>({value})"']
+"value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_DeserializeOwned>(crt_R2csJson.s_Deserializer.m_OfValue({value}))"']
+"map::Map" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonObj"', 'r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
+"map::{impl Map<String, Value>}::new" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonObj()"']
+"map::{impl Map<String, Value>}::len" = ['r2cs_cs = "(nuint){self}.Count"']
+"map::{impl Map<String, Value>}::is_empty" = ['r2cs_cs = "{self}.Count == 0"']
+"map::{impl Map<String, Value>}::contains_key" = ['r2cs_cs = "{self}.TryGet({key}!.ToString()!, out _)"']
+"map::{impl Map<String, Value>}::get" = ['r2cs_cs = "{self}.TryGet({key}!.ToString()!, out var r2cs_v) ? crt_Core.mod_Option.s_Option<object>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<object>.v_None.instance"']
+"map::{impl Map<String, Value>}::get_mut" = ['r2cs_cs = "{self}.TryGet({key}!.ToString()!, out var r2cs_v) ? crt_Core.mod_Option.s_Option<object>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<object>.v_None.instance"']
+"map::{impl Map<String, Value>}::insert" = ['r2cs_cs = "{self}.Put({k}.ToString(), {v}, out var r2cs_v) ? crt_Core.mod_Option.s_Option<object>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<object>.v_None.instance"']
+"map::{impl Map<String, Value>}::remove" = ['r2cs_cs = "{self}.Remove({key}!.ToString()!, out var r2cs_v) ? crt_Core.mod_Option.s_Option<object>.v_Some.ctor(r2cs_v) : crt_Core.mod_Option.s_Option<object>.v_None.instance"']
+"map::{impl Map<String, Value>}::entry" = ['r2cs_cs = "({self}, default(W_S_Into_String).m_Into({key}).ToString())"']
+# the object and the key
+"map::Entry" = ['r2cs_cs_type = "(Anatawa12.SimpleJson.JsonObj, string)"']
+"map::{impl Entry}::or_insert_with" = ['r2cs_cs = "{self}.Item1.GetOrPut({self}.Item2, {default})"']
+"map::{impl Default for Map<String, Value>}::default" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonObj()"']
+"map::{impl Clone for Map<String, Value>}::clone_from" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"map::{impl Clone for Map<String, Value>}::clone" = ['r2cs_cs = "(Anatawa12.SimpleJson.JsonObj)Anatawa12.SimpleJson.JsonValue.Clone({self})"']
+"map::{impl PartialEq<Map<String, Value>> for Map<String, Value>}::eq" = ['r2cs_cs = "Anatawa12.SimpleJson.JsonValue.Same({self}, {other})"']
+"map::{impl Debug for Map<String, Value>}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {formatter})"']
+"map::{impl Deserialize for Map<String, Value>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadMap()"']
+"map::{impl Serialize for Map<String, Value>}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeMap({self}, {serializer})"']
+# the errors have only a message, so all are data errors (`InvalidData` in io)
+"error::Error" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonException"']
+"error::Category" = []
+"error::{impl Error}::classify" = ['r2cs_cs = "crt_SerdeJson.mod_Error.s_Category.v_Data.instance"']
+"error::{impl From<Error> for io::Error}::from" = ['r2cs_cs = "crt_R2csJson.m_IntoIoError({j})"']
+"error::{impl Error for Error}::source" = ['r2cs_cs = "crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance"']
+"error::{impl Display for Error}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str({self}.Message))"']
+"error::{impl Debug for Error}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str({self}.Message))"']
+"error::{impl de::Error for Error}::custom" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonException(r2CsRuntime.FmtHelper.Display<P_T, W_T_Display>({msg}))"']
+"error::{impl ser::Error for Error}::custom" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonException(r2CsRuntime.FmtHelper.Display<P_T, W_T_Display>({msg}))"']
+"error::{impl de::Error for Error}::invalid_type" = ['r2cs_cs = "crt_R2csJson.m_Unexpected({exp})"']
+"error::{impl de::Error for Error}::invalid_value" = ['r2cs_cs = "crt_R2csJson.m_Unexpected({exp})"']
+# the deserializer is made as that of r2cs_json (its `from_slice`)
+"de::Deserializer" = ['r2cs_fixed = "r2cs_json::Deserializer"']
 "de::from_slice" = ['r2cs_cs = "crt_R2csJson.m_FromSlice<P_T, W_T_Deserialize_T>({v})"']
 "de::from_str" = ['r2cs_cs = "crt_R2csJson.m_FromStr<P_T, W_T_Deserialize_T>({s})"']
-# the writer of r2cs_json in place of serde_json's serializer
 "ser::to_string" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToString<P_T, W_T_Serialize>({value})"']
 "ser::to_string_pretty" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToStringPretty<P_T, W_T_Serialize>({value})"']
 "ser::to_vec" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVec<P_T, W_T_Serialize>({value})"']
 "ser::to_vec_pretty" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVecPretty<P_T, W_T_Serialize>({value})"']
-"value::to_value" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToValue<P_T, W_T_Serialize>({value})"']
-# serialize with serde_json's serializer of a writer
-"ser::to_writer" = ["r2cs_skip"]
-"ser::to_writer_pretty" = ["r2cs_skip"]
-"value::{impl Display for Value}::fmt" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_FmtValue({self}, {f})"']
-# the errors: r2cs_json's parser gives the message of a syntax error but of an EOF (see its
-# `syntax_error`), so the formats and the categories of the other codes are not needed; the errors
-# of the values are made by r2cs_json, not read back from a message with a position
-"error::{impl Display for ErrorCode}::fmt" = ['r2cs_cs = "{self} switch {{ crt_SerdeJson.mod_Error.s_ErrorCode.v_Message m => {f}.m_WriteStr(m.f_0), crt_SerdeJson.mod_Error.s_ErrorCode.v_Io io => default(crt_Core.mod_Io.mod_Error.Impl_Core_Fmt_Display_for_Error).m_Fmt(io.f_0, {f}), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingList => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a list\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingObject => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing an object\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingString => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a string\")), crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingValue => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"EOF while parsing a value\")), var code => {f}.m_WriteStr(r2CsRuntime.Helpers.Str(code.GetType().Name)) }}"']
-"error::{impl Error}::classify" = ['r2cs_cs = "{self}.f_err.f_code switch {{ crt_SerdeJson.mod_Error.s_ErrorCode.v_Message => {self}.f_err.f_line == 0 ? crt_SerdeJson.mod_Error.s_Category.v_Data.instance : crt_SerdeJson.mod_Error.s_Category.v_Syntax.instance, crt_SerdeJson.mod_Error.s_ErrorCode.v_Io => crt_SerdeJson.mod_Error.s_Category.v_Io.instance, crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingList or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingObject or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingString or crt_SerdeJson.mod_Error.s_ErrorCode.v_EofWhileParsingValue => crt_SerdeJson.mod_Error.s_Category.v_Eof.instance, _ => crt_SerdeJson.mod_Error.s_Category.v_Syntax.instance }}"']
-"error::make_error" = ['r2cs_cs = "crt_SerdeJson.mod_Error.s_Error.m_Syntax(crt_SerdeJson.mod_Error.s_ErrorCode.v_Message.ctor({msg}.m_AsStr()), 0, 0)"']
-# the numbers are not changed in place, so a clone is the same value; the formats without itoa
-# and zmij's buffers
-"number::{impl Clone for N}::clone" = ['r2cs_cs = "{self}"']
-"number::{impl Clone for Number}::clone" = ['r2cs_cs = "{self}"']
-"number::{impl Display for Number}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str({self}.f_n switch {{ crt_SerdeJson.mod_Number.s_N.v_PosInt x => x.f_0.ToString(), crt_SerdeJson.mod_Number.s_N.v_NegInt x => x.f_0.ToString(System.Globalization.CultureInfo.InvariantCulture), crt_SerdeJson.mod_Number.s_N.v_Float x => VrcGetVpm.DebugHelper.Float(x.f_0, x.f_0.ToString(\"R\", System.Globalization.CultureInfo.InvariantCulture)), _ => throw null! }}))"']
-# the formats of the errors as string concatenation
-"error::{impl Display for ErrorImpl}::fmt" = ['r2cs_cs = "{self}.f_line == 0 ? default(crt_SerdeJson.mod_Error.Impl_Core_Fmt_Display_for_ErrorCode).m_Fmt({self}.f_code, {f}) : {f}.m_WriteStr(r2CsRuntime.Helpers.Str(r2CsRuntime.FmtHelper.Display<crt_SerdeJson.mod_Error.s_ErrorCode, crt_SerdeJson.mod_Error.Impl_Core_Fmt_Display_for_ErrorCode>({self}.f_code) + \" at line \" + {self}.f_line + \" column \" + {self}.f_column))"']
-"error::{impl Debug for Error}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Error(\" + r2CsRuntime.FmtHelper.Debug<RustStr, crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_str>(r2CsRuntime.Helpers.Str(r2CsRuntime.FmtHelper.Display<crt_SerdeJson.mod_Error.s_ErrorCode, crt_SerdeJson.mod_Error.Impl_Core_Fmt_Display_for_ErrorCode>({self}.f_err.f_code))) + \", line: \" + {self}.f_err.f_line + \", column: \" + {self}.f_err.f_column + \")\"))"']
-"error::{impl Display for JsonUnexpected}::fmt" = ['r2cs_cs = "{self}.f_0 is crt_SerdeCore.mod_De.s_Unexpected.v_Unit ? {formatter}.m_WriteStr(r2CsRuntime.Helpers.Str(\"null\")) : default(crt_SerdeCore.mod_De.Impl_Core_Fmt_Display_for_Unexpected).m_Fmt({self}.f_0, {formatter})"']
-# `Value` and `Map` from and to the JSON tree, without the visitor and the serialization of the parts
-"value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonValue()"']
-"map::{impl Deserialize for Map<String, Value>}::deserialize" = ['r2cs_cs = "{deserializer}.m_IntoJsonMap()"']
-"value::ser::{impl Serialize for Value}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeValue({self}, {serializer})"']
-"map::{impl Serialize for Map<String, Value>}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeMap({self}, {serializer})"']
-# the visits of the deserializers of `Value`, which are left out
-"value::de::visit_array" = ["r2cs_skip"]
-"value::de::visit_array_ref" = ["r2cs_skip"]
 
 [serde_value]
-# the rest, which makes and reads the values of the variants
-"de::ValueVisitor" = ["r2cs_skip"]
-"de::{impl Visitor for ValueVisitor}" = ["r2cs_skip"]
-"de::ValueDeserializer" = ["r2cs_skip"]
-"de::{impl ValueDeserializer<E>}" = ["r2cs_skip"]
-"de::{impl Deserializer for ValueDeserializer<E>}" = ["r2cs_skip"]
-"de::{impl IntoDeserializer for ValueDeserializer<E>}" = ["r2cs_skip"]
-"de::EnumDeserializer" = ["r2cs_skip"]
-"de::{impl EnumAccess for EnumDeserializer<E>}" = ["r2cs_skip"]
-"de::VariantDeserializer" = ["r2cs_skip"]
-"de::{impl VariantAccess for VariantDeserializer<E>}" = ["r2cs_skip"]
-"ser" = ["r2cs_skip"]
+# only `Value` and `DeserializerError`
+"*" = ["r2cs_skip"]
 # the value that vrc-get reads a manifest into, to read it again: the deserializer of it, which
 # is the parsed value already (the impls of `Value` are not emitted)
 "Value" = ['r2cs_fixed = "r2cs_json::Deserializer"']
@@ -107,55 +124,24 @@
 [serde]
 # the serializer of the flattened fields into the map of their struct
 "private::ser::FlatMapSerializer" = ['r2cs_to_fixed = "crt_R2csJson.mod_Ser.s_Serializer.m_Flat({}.f_0)"']
-# the deserializer of the flattened fields, which takes the entries of the others
-"private::de::FlatMapDeserializer" = ['r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfFlat({}.f_0)"']
-# the visits of the deserializers of the buffered values (`Content`), which are left out, and the
-# visitor of the internally tagged enums, which reads them
-"private::de::content::visit_content_seq" = ["r2cs_skip"]
-"private::de::content::visit_content_map" = ["r2cs_skip"]
-"private::de::content::visit_content_seq_ref" = ["r2cs_skip"]
-"private::de::content::visit_content_map_ref" = ["r2cs_skip"]
-"private::de::content::{impl Visitor for TaggedContentVisitor<T>}" = ["r2cs_skip"]
-# the deserializers of the identifiers of the buffered values (`Content`) of untagged enums
-"private::de::IdentifierDeserializer" = ["r2cs_skip"]
-"private::de::{impl IdentifierDeserializer for u64}" = ["r2cs_skip"]
-"private::de::{impl IdentifierDeserializer for &str}" = ["r2cs_skip"]
-"private::de::{impl IdentifierDeserializer for Borrowed<str>}" = ["r2cs_skip"]
-"private::de::{impl IdentifierDeserializer for &[u8]}" = ["r2cs_skip"]
-"private::de::{impl IdentifierDeserializer for Borrowed<[u8]>}" = ["r2cs_skip"]
 "private::ser::serialize_tagged_newtype" = ["r2cs_skip"]
-"private::de::missing_field" = ['r2cs_cs = "crt_R2csJson.m_MissingField<P_V, W_V_Deserialize_V>({field})"']
+# the buffers (`Content`) and the helpers of the expansions of `#[derive(Deserialize)]`, which the
+# transpiler writes itself
+"private::de" = ["r2cs_skip"]
 
 [serde_path_to_error]
-# its serializer, which wraps another
-"ser::serialize" = ["r2cs_skip"]
-"ser::{impl Serialize for TrackedValue<X>}" = ["r2cs_skip"]
-"ser::{impl Serialize for CaptureKey<T>}" = ["r2cs_skip"]
-# its wrappers of the visitors, which give its deserializers (left out) to them
-"de::{impl Visitor for Wrap<X>}" = ["r2cs_skip"]
-"de::{impl DeserializeSeed for CaptureKey<X>}" = ["r2cs_skip"]
-"de::{impl Visitor for CaptureKey<X>}" = ["r2cs_skip"]
-"de::{impl DeserializeSeed for TrackedSeed<X>}" = ["r2cs_skip"]
-# the path of the error is empty (TODO: the reader knows it): its formats, without those of the
-# segments, and the error is written as the original
-"path::{impl Display for Path}::fmt" = ['r2cs_cs = "{formatter}.m_WriteStr(r2CsRuntime.Helpers.Str(\".\"))"']
-"path::{impl Debug for Path}::fmt" = ['r2cs_cs = "{f}.m_WriteStr(r2CsRuntime.Helpers.Str(\"Path {{ segments: [] }}\"))"']
-"path::{impl Display for Segment}" = ["r2cs_skip"]
-"{impl Display for Error<E>}::fmt" = ['r2cs_cs = "default(W_E_Display).m_Fmt({self}.f_original, {f})"']
-"de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer}) switch {{ crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Ok {{ f_0: var ok }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Ok.ctor(ok), crt_Core.mod_Result.s_Result<P_T, crt_SerdeJson.mod_Error.s_Error>.v_Err {{ f_0: var err }} => crt_Core.mod_Result.s_Result<P_T, crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>>.v_Err.ctor(new crt_SerdePathToError.s_Error<crt_SerdeJson.mod_Error.s_Error>() {{ f_path = crt_SerdePathToError.s_Track.m_New().m_Path(), f_original = err }}), _ => throw null! }}"']
+# only `deserialize`, of the original error: the reader does not track the path (TODO: it knows it).
+# `inner` and `into_inner` are r2cs_json's `ErrorWithPath`
+"Error" = ['r2cs_fixed = "serde_json::error::Error"']
+"*" = ["r2cs_skip"]
+"de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer})"']
 
 [vrc_get_vpm]
 # `f.serialize_str(..)` of serde's serializer of a `Formatter`, which is left out: `Display` of `str`
 "version::identifier::{impl Debug for Identifier}::fmt" = ['r2cs_cs = "default(crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_str).m_Fmt({self}.m_AsStr(), {f})"']
+"utils::crlf_json_formatter::*" = ["r2cs_skip"]
 "utils::crlf_json_formatter::to_vec_pretty_os_eol" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVecPrettyOsEol<P_T, W_T_Serialize>({value})"']
-"utils::deup_deserializer::DedupForwarder" = ['r2cs_to_fixed = "({}).f_inner.m_Dedup()"']
-"utils::deup_deserializer::{impl DeserializeSeed for DedupForwarder<T>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl Deserializer for DedupForwarder<D>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl Visitor for DedupForwarder<V>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl SeqAccess for DedupForwarder<A>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl EnumAccess for DedupForwarder<A>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl VariantAccess for DedupForwarder<A>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl MapAccess for DedupMapAccess<A>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl DeserializeSeed for MapKeySeed<T>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl Deserializer for MapKeyDeserializer<T>}" = ["r2cs_skip"]
-"utils::deup_deserializer::{impl Visitor for MapKeyVisitor<T>}" = ["r2cs_skip"]
+"utils::deup_deserializer::DedupForwarder" = ['r2cs_to_fixed = "({}).f_inner"']
+"utils::deup_deserializer::{impl DedupForwarder<T>}" = []
+"utils::deup_deserializer::Meta" = []
+"utils::deup_deserializer::*" = ["r2cs_skip"]

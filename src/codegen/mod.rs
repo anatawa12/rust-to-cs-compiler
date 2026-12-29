@@ -292,7 +292,7 @@ impl<'db> CodeGenerator<'db> {
 
         // Emit the witness structs of the impls of witness traits
         for impl_ in module.impl_defs(db) {
-            if self.is_witness_impl(impl_) {
+            if self.is_witness_impl(impl_) && !impl_.trait_(db).is_some_and(|t| self.is_inherent_trait(t)) {
                 self.emit_witness_impl(out, impl_);
             }
         }
@@ -481,6 +481,12 @@ impl<'db> CodeGenerator<'db> {
     fn emit_witness_impl_inner(&self, out: &mut Code, impl_: Impl) {
         let db = self.db;
         if !should_emit(impl_, db) {
+            return;
+        }
+        // the impls of a skipped type (the derived ones have no path in r2cs-attrs.toml)
+        if (impl_.self_ty(db).as_adt())
+            .is_some_and(|adt| crate::codegen::item_exclusion::has_attr(adt, "r2cs_skip", db))
+        {
             return;
         }
         // an impl of a fixed trait for another type, which nothing can be given (see `fixed`)
@@ -846,15 +852,6 @@ impl<'db> CodeGenerator<'db> {
     fn emit_cs_type_adt(&self, out: &mut Code, adt: Adt, cs_type: &str, impls: &[Impl]) {
         let db = self.db;
         out.wln(format!("// {} is the C# type {cs_type}", adt.name(db).as_str()));
-        if !hir::GenericDef::from(adt).type_or_const_params(db).is_empty() {
-            crate::codegen::diagnostics::error(
-                "r2cs_unsupported_cs_type",
-                "`r2cs_cs_type` of an ADT with type parameters",
-                adt.name(db).as_str(),
-            );
-            out.wln("#error r2cs_unsupported_cs_type");
-            return;
-        }
         let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
         for &impl_ in impls {
             if impl_.trait_(db).is_some() {
@@ -868,6 +865,16 @@ impl<'db> CodeGenerator<'db> {
                 continue;
             }
             if !should_emit(impl_, db) {
+                continue;
+            }
+            if !hir::GenericDef::Impl(impl_).type_or_const_params(db).is_empty() {
+                // the C# type has no type arguments to give to the methods
+                crate::codegen::diagnostics::error(
+                    "r2cs_unsupported_cs_type",
+                    "an impl with type parameters for an ADT of `r2cs_cs_type`",
+                    adt.name(db).as_str(),
+                );
+                out.wln("#error r2cs_unsupported_cs_type");
                 continue;
             }
             for f in impl_.items(db).into_iter().filter_map(|item| item.as_function()) {

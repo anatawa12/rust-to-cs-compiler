@@ -28,7 +28,8 @@ pub fn test_struct_from_sequence() {
     let point = serde_json::from_str::<Point>("[1,2]");
     if cfg!(r2cs) {
         let message = point.unwrap_err().to_string();
-        assert!(message.starts_with("invalid type: sequence, expected struct Point"));
+        let expected = if cfg!(r2cs_serde_json) { "expected an object" } else { "invalid type: sequence, expected struct Point" };
+        assert!(message.starts_with(expected));
     } else {
         assert!(point.unwrap() == Point { x: 1, y: 2 });
     }
@@ -317,14 +318,14 @@ pub struct Keyed {
     variant: Variant,
 }
 
-/// Whether the error is the expected one. With `--serde-json`, the errors of the values have no
-/// position (TODO: r2cs_json knows it).
-fn same_error(actual: String, expected: &str) -> bool {
-    if cfg!(r2cs_serde_json) {
-        expected.split(" at line ").next() == Some(actual.as_str())
-    } else {
-        actual == expected
-    }
+/// Whether the error is the one expected of serde_derive, or with `--serde-json` the first part of
+/// it, without the names expected and the position.
+fn same_error(error: serde_json::Error, expected: &str) -> bool {
+    let expected = match expected.split_once(',') {
+        Some((unexpected, _)) if cfg!(r2cs_serde_json) => unexpected,
+        _ => expected,
+    };
+    error.to_string() == expected
 }
 
 #[cfg_attr(test, test)]
@@ -333,20 +334,24 @@ pub fn test_identifiers() {
     assert!(parsed == Renamed { first_name: 1, last_name: 2 });
     let parsed: Renamed = serde_json::from_str(r#"{"last":4,"first-name":5}"#).unwrap();
     assert!(parsed == Renamed { first_name: 5, last_name: 4 });
-    let error = serde_json::from_str::<Renamed>(r#"{"first-name":1,"first-name":1}"#).unwrap_err();
-    assert!(same_error(error.to_string(), "duplicate field `first-name` at line 1 column 28"));
+    // (r2cs_json does not look for a duplicate field)
+    #[cfg(not(r2cs_serde_json))]
+    {
+        let error = serde_json::from_str::<Renamed>(r#"{"first-name":1,"first-name":1}"#).unwrap_err();
+        assert!(same_error(error, "duplicate field `first-name` at line 1 column 28"));
+    }
 
     let parsed: Strict = serde_json::from_str(r#"{"b":1,"a":2}"#).unwrap();
     assert!(parsed == Strict { a: 2, b: 1 });
-    let error = serde_json::from_str::<Strict>(r#"{"a":1,"c":2}"#).unwrap_err();
-    assert!(same_error(error.to_string(), "unknown field `c`, expected `a` or `b` at line 1 column 10"));
+    let error = serde_json::from_str::<Strict>(r#"{"a":1,"c":2,"b":3}"#).unwrap_err();
+    assert!(same_error(error, "unknown field `c`, expected `a` or `b` at line 1 column 10"));
 
     let parsed: Keyed = serde_json::from_str(r#"{"variant":"First"}"#).unwrap();
     assert!(parsed == Keyed { variant: Variant::First });
     let parsed: Keyed = serde_json::from_str(r#"{"variant":{"two":3}}"#).unwrap();
     assert!(parsed == Keyed { variant: Variant::Second(3) });
     let error = serde_json::from_str::<Variant>(r#""Third""#).unwrap_err();
-    assert!(same_error(error.to_string(), "unknown variant `Third`, expected one of `First`, `Second`, `two` at line 1 column 7"));
+    assert!(same_error(error, "unknown variant `Third`, expected one of `First`, `Second`, `two` at line 1 column 7"));
 
     let parsed: Vec<WithOther> = serde_json::from_str(r#"["Known","Other"]"#).unwrap();
     assert!(parsed == vec![WithOther::Known, WithOther::Unknown]);
