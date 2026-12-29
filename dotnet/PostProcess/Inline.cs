@@ -513,8 +513,9 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         if (callee.DeclaringType != caller.DeclaringType)
             foreach (var clone in clones) Widen(clone.Operand);
 
-        // the calls in the inlined body are now in the caller
-        if (_sitesIn.Remove(callee, out var inner))
+        // the calls in the inlined body are now in the caller too (the callee, which may have more
+        // places to go to, keeps its own until it is removed)
+        if (_sitesIn.TryGetValue(callee, out var inner))
         {
             var cloneOf = new Dictionary<Instruction, Instruction>();
             for (var i = 0; i < clones.Count && i < originals.Count; i++)
@@ -522,9 +523,9 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
             if (!_sitesIn.TryGetValue(caller, out var callerSites)) _sitesIn[caller] = callerSites = [];
             foreach (var innerSite in inner)
             {
-                innerSite.Caller = caller;
-                innerSite.Instruction = cloneOf[innerSite.Instruction];
-                callerSites.Add(innerSite);
+                var copy = new Site(caller, cloneOf[innerSite.Instruction]);
+                callerSites.Add(copy);
+                _sites[Resolve((MethodReference)innerSite.Instruction.Operand)!].Add(copy);
             }
         }
         if (_sites.TryGetValue(callee, out var sites)) sites.Remove(site);
@@ -595,7 +596,10 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
     void Remove(MethodDefinition callee)
     {
         _sites.Remove(callee);
-        _sitesIn.Remove(callee);
+        if (_sitesIn.Remove(callee, out var inner))
+            foreach (var site in inner)
+                if (Resolve((MethodReference)site.Instruction.Operand) is { } called && _sites.TryGetValue(called, out var sites))
+                    sites.Remove(site);
         var type = callee.DeclaringType;
         // an accessor goes with its property when the property has no other accessor
         foreach (var property in type.Properties.ToList())
