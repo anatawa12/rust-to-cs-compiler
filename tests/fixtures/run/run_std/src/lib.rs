@@ -696,3 +696,45 @@ pub fn test_path_non_ascii() {
     assert!(text(path.strip_prefix("日本").ok()) == "𠮟る.テスト.zip");
     assert!(path.with_extension("é") == Path::new("日本/𠮟る.テスト.é"));
 }
+
+// the keys are compared by the components of the paths
+#[cfg_attr(test, test)]
+pub fn test_hash_map_path_keys() {
+    let mut map = std::collections::HashMap::<PathBuf, Vec<i32>>::new();
+    assert!(map.get(Path::new("a")).is_none());
+    assert!(map.remove(Path::new("a")).is_none());
+    map.insert(PathBuf::from("a/b"), vec![1]);
+    assert!(map.insert(PathBuf::from("a//b/"), vec![2]) == Some(vec![1]));
+    map.entry(PathBuf::from("a/./b")).or_default().push(5);
+    map.entry(PathBuf::from("c")).or_default().push(3);
+    assert!(map.len() == 2);
+    assert!(map.get(Path::new("a/b/")) == Some(&vec![2, 5]));
+    for value in map.values_mut() {
+        value.push(9);
+    }
+    assert!(map.remove(Path::new("a//b")) == Some(vec![2, 5, 9]));
+    assert!(!map.contains_key(Path::new("a/b")));
+    assert!(map.contains_key(Path::new("c/")));
+    let mut other = map.clone();
+    other.insert(PathBuf::from("d"), vec![4]);
+    assert!(map.len() == 1 && other.len() == 2);
+    map.clear();
+    assert!(!map.contains_key(Path::new("c")) && other.contains_key(Path::new("c")));
+}
+
+#[cfg_attr(test, test)]
+pub fn test_vec_deque() {
+    let mut queue: std::collections::VecDeque<i32> = [2, 3].into_iter().collect();
+    queue.push_front(1);
+    queue.push_back(4);
+    queue.extend([5, 6]);
+    assert!(queue.len() == 6 && queue.front() == Some(&1) && queue.back() == Some(&6));
+    assert!(queue.pop_front() == Some(1));
+    assert!(queue.pop_back() == Some(6));
+    queue.retain(|x| x % 2 == 1);
+    let mut iter = queue.iter();
+    assert!(iter.len() == 2 && iter.next_back() == Some(&5) && iter.next() == Some(&3));
+    assert!(queue.into_iter().collect::<Vec<_>>() == [3, 5]);
+    let mut empty = std::collections::VecDeque::<String>::new();
+    assert!(empty.pop_front().is_none() && empty.pop_back().is_none() && empty.is_empty());
+}

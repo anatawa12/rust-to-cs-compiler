@@ -100,6 +100,34 @@ public class IndexMapTest
         Assert.Null(Unwrap(map.m_Get<string, StrHash, StrEquivStr>("x")));
     }
 
+    [Fact]
+    public void IteratorsHaveLenAndNextBack()
+    {
+        var map = Sample();
+        var keys = map.m_Keys();
+        Assert.Equal((nuint)4, keys.m_Len());
+        Assert.Equal("d", keys.m_NextBack().m_Unwrap());
+        Assert.Equal(new[] { "a", "b", "c" }, Enumerate(keys));
+        Assert.Empty(Enumerate(Map.s_IndexMap<string, uint>.m_New().m_Iter()));
+    }
+
+    // the indices of the entries after the removed one, and of the moved one, are updated
+    [Fact]
+    public void IndicesAfterRemoval()
+    {
+        var map = Sample();
+        map.m_ShiftRemove<string, StrHash, StrEquivStr>("b");
+        foreach (var key in new[] { "a", "c", "d" })
+            Assert.Equal(Sample().m_Get<string, StrHash, StrEquivStr>(key).m_Unwrap(),
+                map.m_Get<string, StrHash, StrEquivStr>(key).m_Unwrap());
+        map.m_SwapRemove<string, StrHash, StrEquivStr>("a");
+        Assert.Equal("d,c", Keys(map));
+        map.m_Insert<StrHash, StrEq>("c", 30);
+        map.m_Insert<StrHash, StrEq>("b", 20);
+        Assert.Equal("d,c,b", Keys(map));
+        Assert.Equal(30u, Unwrap(map.m_Get<string, StrHash, StrEquivStr>("c")));
+    }
+
     private static List<T> Enumerate<T>(IEnumerator<T> e)
     {
         var list = new List<T>();

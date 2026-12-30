@@ -11,12 +11,11 @@ pub use crate::inner::{OccupiedEntry, VacantEntry};
 /// A hash map that keeps the insertion order of the entries.
 pub struct IndexMap<K, V> {
     pub(crate) entries: Vec<Bucket<K, V>>,
-    indices: RawIndex,
+    indices: RawIndex<K>,
 }
 
 #[derive(Clone)]
 pub(crate) struct Bucket<K, V> {
-    hash: u64,
     pub(crate) key: K,
     pub(crate) value: V,
 }
@@ -31,7 +30,7 @@ impl<K, V> IndexMap<K, V> {
     pub fn new() -> IndexMap<K, V> {
         IndexMap {
             entries: Vec::new(),
-            indices: RawIndex::new(),
+            indices: RawIndex::<K>::new(),
         }
     }
 
@@ -43,7 +42,7 @@ impl<K, V> IndexMap<K, V> {
     pub fn with_capacity(capacity: usize) -> IndexMap<K, V> {
         IndexMap {
             entries: Vec::with_capacity(capacity),
-            indices: RawIndex::new(),
+            indices: RawIndex::<K>::new(),
         }
     }
 
@@ -59,35 +58,35 @@ impl<K, V> IndexMap<K, V> {
         self.entries.is_empty()
     }
 
-    fn find<Q: ?Sized + Equivalent<K>>(&self, hash: u64, key: &Q) -> Option<usize> {
-        self.indices
-            .find(hash, |i| key.equivalent(&self.entries[i].key))
+    fn find<Q: ?Sized>(&self, key: &Q) -> Option<usize> {
+        self.indices.find(key)
     }
 
-    /// Not in indexmap. Adds an entry whose key is not in the map, with the hash of the key
-    /// (`hash_key`), for `VacantEntry::insert` of std's `HashMap`, which has no bounds.
+    /// Not in indexmap. Adds an entry whose key is not in the map, for `VacantEntry::insert` of
+    /// std's `HashMap`, which has no bounds: `init_index` was called before.
     #[doc(hidden)]
-    pub fn push_new(&mut self, hash: u64, key: K, value: V) {
-        self.indices.insert(hash, self.entries.len());
-        self.entries.push(Bucket { hash, key, value });
+    pub fn push_new(&mut self, key: K, value: V) {
+        self.entries.push(Bucket { key, value });
+        let index = self.entries.len() - 1;
+        self.indices.insert(&self.entries[index].key, index);
     }
 
     pub fn get<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<&V> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(i) => Some(&self.entries[i].value),
             None => None,
         }
     }
 
     pub fn get_mut<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<&mut V> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(i) => Some(&mut self.entries[i].value),
             None => None,
         }
     }
 
     pub fn get_key_value<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<(&K, &V)> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(i) => {
                 let bucket = &self.entries[i];
                 Some((&bucket.key, &bucket.value))
@@ -97,11 +96,11 @@ impl<K, V> IndexMap<K, V> {
     }
 
     pub fn get_index_of<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> Option<usize> {
-        self.find(hash_key(key), key)
+        self.find(key)
     }
 
     pub fn contains_key<Q: ?Sized + Hash + Equivalent<K>>(&self, key: &Q) -> bool {
-        self.find(hash_key(key), key).is_some()
+        self.find(key).is_some()
     }
 
     pub fn get_index(&self, index: usize) -> Option<(&K, &V)> {
@@ -131,12 +130,10 @@ impl<K, V> IndexMap<K, V> {
 
     pub fn swap_remove_index(&mut self, index: usize) -> Option<(K, V)> {
         if index < self.entries.len() {
-            let hash = self.entries[index].hash;
-            self.indices.erase(hash, index);
-            let last = self.entries.len() - 1;
             let removed = self.entries.swap_remove(index);
-            if index != last {
-                self.indices.replace(self.entries[index].hash, last, index);
+            self.indices.erase(&removed.key);
+            if index < self.entries.len() {
+                self.indices.insert(&self.entries[index].key, index);
             }
             Some((removed.key, removed.value))
         } else {
@@ -147,11 +144,11 @@ impl<K, V> IndexMap<K, V> {
     /// Removes the entry at the index by shifting the following entries. This keeps the order.
     pub fn shift_remove_index(&mut self, index: usize) -> Option<(K, V)> {
         if index < self.entries.len() {
-            self.indices.erase(self.entries[index].hash, index);
             let removed = self.entries.remove(index);
+            self.indices.erase(&removed.key);
             let mut i = index;
             while i < self.entries.len() {
-                self.indices.replace(self.entries[i].hash, i + 1, i);
+                self.indices.insert(&self.entries[i].key, i);
                 i += 1;
             }
             Some((removed.key, removed.value))
@@ -167,26 +164,15 @@ impl<K, V> IndexMap<K, V> {
 
     /// Removes the entry by swapping it with the last one. This changes the order.
     pub fn swap_remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
-        let hash = hash_key(key);
-        // not `?` nor `return` in a match: the transpiler does not support early return
-        // from an expression yet
-        match self.find(hash, key) {
-            Some(index) => {
-                self.indices.erase(hash, index);
-                let last = self.entries.len() - 1;
-                let removed = self.entries.swap_remove(index);
-                if index != last {
-                    self.indices.replace(self.entries[index].hash, last, index);
-                }
-                Some(removed.value)
-            }
+        match self.find(key) {
+            Some(index) => self.swap_remove_index(index).map(|(_, value)| value),
             None => None,
         }
     }
 
     /// Removes the entry by shifting the following entries. This keeps the order.
     pub fn shift_remove<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<V> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(index) => self.shift_remove_index(index).map(|(_, value)| value),
             None => None,
         }
@@ -194,7 +180,7 @@ impl<K, V> IndexMap<K, V> {
 
     /// Removes the entry by swapping it with the last one. This changes the order.
     pub fn swap_remove_entry<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<(K, V)> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(index) => self.swap_remove_index(index),
             None => None,
         }
@@ -202,7 +188,7 @@ impl<K, V> IndexMap<K, V> {
 
     /// Removes the entry by shifting the following entries. This keeps the order.
     pub fn shift_remove_entry<Q: ?Sized + Hash + Equivalent<K>>(&mut self, key: &Q) -> Option<(K, V)> {
-        match self.find(hash_key(key), key) {
+        match self.find(key) {
             Some(index) => self.shift_remove_index(index),
             None => None,
         }
@@ -230,54 +216,72 @@ impl<K, V> IndexMap<K, V> {
         self.indices.clear();
         let mut i = 0;
         while i < self.entries.len() {
-            self.indices.insert(self.entries[i].hash, i);
+            self.indices.insert(&self.entries[i].key, i);
             i += 1;
         }
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => b.f_key)")]
     pub fn keys(&self) -> Keys<'_, K, V> {
-        Keys::new(&self.entries)
+        Keys::new(self.entries.iter())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => b.f_value)")]
     pub fn values(&self) -> Values<'_, K, V> {
-        Values::new(&self.entries)
+        Values::new(self.entries.iter())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => b.f_value)")]
     pub fn values_mut(&mut self) -> ValuesMut<'_, K, V> {
-        ValuesMut::new(&mut self.entries)
+        ValuesMut::new(self.entries.iter_mut())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => (b.f_key, b.f_value))")]
     pub fn iter(&self) -> Iter<'_, K, V> {
-        Iter::new(&self.entries)
+        Iter::new(self.entries.iter())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => (b.f_key, b.f_value))")]
     pub fn iter_mut(&mut self) -> IterMut<'_, K, V> {
-        IterMut::new(&mut self.entries)
+        IterMut::new(self.entries.iter_mut())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => b.f_key)")]
     pub fn into_keys(self) -> IntoKeys<K, V> {
-        IntoKeys::new(self.entries)
+        IntoKeys::new(self.entries.into_iter())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "IterEntries({self}.f_entries, b => b.f_value)")]
     pub fn into_values(self) -> IntoValues<K, V> {
-        IntoValues::new(self.entries)
+        IntoValues::new(self.entries.into_iter())
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.m_Iter()")]
+    pub(crate) fn into_entries(self) -> IntoIter<K, V> {
+        IntoIter::new(self.entries.into_iter())
     }
 }
 
 impl<K: Hash + Eq, V> IndexMap<K, V> {
+    /// Not in indexmap. Makes the hash table, for `push_new`.
+    #[doc(hidden)]
+    pub fn init_index(&mut self) {
+        self.indices.init();
+    }
+
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
-        let hash = hash_key(&key);
-        match self.find(hash, &key) {
+        self.indices.init();
+        match self.find(&key) {
             Some(index) => Entry::Occupied(OccupiedEntry::new(self, index)),
-            None => Entry::Vacant(VacantEntry::new(self, hash, key)),
+            None => Entry::Vacant(VacantEntry::new(self, key)),
         }
     }
 
     /// Inserts the entry at the index, shifting the following entries. If the key is in the map,
     /// its entry is moved to the index and its value is replaced.
     pub fn shift_insert(&mut self, index: usize, key: K, value: V) -> Option<V> {
-        let hash = hash_key(&key);
-        match self.find(hash, &key) {
+        self.indices.init();
+        match self.find(&key) {
             Some(i) => {
                 let old = self.entries[i].replace_value(value);
                 let bucket = self.entries.remove(i);
@@ -286,7 +290,7 @@ impl<K: Hash + Eq, V> IndexMap<K, V> {
                 Some(old)
             }
             None => {
-                self.entries.insert(index, Bucket { hash, key, value });
+                self.entries.insert(index, Bucket { key, value });
                 self.rebuild_indices();
                 None
             }
@@ -294,11 +298,11 @@ impl<K: Hash + Eq, V> IndexMap<K, V> {
     }
 
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
-        let hash = hash_key(&key);
-        match self.find(hash, &key) {
+        self.indices.init();
+        match self.find(&key) {
             Some(i) => Some(self.entries[i].replace_value(value)),
             None => {
-                self.push_new(hash, key, value);
+                self.push_new(key, value);
                 None
             }
         }
@@ -373,12 +377,10 @@ impl<K, V> Default for IndexMap<K, V> {
 
 impl<K: Clone, V: Clone> Clone for IndexMap<K, V> {
     fn clone(&self) -> IndexMap<K, V> {
-        let mut map = IndexMap {
+        IndexMap {
             entries: self.entries.clone(),
-            indices: RawIndex::new(),
-        };
-        map.rebuild_indices();
-        map
+            indices: self.indices.copy(),
+        }
     }
 }
 
@@ -409,34 +411,40 @@ impl Hasher for KeyHasher {
     }
 }
 
-/// Hash -> indices of `entries`.
-struct RawIndex {
+/// Key -> the index in `entries`: a `Dictionary` of C# that hashes and compares the keys with the
+/// witnesses given to `init` (`new` has no bounds). It must be called before `insert`.
+struct RawIndex<K> {
     #[cfg(not(r2cs))]
-    _f: (),
+    _f: core::marker::PhantomData<K>,
 }
 
-impl RawIndex {
+impl<K> RawIndex<K> {
     #[cfg_attr(r2cs, r2cs_native)]
-    fn new() -> RawIndex {
-        RawIndex {
-            #[cfg(not(r2cs))]
-            _f: (),
-        }
+    fn new() -> RawIndex<K> {
+        unimplemented!()
     }
 
     #[cfg_attr(r2cs, r2cs_native)]
-    fn find(&self, _hash: u64, _eq: impl FnMut(usize) -> bool) -> Option<usize> {
+    fn init(&mut self) where K: Hash + Eq {}
+
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn copy(&self) -> RawIndex<K> {
+        unimplemented!()
+    }
+
+    /// `Q` is of the C# type of `K` (`str` for `String`). Other keys (`[u8]` for `Vec<u8>`) fail in
+    /// the cast.
+    #[cfg_attr(r2cs, r2cs_native)]
+    fn find<Q: ?Sized>(&self, _key: &Q) -> Option<usize> {
         None
     }
 
+    /// Adds the key or changes its index.
     #[cfg_attr(r2cs, r2cs_native)]
-    fn insert(&mut self, _hash: u64, _index: usize) {}
+    fn insert(&mut self, _key: &K, _index: usize) {}
 
     #[cfg_attr(r2cs, r2cs_native)]
-    fn erase(&mut self, _hash: u64, _index: usize) {}
-
-    #[cfg_attr(r2cs, r2cs_native)]
-    fn replace(&mut self, _hash: u64, _old: usize, _new: usize) {}
+    fn erase(&mut self, _key: &K) {}
 
     #[cfg_attr(r2cs, r2cs_native)]
     fn clear(&mut self) {}

@@ -136,7 +136,7 @@ impl<K: Eq + Hash, V> HashMap<K, V> {
     }
 
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
-        let hash = exindexmap::map::hash_key(&key);
+        self.map.init_index();
         match self.map.get_index_of(&key) {
             Some(index) => Entry::Occupied(OccupiedEntry {
                 map: &mut self.map,
@@ -144,7 +144,6 @@ impl<K: Eq + Hash, V> HashMap<K, V> {
             }),
             None => Entry::Vacant(VacantEntry {
                 map: &mut self.map,
-                hash,
                 key,
             }),
         }
@@ -218,7 +217,6 @@ pub struct OccupiedEntry<'a, K, V> {
 
 pub struct VacantEntry<'a, K, V> {
     map: &'a mut IndexMap<K, V>,
-    hash: u64,
     key: K,
 }
 
@@ -279,7 +277,7 @@ impl<'a, K, V> VacantEntry<'a, K, V> {
     pub fn insert(self, value: V) -> &'a mut V {
         let index = self.map.len();
         // not `insert`, which has the bounds that the entry does not
-        self.map.push_new(self.hash, self.key, value);
+        self.map.push_new(self.key, value);
         self.map.get_index_mut(index).unwrap().1
     }
 }

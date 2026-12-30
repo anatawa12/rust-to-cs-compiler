@@ -1,5 +1,4 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
 
 namespace VrcGetVpm;
@@ -9,43 +8,49 @@ public static partial class crt_Indexmap
 {
     public static partial class mod_Map
     {
-        /// hash -> indices of entries
-        public partial class s_RawIndex
+        // `iter`, `keys` and the others: over a copy, for `len` and `next_back` (`SliceIter`). The
+        // map is borrowed while the iterator lives.
+        internal static IEnumerator<R> IterEntries<T, R>(crt_Alloc.mod_Vec.s_Vec<T> entries, System.Func<T, R> map)
         {
-            private readonly Dictionary<ulong, List<nuint>> _table = new();
+            var items = new R[(int)entries.m_Len()];
+            var count = 0;
+            foreach (var entry in entries) items[count++] = map(entry);
+            return new SliceIter<R>(items, 0, count);
+        }
 
-            public static partial s_RawIndex m_New() => new();
+        /// key -> index of entries
+        public partial class s_RawIndex<P_K>
+        {
+            private Dictionary<P_K, int>? _table;
 
-            public partial crt_Core.mod_Option.s_Option<nuint> m_Find(ulong hash, Func<nuint, bool> eq)
-            {
-                if (_table.TryGetValue(hash, out var list))
-                    foreach (var index in list)
-                        if (eq(index))
-                            return crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(index);
-                return crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
-            }
+            private s_RawIndex(Dictionary<P_K, int>? table) => _table = table;
 
-            public partial void m_Insert(ulong hash, nuint index)
-            {
-                if (!_table.TryGetValue(hash, out var list)) _table[hash] = list = new List<nuint>(1);
-                list.Add(index);
-            }
+            public static partial s_RawIndex<P_K> m_New() => new(null);
 
-            public partial void m_Erase(ulong hash, nuint index)
-            {
-                if (_table.TryGetValue(hash, out var list) && list.Remove(index) && list.Count == 0)
-                    _table.Remove(hash);
-            }
+            public partial void m_Init<W_K_Hash, W_K_Eq>()
+                where W_K_Hash : struct, crt_Core.mod_Hash.t_Hash<P_K>
+                where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<P_K>, crt_Core.mod_Cmp.t_PartialEq<P_K, P_K> =>
+                _table ??= new Dictionary<P_K, int>(new KeyComparer<P_K, W_K_Hash, W_K_Eq>());
 
-            public partial void m_Replace(ulong hash, nuint old, nuint @new)
-            {
-                if (!_table.TryGetValue(hash, out var list)) return;
-                var i = list.IndexOf(old);
-                if (i >= 0) list[i] = @new;
-            }
+            public partial s_RawIndex<P_K> m_Copy() =>
+                new(_table == null ? null : new Dictionary<P_K, int>(_table, _table.Comparer));
 
-            public partial void m_Clear() => _table.Clear();
+            public partial crt_Core.mod_Option.s_Option<nuint> m_Find<P_Q>(P_Q key) =>
+                _table != null && _table.TryGetValue((P_K)(object)key!, out var index)
+                    ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)index)
+                    : crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+
+            public partial void m_Insert(P_K key, nuint index) => _table![key] = (int)index;
+            public partial void m_Erase(P_K key) => _table!.Remove(key);
+            public partial void m_Clear() => _table?.Clear();
+        }
+
+        private sealed class KeyComparer<P_K, W_Hash, W_Eq> : IEqualityComparer<P_K>
+            where W_Hash : struct, crt_Core.mod_Hash.t_Hash<P_K>
+            where W_Eq : struct, crt_Core.mod_Cmp.t_PartialEq<P_K, P_K>
+        {
+            public bool Equals(P_K? a, P_K? b) => default(W_Eq).m_Eq(a!, b!);
+            public int GetHashCode(P_K key) => (int)m_HashKey<P_K, W_Hash>(key);
         }
     }
 }
-

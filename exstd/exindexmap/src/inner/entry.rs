@@ -65,13 +65,12 @@ impl<'a, K, V> OccupiedEntry<'a, K, V> {
 /// An entry of a key that is not in the map.
 pub struct VacantEntry<'a, K, V> {
     map: &'a mut IndexMap<K, V>,
-    hash: u64,
     key: K,
 }
 
 impl<'a, K, V> VacantEntry<'a, K, V> {
-    pub(crate) fn new(map: &'a mut IndexMap<K, V>, hash: u64, key: K) -> VacantEntry<'a, K, V> {
-        VacantEntry { map, hash, key }
+    pub(crate) fn new(map: &'a mut IndexMap<K, V>, key: K) -> VacantEntry<'a, K, V> {
+        VacantEntry { map, key }
     }
 
     /// The index the entry would be inserted at.
@@ -89,13 +88,13 @@ impl<'a, K, V> VacantEntry<'a, K, V> {
 
     pub fn insert(self, value: V) -> &'a mut V {
         let index = self.map.len();
-        self.map.push_new(self.hash, self.key, value);
+        self.map.push_new(self.key, value);
         &mut self.map.entries[index].value
     }
 
     pub fn insert_entry(self, value: V) -> OccupiedEntry<'a, K, V> {
         let index = self.map.len();
-        self.map.push_new(self.hash, self.key, value);
+        self.map.push_new(self.key, value);
         OccupiedEntry::new(self.map, index)
     }
 }

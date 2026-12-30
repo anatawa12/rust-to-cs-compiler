@@ -9,18 +9,6 @@
 # any exception of .NET's IO (the methods are in exstd/excore/src/io/error.rs)
 "io::error::Error" = ['r2cs_cs_type = "System.Exception"']
 
-# The iterators that are classes even if they implement `Iterator` (their `len` and `next_back`
-# are called). The ex crate of indexmap has the attribute in its source.
-[indexmap]
-"map::iter::Iter" = ["r2cs_no_trait_first"]
-"map::iter::IterMut" = ["r2cs_no_trait_first"]
-"map::iter::IntoIter" = ["r2cs_no_trait_first"]
-"map::iter::Keys" = ["r2cs_no_trait_first"]
-"map::iter::IntoKeys" = ["r2cs_no_trait_first"]
-"map::iter::Values" = ["r2cs_no_trait_first"]
-"map::iter::ValuesMut" = ["r2cs_no_trait_first"]
-"map::iter::IntoValues" = ["r2cs_no_trait_first"]
-
 # a `System.Uri`, as in the ex crate of url (exstd/exurl)
 [url]
 "Url" = ['r2cs_cs_type = "System.Uri"']
@@ -31,6 +19,7 @@
 "fs::read_dir::ReadDir" = ['r2cs_cs_type = "System.IO.FileSystemInfo[]"']
 
 [serde_json]
+# the iterators that are classes even if they implement `Iterator`
 "map::Iter" = ["r2cs_no_trait_first"]
 "map::IterMut" = ["r2cs_no_trait_first"]
 "map::IntoIter" = ["r2cs_no_trait_first"]
@@ -38,6 +27,17 @@
 "map::Values" = ["r2cs_no_trait_first"]
 "map::ValuesMut" = ["r2cs_no_trait_first"]
 "map::IntoValues" = ["r2cs_no_trait_first"]
+# they need the same impls of the iterators of indexmap, which are only `IEnumerator` in C#
+"map::{impl Clone for Iter}" = ["r2cs_skip"]
+"map::{impl Debug for Iter}" = ["r2cs_skip"]
+"map::{impl Debug for IterMut}" = ["r2cs_skip"]
+"map::{impl Debug for IntoIter}" = ["r2cs_skip"]
+"map::{impl Clone for Keys}" = ["r2cs_skip"]
+"map::{impl Debug for Keys}" = ["r2cs_skip"]
+"map::{impl Clone for Values}" = ["r2cs_skip"]
+"map::{impl Debug for Values}" = ["r2cs_skip"]
+"map::{impl Debug for ValuesMut}" = ["r2cs_skip"]
+"map::{impl Debug for IntoValues}" = ["r2cs_skip"]
 # the features the C# runtime does not have
 "de::StreamDeserializer" = ["r2cs_skip"]
 "de::{impl Deserializer<R>}::into_iter" = ["r2cs_skip"]
