@@ -91,6 +91,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
 - `!` の値 (`panic!`、`unreachable!`、`unimplemented!`、`todo!`) は `throw new PanicException(..)` で、メッセージは Rust と同じ。どの型の位置にも置ける。
 - unit struct の値 (`S.instance`) は、使うたびに `new` する (共有すると static のフィールドと static constructor が要るため)。手書きの C# は参照の同一性に頼らない。
 - 参照を通した代入 (`*r = v`) は、C# では参照が値のオブジェクトそのものなので、その中身を置き換える。できるのは enum (`set`) と `String` / `Vec` (手書きの `set`) だけ (それ以外は `r2cs_unsupported_assignment_through_reference`)。参照の変数を通した `mem::replace(r, v)` / `mem::take(r)` / `mem::swap(a, b)` も、同じ型なら `replace` (`take` は `Default` の witness の値と) と `set` になる (`&mut place` の引数は C# の `ref`)。
+- 文字列の中の位置と長さを扱う API (`str` / `String` / `Box<str>` の `len`、`find`、`&s[a..b]`、`split_at`、`char_indices`、`truncate` など。`OsStr` の `len` も) は `r2cs_unsupported_str_offset` で報告する (`src/codegen/str_offsets.rs`)。Rust では UTF-8、C# の `string` では UTF-16 で数えるため。`split_once`、`split`、`strip_prefix`、`chars` などで書き、パーサは `as_bytes()` の上で読む (その位置は C# でも同じで、1 文字ごとの `Substring` のコピーも避けられる)。文字列を実装する ex crate (`r2cs_name_override` を持つ crate) では報告しない。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 

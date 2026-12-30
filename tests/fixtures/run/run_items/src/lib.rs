@@ -921,11 +921,7 @@ pub fn test_str_methods() {
     assert!("ab".strip_prefix("abc").is_none());
     assert!("abc".starts_with("ab") && "abc".starts_with('a') && !"abc".starts_with('b'));
     assert!("abc".ends_with("bc") && "abc".ends_with('c') && !"abc".ends_with("ab"));
-    assert!("a.b.c".rfind('.') == Some(3));
-    assert!("abab".rfind("ab") == Some(2));
-    assert!("abc".rfind('x').is_none());
     assert!("añb".contains('ñ') && !"ab".contains('c'));
-    assert!("añ".is_char_boundary(1) && !"añ".is_char_boundary(2) && "añ".is_char_boundary(3));
 }
 
 // Rust calling C#: a type that is a C# type (`r2cs_cs_type`) and functions whose body in C# is an
@@ -1047,7 +1043,7 @@ pub fn test_string_literal_patterns() {
 fn unwrap_matches(r: Result<i32, &str>, o: Option<i32>) -> i32 {
     let a = match r {
         Err(e) if e.is_empty() => return -100,
-        Err(e) => e.len() as i32,
+        Err(e) => e.as_bytes().len() as i32,
         Ok(v) => v,
     };
     let b = match o {
@@ -1160,7 +1156,7 @@ mod throwing {
 
     impl From<String> for Failure {
         fn from(e: String) -> Self {
-            Failure::TooLarge(e.len() as i32)
+            Failure::TooLarge(e.as_bytes().len() as i32)
         }
     }
 
@@ -1189,7 +1185,7 @@ mod throwing {
     }
 
     fn map_err(x: i32) -> Result<i32, Failure> {
-        check(x).map_err(|e| Failure::TooLarge(e.len() as i32 * 10))?;
+        check(x).map_err(|e| Failure::TooLarge(e.as_bytes().len() as i32 * 10))?;
         small(x).map_err(|_| Failure::TooLarge(x))
     }
 
@@ -1228,7 +1224,7 @@ mod throwing {
 
     fn if_let_err(x: i32) -> usize {
         if let Err(e) = check(x) {
-            return e.len();
+            return e.as_bytes().len();
         }
         0
     }
@@ -1370,9 +1366,9 @@ mod throwing {
         let y = match small(x) {
             Ok(x) if x < 0 => check(-x).map(|()| 7)?,
             Ok(x) => small(x * 2)?,
-            Err(e) if e.len() > 9 => return Err(e),
+            Err(e) if e.as_bytes().len() > 9 => return Err(e),
             Err(e) => {
-                let len = e.len() as i32;
+                let len = e.as_bytes().len() as i32;
                 if len == 9 { len } else { -len }
             }
         };
@@ -1390,7 +1386,7 @@ mod throwing {
                     }
                     log.push('k');
                 }
-                Err(e) if e.len() > 9 => break,
+                Err(e) if e.as_bytes().len() > 9 => break,
                 Err(e) => log.push_str(&e),
             }
             log.push(',');
@@ -1401,11 +1397,11 @@ mod throwing {
     fn nested_arms(x: i32, y: i32) -> i32 {
         match small(x) {
             Ok(x) => match small(y) {
-                Ok(y) => x + matched(y).len() as i32,
-                Err(e) => matched(x).len() as i32 - e.len() as i32,
+                Ok(y) => x + matched(y).as_bytes().len() as i32,
+                Err(e) => matched(x).as_bytes().len() as i32 - e.as_bytes().len() as i32,
             },
             Err(_) => match small(y) {
-                Ok(y) => matched(y).len() as i32,
+                Ok(y) => matched(y).as_bytes().len() as i32,
                 Err(_) => 0,
             },
         }
@@ -1413,8 +1409,8 @@ mod throwing {
 
     fn arms_in_condition(a: bool, x: i32) -> bool {
         a && match small(x) {
-            Ok(x) => matched(x).len() == 2,
-            Err(e) => e.len() == 9,
+            Ok(x) => matched(x).as_bytes().len() == 2,
+            Err(e) => e.as_bytes().len() == 9,
         }
     }
 
@@ -1427,7 +1423,7 @@ mod throwing {
             result = y - x;
         }
         if let Some(e) = small(x).err()
-            && e.len() == 9
+            && e.as_bytes().len() == 9
         {
             result -= 1;
         }
@@ -1464,7 +1460,7 @@ mod throwing {
     }
 
     fn unwrapped(x: i32) -> i32 {
-        check(x).err().map_or(0, |e| e.len() as i32) + small(x).unwrap_or(5) + small(x.min(1)).unwrap()
+        check(x).err().map_or(0, |e| e.as_bytes().len() as i32) + small(x).unwrap_or(5) + small(x.min(1)).unwrap()
     }
 
     fn ignored(x: i32) {

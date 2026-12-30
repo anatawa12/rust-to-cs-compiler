@@ -54,6 +54,14 @@
 # writes through a raw pointer, and reads the bytes in words with pointers (SerdeJson/Read.cs)
 "read::push_wtf8_codepoint" = ["r2cs_native"]
 "read::{impl SliceRead}::skip_to_escape" = ["r2cs_native"]
+# These work on the offsets in the strings (`r2cs_unsupported_str_offset`). The first takes the
+# position back out of the message of an error that went through `Error::custom`: here it stays in
+# the message.
+"error::parse_line_col" = ['r2cs_cs = "crt_Core.mod_Option.s_Option<(nuint, nuint)>.v_None.instance"']
+"error::starts_with_digit" = ["r2cs_skip"]
+"value::parse_index" = ["r2cs_skip"]
+"value::{impl Value}::pointer" = ["r2cs_skip"]
+"value::{impl Value}::pointer_mut" = ["r2cs_skip"]
 # the line and column of `IoRead`
 "iter::LineColIterator" = ["r2cs_skip"]
 
@@ -73,6 +81,9 @@
 "private::seed::{impl DeserializeSeed for InPlaceSeed<T>}::deserialize" = ['r2cs_cs = "throw new System.NotSupportedException(\"deserialize_in_place\")"']
 # `str::from_utf8_unchecked` (unsafe): hand-written in SerdeCore/Format.cs
 "format::{impl Buf}::as_str" = ["r2cs_native"]
+# the length of the str in UTF-8 (`r2cs_unsupported_str_offset`). The callers give a buffer that is
+# long enough.
+"format::{impl Write for Buf}::write_str" = ['r2cs_cs = "{{ var bytes = {s}.m_AsBytes(); {self}.f_bytes.Index(Range<nuint>.NewRange({self}.f_offset, {self}.f_offset + bytes.m_Len())).m_CopyFromSlice(bytes); {self}.f_offset += bytes.m_Len(); }}"']
 # the bytes or the UTF-16 of `OsStr` on each OS, which the C# output does not know
 "ser::impls::{impl Serialize for OsStr}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for OsString}" = ["r2cs_skip"]

@@ -136,3 +136,23 @@ impl std::fmt::Display for ExceptionNotMatched {
         f.write_str("a")
     }
 }
+
+// the offsets and the length of strings are those of UTF-8 in Rust, and of UTF-16 in C#
+
+pub fn str_offsets(s: &str, mut string: String, name: &std::ffi::OsStr) -> usize {
+    let at = s.find('a').unwrap_or(s.len()); //~ ERROR r2cs_unsupported_str_offset r2cs_unsupported_str_offset
+    let _ = &s[at..]; //~ ERROR r2cs_unsupported_str_offset
+    let _ = &string[1..]; //~ ERROR r2cs_unsupported_str_offset
+    let _ = s.get(at..); //~ ERROR r2cs_unsupported_str_offset
+    let _ = Some(s).map(str::len); //~ ERROR r2cs_unsupported_str_offset
+    string.truncate(1); //~ ERROR r2cs_unsupported_str_offset
+    let boxed: Box<str> = string.into();
+    boxed.len() + name.len() //~ ERROR r2cs_unsupported_str_offset r2cs_unsupported_str_offset
+}
+
+// not on the offsets of a string: not reported
+pub fn str_without_offsets(s: &str) -> usize {
+    let bytes = &s.as_bytes()[1..];
+    let _ = (&s[..], s.split_once('a'), s.strip_prefix("a"));
+    bytes.len()
+}

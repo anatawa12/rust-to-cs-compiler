@@ -8,7 +8,7 @@
 pub fn test_partially_typed_closure() {
     let add = |a: i32, b| a + b;
     assert!(add(1, 2) == 3);
-    let pick = |flag, a: &str, b: &str| if flag { a.len() } else { b.len() };
+    let pick = |flag, a: &str, b: &str| if flag { a.as_bytes().len() } else { b.as_bytes().len() };
     assert!(pick(true, "abc", "de") == 3);
     assert!(pick(false, "abc", "de") == 2);
 }
@@ -113,7 +113,7 @@ fn returned(x: i32) -> impl Future<Output = Result<i32, String>> {
 }
 
 fn boxed_len(x: i32) -> impl Future<Output = Result<usize, usize>> {
-    async move { small(x).await.map(|x| x as usize).map_err(|e| e.len()) }
+    async move { small(x).await.map(|x| x as usize).map_err(|e| e.as_bytes().len()) }
 }
 
 async fn joined(a: i32, b: i32) -> Result<i32, String> {
@@ -144,7 +144,7 @@ async fn matched(x: i32) -> String {
 async fn both_arms(x: i32) -> Result<i32, String> {
     let y = match small(x).await {
         Ok(x) => small(x * 2).await?,
-        Err(e) if small(1).await.is_ok() && e.len() == 9 => small(8).await?,
+        Err(e) if small(1).await.is_ok() && e.as_bytes().len() == 9 => small(8).await?,
         Err(e) => return Err(e),
     };
     Ok(y + 1)
@@ -153,7 +153,7 @@ async fn both_arms(x: i32) -> Result<i32, String> {
 async fn mapped_task(x: i32) -> Result<usize, String> {
     use futures::TryFutureExt;
     let y = small(x).map_ok(|x| x + 1).await?;
-    small(y).map_ok(|x| x.to_string().len()).await
+    small(y).map_ok(|x| x.to_string().as_bytes().len()).await
 }
 
 async fn in_block(x: i32) -> Result<i32, String> {

@@ -12,6 +12,7 @@ use crate::codegen::decl::CsFunctionType;
 use crate::codegen::diagnostics;
 use crate::codegen::function_resolution::{ArgSource, ResolvedFunction};
 use crate::codegen::simple_extensions::*;
+use crate::codegen::str_offsets;
 use crate::codegen::ty::CsTypeOption;
 use eir::{ArithOp, BinaryOp, LogicOp, RangeOp, UnaryOp};
 use hir::db::HirDatabase;
@@ -1164,6 +1165,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     format!("unresolved path `{}`", path.syntax_text()),
                     self.eir_sem.location(expr),
                 ),
+                Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), _))
+                    if let Some(what) = self.cg.str_offset_function(f) =>
+                {
+                    self.unsupported(
+                        str_offsets::ERROR_ID,
+                        str_offsets::message(&what),
+                        self.eir_sem.location(expr),
+                    )
+                }
                 Some((hir::PathResolution::Def(hir::ModuleDef::Function(f)), args)) => {
                     let args = args.unwrap_or_default();
                     // as a value, the function gives the `Result` that its type has
@@ -1474,6 +1484,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             let mut args_codes = args_codes;
                             let receiver = args_codes.next().unwrap();
                             return code!(receiver, ".", method, "()");
+                        }
+                        Some((PathResolution::Def(ModuleDef::Function(f)), _))
+                            if let Some(what) = self.cg.str_offset_function(f) =>
+                        {
+                            return self.unsupported(
+                                str_offsets::ERROR_ID,
+                                str_offsets::message(&what),
+                                self.eir_sem.location(expr),
+                            );
                         }
                         // `deserializer.deserialize_*(visitor)` with the input of serde fixed
                         Some((PathResolution::Def(ModuleDef::Function(f)), _))
@@ -1850,6 +1869,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 } else {
                     construction
                 }
+            }
+            eir::Expr::IndexExpr(index_expr)
+                if let Some(what) = self.cg.str_offset_index(
+                    &self.eir_sem.type_of_expr(index_expr.base()).adjusted(),
+                    &self.eir_sem.type_of_expr(index_expr.index()).original,
+                ) =>
+            {
+                self.unsupported(
+                    str_offsets::ERROR_ID,
+                    str_offsets::message(&what),
+                    self.eir_sem.location(expr),
+                )
             }
             eir::Expr::IndexExpr(index_expr) => {
                 // the base is autoderefed to the indexed type (`stack[1]` of a `Deref` to `Vec`)

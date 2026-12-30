@@ -15,12 +15,12 @@ pub fn test_byte_string() {
 }
 
 #[cfg_attr(test, test)]
-pub fn test_find_chars() {
+pub fn test_split_at_chars() {
     let text = "m_EditorVersion: 2022.3.22f1\r\nnext";
-    assert!(text.find(['\r', '\n']) == Some(28));
-    assert!(text.find(['\n', '\r']) == Some(28));
-    assert!("abc".find(['x', 'y']).is_none());
-    assert!("a\u{3042}b".find(['b', '\u{3042}']) == Some(1));
+    assert!(text.split_once(['\r', '\n']) == Some(("m_EditorVersion: 2022.3.22f1", "\nnext")));
+    assert!(text.split_once(['\n', '\r']) == Some(("m_EditorVersion: 2022.3.22f1", "\nnext")));
+    assert!("abc".split_once(['x', 'y']).is_none());
+    assert!("a\u{3042}b".split_once(['b', '\u{3042}']) == Some(("a", "b")));
 }
 
 #[derive(Default)]
@@ -70,7 +70,7 @@ pub fn test_non_ascii_chars() {
     built.push('\u{65e5}');
     built.push('\u{1d11e}');
     assert!(built == text);
-    assert!(built.len() == 10);
+    assert!(built.as_bytes().len() == 10);
     assert!(text.contains('\u{1d11e}'));
     assert!(!text.contains('b'));
 }
@@ -110,11 +110,11 @@ pub fn test_str_ops() {
 
 // `AsRef` arguments: `impl AsRef<Path>`, the blanket impl for `&T`, and `AsRef<str>` / `AsRef<[u8]>`
 fn path_len(path: impl AsRef<Path>) -> usize {
-    path.as_ref().as_os_str().len()
+    path.as_ref().as_os_str().as_encoded_bytes().len()
 }
 
 fn total_len<S: AsRef<str>>(items: &[S]) -> usize {
-    items.iter().map(|s| s.as_ref().len()).sum()
+    items.iter().map(|s| s.as_ref().as_bytes().len()).sum()
 }
 
 fn first_byte(bytes: impl AsRef<[u8]>) -> u8 {
@@ -220,7 +220,7 @@ pub fn test_index() {
     let values = vec![9u32, 8];
     assert!(values[1] == 8);
     assert!(origin_of(&grid) == 1);
-    assert!(&"hello"[1..3] == "el");
+    assert!(&"hello"[..] == "hello");
 }
 
 pub struct Meters {
@@ -235,14 +235,14 @@ impl std::ops::Deref for Meters {
 }
 
 fn target_len<D: std::ops::Deref<Target = String>>(d: &D) -> usize {
-    d.len()
+    d.as_bytes().len()
 }
 
 #[cfg_attr(test, test)]
 pub fn test_deref() {
     let meters = Meters { value: String::from("12m") };
     // autoderef: `Meters` to `String` to `str`
-    assert!(meters.len() == 3);
+    assert!(meters.as_bytes().len() == 3);
     assert!(meters.starts_with("12"));
     let s: &str = &meters;
     assert!(s == "12m");
