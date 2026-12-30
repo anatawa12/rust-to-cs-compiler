@@ -93,7 +93,7 @@ fn take_eir<T: ReplaceDefault>(value: &mut T) -> T {
 /// divergent raw code or panic (`throw`) (`x = return ..` cannot be written), or with a
 /// block-like expression that needs it (`{ if c { a } else { let x = ..; b } }`).
 ///
-/// `break` is not included: unlabeled `break` in a C# switch statement exits the switch.
+/// Unlabeled `break` is not included: unlabeled `break` in a C# switch statement exits the switch.
 fn needs_statement_form(expr: &Expr) -> bool {
     fn block_needs_statement_form(block: &BlockExpr) -> bool {
         block.statements().next().is_some()
@@ -106,6 +106,8 @@ fn needs_statement_form(expr: &Expr) -> bool {
         {
             block_needs_statement_form(block)
         }
+        // `do { .. } while (false)`
+        Expr::BlockExpr(block) if matches!(block.modifier(), Some(eir::BlockModifier::Label(_))) => true,
         Expr::IfExpr(if_expr) => {
             let mut if_expr = if_expr;
             loop {
@@ -135,6 +137,8 @@ fn needs_statement_form(expr: &Expr) -> bool {
 fn is_divergent_tail(expr: &Expr) -> bool {
     match expr {
         Expr::ReturnExpr(_) | Expr::ContinueExpr(_) => true,
+        // out of a labeled block
+        Expr::BreakExpr(e) => e.lifetime().is_some(),
         Expr::RawCodeExpr(raw) => raw.divergent(),
         Expr::PanicExpr(_) => true,
         _ => false,

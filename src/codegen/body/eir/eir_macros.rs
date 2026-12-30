@@ -95,6 +95,7 @@ clone_eir_access!(bool);
 clone_eir_access!(super::DropDecl);
 clone_eir_access!(super::SyntheticId);
 clone_eir_access!(super::ResultConv);
+clone_eir_access!(super::PanicKind);
 clone_eir_access!(super::BinaryOp);
 clone_eir_access!(super::UnaryOp);
 clone_eir_access!(super::RangeOp);

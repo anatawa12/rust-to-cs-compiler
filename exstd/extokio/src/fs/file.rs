@@ -4,7 +4,7 @@ use excore::convert::AsRef;
 use excore::io;
 use exstd::path::Path;
 
-/// The `FileStream` of std::fs::File. Its operations run here, as those of std::fs (see fs::asyncify)
+/// The `FileStream` of std::fs::File. Its operations run here, as those of std::fs (see crate::fs)
 #[cfg_attr(r2cs, r2cs_cs_type = "System.IO.FileStream", r2cs_disposable)]
 pub struct File {
     _private: (),

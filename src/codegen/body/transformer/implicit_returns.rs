@@ -223,6 +223,7 @@ impl MutatingEirVisitor for ImplicitReturnsImpl<'_, '_> {
             block.modifier(),
             Some(BlockModifier::Const | BlockModifier::Unsafe | BlockModifier::Label(_)) | None
         ) {
+            block_breaks_to_returns(block);
             let block = block.as_mut();
             visit_block_like(self, &mut block.statements, &mut block.tail_expr);
             Break(true)
@@ -293,39 +294,78 @@ fn visit_block_like(
     *statements_stmts = statements.into();
 }
 
-/// Finds the `break`s of a loop, and makes those with a value into `return`s if `to_returns`
-/// (when the value of the loop is returned: C# loops have no value).
-struct LoopBreaks {
-    /// The label of the loop.
+/// What to do with the `break`s of a loop or a labeled block.
+enum BreakAction<'a> {
+    /// Only find them.
+    Find,
+    /// The value of the loop or the block is returned: the `break`s with a value are `return`s (in C#
+    /// neither has a value).
+    Return,
+    /// The value is assigned: `break 'l value` is `break 'l target = value`.
+    Assign(&'a Expr),
+}
+
+/// Finds and converts the `break`s of a loop or a labeled block.
+struct Breaks<'a> {
     label: Option<String>,
-    /// The number of the loops inside the loop that the current node is in.
+    /// Whether it is a loop, which `break` without a label can leave.
+    is_loop: bool,
+    /// The number of the loops inside that the current node is in.
     depth: usize,
-    to_returns: bool,
-    /// Whether a `break` of the loop is left.
+    action: BreakAction<'a>,
+    /// Whether a `break` is left.
     found: bool,
 }
 
-impl LoopBreaks {
-    fn new(loop_expr: &LoopExpr, to_returns: bool) -> Self {
+impl<'a> Breaks<'a> {
+    fn of_loop(loop_expr: &LoopExpr, action: BreakAction<'a>) -> Self {
         let label = (loop_expr.label()).map(|l| l.lifetime().unwrap().text().to_string());
-        Self { label, depth: 0, to_returns, found: false }
+        Self { label, is_loop: true, depth: 0, action, found: false }
+    }
+
+    fn of_block(label: &Label, action: BreakAction<'a>) -> Self {
+        let label = Some(label.lifetime().unwrap().text().to_string());
+        Self { label, is_loop: false, depth: 0, action, found: false }
     }
 }
 
 /// Makes the `break`s of the loop with a value into `return`s.
 pub(crate) fn loop_breaks_to_returns(loop_expr: &mut LoopExpr) {
-    let mut breaks = LoopBreaks::new(loop_expr, true);
+    let mut breaks = Breaks::of_loop(loop_expr, BreakAction::Return);
     let _ = (loop_expr.as_mut().loop_body).accept_mut(&mut breaks);
 }
 
 /// Whether the loop can end with a `break` (C# needs a value returned after it otherwise).
 pub(crate) fn loop_can_break(loop_expr: &LoopExpr) -> bool {
-    let mut breaks = LoopBreaks::new(loop_expr, false);
+    let mut breaks = Breaks::of_loop(loop_expr, BreakAction::Find);
     let _ = loop_expr.loop_body().clone().accept_mut(&mut breaks);
     breaks.found
 }
 
-impl MutatingEirVisitor for LoopBreaks {
+/// Makes the `break`s of the labeled block, whose value is returned, into `return`s, and the block
+/// one without the label.
+pub(crate) fn block_breaks_to_returns(block: &mut BlockExpr) {
+    if let Some(BlockModifier::Label(label)) = block.modifier() {
+        let _ = block.accept_children_mut(&mut Breaks::of_block(&label, BreakAction::Return));
+        block.as_mut().modifier = None;
+    }
+}
+
+/// Makes the values of the `break`s of the block, if it is labeled, assignments to the target.
+pub(crate) fn block_breaks_to_assignments(block: &mut BlockExpr, target: &Expr) {
+    if let Some(BlockModifier::Label(label)) = block.modifier() {
+        let _ = block.accept_children_mut(&mut Breaks::of_block(&label, BreakAction::Assign(target)));
+    }
+}
+
+/// Whether a `break` leaves the labeled block.
+pub(crate) fn block_can_break(block: &BlockExpr, label: &Label) -> bool {
+    let mut breaks = Breaks::of_block(label, BreakAction::Find);
+    let _ = block.clone().accept_children_mut(&mut breaks);
+    breaks.found
+}
+
+impl MutatingEirVisitor for Breaks<'_> {
     type Break = std::convert::Infallible;
 
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
@@ -352,10 +392,15 @@ impl MutatingEirVisitor for LoopBreaks {
         if let Expr::BreakExpr(break_expr) = expr
             && match break_expr.lifetime() {
                 Some(lifetime) => self.label.as_deref() == Some(&*lifetime.text().to_string()),
-                None => self.depth == 0,
+                None => self.is_loop && self.depth == 0,
             }
         {
-            if self.to_returns && break_expr.expr().is_some() {
+            if let BreakAction::Assign(target) = self.action
+                && let Some(value) = &mut break_expr.as_mut().expr
+            {
+                super::block_expr::tail_expr_to_assignment(value, target);
+            }
+            if matches!(self.action, BreakAction::Return) && (!self.is_loop || break_expr.expr().is_some()) {
                 let value = break_expr.as_mut().expr.take();
                 *expr = Expr::ReturnExpr(new_eir_node!(ReturnExpr {
                     expr: value,

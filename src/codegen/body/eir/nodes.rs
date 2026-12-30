@@ -156,8 +156,7 @@ def_eir!(
         #[common_info_ast_ty = ast::MacroExpr]
         PanicExpr {
             message: Expr,
-            // The message is the error of a `Result`: `throw` of it (see `transformer::results`)
-            thrown: bool,
+            kind: PanicKind,
         },
         // `try { block } catch (E pat) { handler }`: the value of the block, whose calls throw an
         // error of the type of the synthetic info `error`, or of the handler (see
@@ -491,6 +490,17 @@ impl std::fmt::Debug for Static {
             .field("name", &self.name().text())
             .finish_non_exhaustive()
     }
+}
+
+/// What [`PanicExpr`] throws.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PanicKind {
+    /// The panic of the message.
+    Message,
+    /// The message is the error of a `Result`: `throw` of it (see `transformer::results`).
+    Thrown,
+    /// The message is the error of a `Result`: the panic of `Result::unwrap`.
+    Unwrap,
 }
 
 /// The conversion of [`ResultConvExpr`].

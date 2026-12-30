@@ -1,6 +1,7 @@
 use crate::codegen::body::EirSemantics;
 use crate::codegen::body::eir::*;
 use crate::codegen::body::transformer::{is_divergent_tail, needs_statement_form, take_eir};
+use crate::codegen::body::transformer::implicit_returns::block_breaks_to_assignments;
 use crate::new_eir_node;
 use std::convert::Infallible;
 use std::mem::{replace, take};
@@ -124,7 +125,7 @@ fn pat_to_assignee_expr(sem: &EirSemantics, pat: &Pat) -> Option<Expr> {
     }
 }
 
-fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
+pub(super) fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
     match expr {
         Expr::BlockExpr(block) => tail_expr_to_assignment_for_block(block, target),
         Expr::IfExpr(if_expr) => {
@@ -171,6 +172,7 @@ fn tail_expr_to_assignment(expr: &mut Expr, target: &Expr) {
 }
 
 fn tail_expr_to_assignment_for_block(block: &mut BlockExpr, target: &Expr) {
+    block_breaks_to_assignments(block, target);
     if let Some(mut expr) = block.as_mut().tail_expr.take() {
         let mut statements = replace(&mut block.as_mut().statements, vec![].into()).into_vec();
         if !is_divergent_tail(&expr) {

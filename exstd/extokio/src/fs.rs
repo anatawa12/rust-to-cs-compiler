@@ -1,3 +1,6 @@
+//! The operations run here (not on the thread pool, as tokio does): a task is complete when it is
+//! awaited, which PostProcess folds (see FoldCompletedAwaits.cs).
+
 mod create_dir_all;
 mod file;
 mod metadata;
@@ -19,14 +22,3 @@ pub use remove_dir_all::remove_dir_all;
 pub use remove_file::remove_file;
 pub use rename::rename;
 pub use write::write;
-
-use excore::io;
-
-/// Runs the blocking operation here (not on the thread pool, as tokio does): the task is complete
-/// when it is awaited, which PostProcess folds (see FoldCompletedAwaits.cs)
-pub(crate) async fn asyncify<F, T>(f: F) -> io::Result<T>
-where
-    F: FnOnce() -> io::Result<T>,
-{
-    f()
-}

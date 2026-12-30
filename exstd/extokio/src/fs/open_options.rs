@@ -37,9 +37,7 @@ impl OpenOptions {
     }
 
     pub async fn open(&self, path: impl AsRef<Path>) -> io::Result<File> {
-        let path = path.as_ref().to_path_buf();
-        let options = self.0.clone();
-        let std = crate::fs::asyncify(move || options.open(path)).await?;
+        let std = self.0.open(path)?;
         Ok(File::from_std(std))
     }
 }

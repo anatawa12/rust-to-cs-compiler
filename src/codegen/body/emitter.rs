@@ -63,6 +63,8 @@ pub struct EirEmitter<'g, 'db> {
 
     // internals
     match_index: AtomicUsize,
+    /// The labels of the blocks being emitted: a `break` to them has the assignment of the value.
+    block_labels: RefCell<Vec<String>>,
 
     pub deferred: RefCell<Vec<ItemInBody>>,
 }
@@ -135,6 +137,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 returns_unit_value: false,
             }),
             match_index: AtomicUsize::new(0),
+            block_labels: Default::default(),
             deferred: RefCell::new(Vec::new()),
             cs_type,
         }
@@ -508,6 +511,25 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 info
             }
+            eir::Expr::BlockExpr(block_expr)
+                if let Some(eir::BlockModifier::Label(label)) = block_expr.modifier() =>
+            {
+                let name = self.label_name(&label.lifetime().unwrap());
+                let can_break = implicit_returns::block_can_break(block_expr, &label);
+                self.block_labels.borrow_mut().push(name.clone());
+                // not a `goto`, which cannot jump over a `using` declaration even out of its block
+                out.wln(if can_break { format!("{name}: do {{") } else { "{".to_string() });
+                out.indent();
+                let info = self.emit_simple_block_as_stmt(out, block_expr, option);
+                out.dedent();
+                self.block_labels.borrow_mut().pop();
+                if can_break {
+                    out.wln("} while (false);");
+                    return EmittedExprInfo::non_diverging();
+                }
+                out.wln("}");
+                info
+            }
             eir::Expr::ReturnExpr(ret_expr) => {
                 // a unit value (`i.hash(h)` of a match arm at the tail) is a statement: the C#
                 // function returns void
@@ -715,6 +737,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::Expr::BreakExpr(break_expr) => {
                 let label = break_expr.lifetime();
                 let break_expr = break_expr.expr();
+
+                if let Some(label) = label.map(|label| self.label_name(label))
+                    && self.block_labels.borrow().contains(&label)
+                {
+                    // the value is an assignment, or `()`
+                    let info = match break_expr {
+                        Some(value) => self.emit_expr_as_stmt_ast(out, value, option.non_last()),
+                        None => EmittedExprInfo::non_diverging(),
+                    };
+                    if !info.diverging {
+                        out.wln(format!("break {label};"));
+                    }
+                    return EmittedExprInfo::diverging();
+                }
 
                 if let Some(e) = break_expr {
                     let id = self.unsupported(
@@ -1673,6 +1709,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 Some(eir::BlockModifier::Unsafe) => {
                     self.emit_simple_block_as_expr(block_expr, expr)
                 }
+                // as `TryCatchExpr` below
+                Some(eir::BlockModifier::Label(_))
+                    if let Some(info) = self.eir_sem.type_of_expr_opt(expr) =>
+                {
+                    let mut block = block_expr.clone();
+                    implicit_returns::block_breaks_to_returns(&mut block);
+                    let mut body = Code::new();
+                    self.emit_block_with_return(&mut body, &block);
+                    self.statements_as_expr(&info.original, body)
+                }
                 Some(eir::BlockModifier::Async) => {
                     let mut body_code = Code::new();
                     let return_type = (self.eir_sem.type_of_expr(expr))
@@ -2205,7 +2251,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     code!("NewVec<", cg.rust_type_to_cs(&element), ">()")
                 }
             }
-            eir::Expr::PanicExpr(panic) if panic.thrown() => {
+            eir::Expr::PanicExpr(panic) if panic.kind() == eir::PanicKind::Thrown => {
                 let error = self.eir_sem.type_of_expr(expr).original;
                 let value = self.emit_expr_str_ast(panic.message());
                 let (before, after) = self.cg.thrown_cs(&error);
@@ -2236,25 +2282,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 if let Some(info) = self.eir_sem.type_of_expr_opt(expr) =>
             {
                 let mut body = Code::new();
-                self.emit_try_catch(&mut body, try_catch, |out, block| {
-                    let info = self.emit_block_contents(out, block.statements(), None, ExprGenOption::default());
-                    match block.tail_expr() {
-                        Some(tail @ eir::Expr::PanicExpr(_)) => {
-                            self.emit_expr_as_stmt_ast(out, tail, ExprGenOption::default())
-                        }
-                        Some(tail) => {
-                            out.w("return ").w(self.emit_expr_str_ast(tail)).wln(";");
-                            EmittedExprInfo::diverging()
-                        }
-                        None => info,
-                    }
-                });
-                let ty = self.rust_type_to_cs(&info.original);
-                let (before, after) = match self.is_async() {
-                    true => (format!("(await r2CsRuntime.RustTask.New<{ty}>(async () => {{\n"), "}))"),
-                    false => (format!("r2CsRuntime.TryHelper.Eval<{ty}>(() => {{\n"), "})"),
-                };
-                code!(before, indent, body, dedent, after)
+                self.emit_try_catch(&mut body, try_catch, |out, block| self.emit_block_with_return(out, block));
+                self.statements_as_expr(&info.original, body)
             }
             // (its type is unknown)
             eir::Expr::TryCatchExpr(_) => self.unsupported(
@@ -2262,6 +2291,19 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 "a call whose error is caught, in a conditionally evaluated part of an expression",
                 self.eir_sem.location(expr),
             ),
+            eir::Expr::PanicExpr(panic) if panic.kind() == eir::PanicKind::Unwrap => {
+                let error = self.eir_sem.type_of_expr(expr).original;
+                let debug = self.cg.lang_items.Debug().expect("Debug lang item");
+                code!(
+                    "throw r2CsRuntime.TryHelper.UnwrapFailed<",
+                    self.rust_type_to_cs(&error),
+                    ", ",
+                    self.cg.witness_cs(&WitnessGoal::new(debug, vec![error.clone()])),
+                    ">(",
+                    self.emit_expr_str_ast(panic.message()),
+                    ")"
+                )
+            }
             eir::Expr::PanicExpr(panic) => code!(
                 "throw new PanicException(",
                 self.emit_expr_str_ast(panic.message()),
@@ -2353,6 +2395,34 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             "a block with statements in an expression",
             self.eir_sem.location(block_expr),
         )
+    }
+
+    /// The block in the lambda of [`Self::statements_as_expr`], which returns its value.
+    fn emit_block_with_return(&self, out: &mut Code, block: &eir::BlockExpr) -> EmittedExprInfo {
+        let info = self.emit_block_contents(out, block.statements(), None, ExprGenOption::default());
+        match block.tail_expr() {
+            Some(eir::Expr::TryCatchExpr(try_catch)) => {
+                self.emit_try_catch(out, try_catch, |out, block| self.emit_block_with_return(out, block))
+            }
+            Some(tail @ (eir::Expr::PanicExpr(_) | eir::Expr::ReturnExpr(_))) => {
+                self.emit_expr_as_stmt_ast(out, tail, ExprGenOption::default())
+            }
+            Some(tail) => {
+                out.w("return ").w(self.emit_expr_str_ast(tail)).wln(";");
+                EmittedExprInfo::diverging()
+            }
+            None => info,
+        }
+    }
+
+    /// The statements that return the value, where C# has only an expression.
+    fn statements_as_expr(&self, ty: &Type<'db>, body: Code) -> Code {
+        let ty = self.rust_type_to_cs(ty);
+        let (before, after) = match self.is_async() {
+            true => (format!("(await r2CsRuntime.RustTask.New<{ty}>(async () => {{\n"), "}))"),
+            false => (format!("r2CsRuntime.TryHelper.Eval<{ty}>(() => {{\n"), "})"),
+        };
+        code!(before, indent, body, dedent, after)
     }
 
     fn emit_returning_block(&self, out: &mut Code, block_expr: &eir::BlockExpr) {

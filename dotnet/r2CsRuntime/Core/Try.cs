@@ -69,6 +69,11 @@ public static class TryHelper
     public static T OrThrow<T, E>(crt_Core.mod_Result.s_Result<T, E> result) =>
         Unwrap(result, out var val, out var err) ? val : throw RustError.Of(err);
 
+    // The panic of `f().unwrap()` of a function that throws
+    public static PanicException UnwrapFailed<E, W_E_Debug>(E error)
+        where W_E_Debug : struct, crt_Core.mod_Fmt.t_Debug<E> =>
+        new($"called `Result::unwrap()` on an `Err` value: {FmtHelper.Debug<E, W_E_Debug>(error)}");
+
     // A task that throws, used as a future of `Result`
     public static async RustTask<crt_Core.mod_Result.s_Result<T, E>> CatchTask<T, E>(RustTask<T> task)
     {

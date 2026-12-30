@@ -1365,10 +1365,131 @@ mod throwing {
         Ok(Some(v.visit(x)?))
     }
 
+    // an arm of the value that calls, and one of the error that does not leave
+    fn both_arms(x: i32) -> Result<i32, String> {
+        let y = match small(x) {
+            Ok(x) if x < 0 => check(-x).map(|()| 7)?,
+            Ok(x) => small(x * 2)?,
+            Err(e) if e.len() > 9 => return Err(e),
+            Err(e) => {
+                let len = e.len() as i32;
+                if len == 9 { len } else { -len }
+            }
+        };
+        Ok(y + 1)
+    }
+
+    fn both_arms_in_loop(values: &[i32]) -> String {
+        let mut log = String::new();
+        for x in values {
+            match check(*x) {
+                Ok(()) => {
+                    log.push('o');
+                    if check(*x * 2).is_err() {
+                        continue;
+                    }
+                    log.push('k');
+                }
+                Err(e) if e.len() > 9 => break,
+                Err(e) => log.push_str(&e),
+            }
+            log.push(',');
+        }
+        log
+    }
+
+    fn nested_arms(x: i32, y: i32) -> i32 {
+        match small(x) {
+            Ok(x) => match small(y) {
+                Ok(y) => x + matched(y).len() as i32,
+                Err(e) => matched(x).len() as i32 - e.len() as i32,
+            },
+            Err(_) => match small(y) {
+                Ok(y) => matched(y).len() as i32,
+                Err(_) => 0,
+            },
+        }
+    }
+
+    fn arms_in_condition(a: bool, x: i32) -> bool {
+        a && match small(x) {
+            Ok(x) => matched(x).len() == 2,
+            Err(e) => e.len() == 9,
+        }
+    }
+
+    fn if_let_chain(x: i32, y: i32) -> i32 {
+        let mut result = 0;
+        if let Ok(x) = small(x)
+            && let Ok(y) = small(y)
+            && x < y
+        {
+            result = y - x;
+        }
+        if let Some(e) = small(x).err()
+            && e.len() == 9
+        {
+            result -= 1;
+        }
+        if let Some(x) = small(x).ok() {
+            result += x * 100;
+        }
+        result
+    }
+
+    fn labeled(x: i32) -> i32 {
+        let y = 'found: {
+            if x < 0 {
+                break 'found -1;
+            }
+            for i in 0..10 {
+                if i * i >= x {
+                    break 'found i;
+                }
+            }
+            match small(x) {
+                Ok(_) => 10,
+                Err(_) => break 'found 11,
+            }
+        };
+        y * 2
+    }
+
+    fn mapped(x: i32) -> Result<String, String> {
+        check(x).map(|()| x + 1).map(|x| x.to_string())
+    }
+
+    fn mapped_to_failure(x: i32) -> Result<Option<i32>, Failure> {
+        Ok(small(x).map(Some)?)
+    }
+
+    fn unwrapped(x: i32) -> i32 {
+        check(x).err().map_or(0, |e| e.len() as i32) + small(x).unwrap_or(5) + small(x.min(1)).unwrap()
+    }
+
     fn ignored(x: i32) {
         let _ = small(x);
         check(x).ok();
         small(x).ok();
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_both_arms() {
+        assert!(both_arms(3) == Ok(7) && both_arms(-3) == Ok(8));
+        assert!(both_arms(60) == Err("large 120".to_string()));
+        assert!(both_arms(-101) == Err("large 101".to_string()));
+        assert!(both_arms(101) == Ok(10) && both_arms(1000) == Err("large 1000".to_string()));
+        assert!(both_arms_in_loop(&[1, 101, 60, 2, 1000, 3]) == "ok,large 101,ook,");
+        assert!(nested_arms(1, 50) == 6 && nested_arms(10, 101) == -7);
+        assert!(nested_arms(101, 50) == 5 && nested_arms(101, 101) == 0);
+        assert!(arms_in_condition(true, 10) && !arms_in_condition(true, 1));
+        assert!(arms_in_condition(true, 101) && !arms_in_condition(true, 1000) && !arms_in_condition(false, 10));
+        assert!(if_let_chain(1, 3) == 102 && if_let_chain(3, 1) == 300 && if_let_chain(1, 101) == 100);
+        assert!(if_let_chain(101, 1) == -1 && if_let_chain(1000, 1) == 0);
+        assert!(labeled(-5) == -2 && labeled(5) == 6 && labeled(90) == 20 && labeled(101) == 22);
+        assert!(mapped(9) == Ok("10".to_string()) && mapped(101).is_err());
+        assert!(mapped_to_failure(1) == Ok(Some(1)) && mapped_to_failure(101) == Err(Failure::TooLarge(9)));
+        assert!(unwrapped(1) == 2 && unwrapped(101) == 15);
     }
 
     #[cfg_attr(test, test)]

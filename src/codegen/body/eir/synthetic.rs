@@ -161,7 +161,16 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
     pub fn throw_expr(&self, error: Expr, ty: hir::Type<'db>) -> Expr {
         Expr::PanicExpr(new_eir_node!(PanicExpr {
             message: error,
-            thrown: true,
+            kind: PanicKind::Thrown,
+            node_info: self.info(ty),
+        }))
+    }
+
+    /// The panic of `Result::unwrap` of the error of the type.
+    pub fn unwrap_failed_expr(&self, error: Expr, ty: hir::Type<'db>) -> Expr {
+        Expr::PanicExpr(new_eir_node!(PanicExpr {
+            message: error,
+            kind: PanicKind::Unwrap,
             node_info: self.info(ty),
         }))
     }
@@ -302,6 +311,29 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
         }))
     }
 
+    /// `break 'label value`.
+    pub fn labeled_break_expr(&self, label: &Lifetime, value: Option<Expr>) -> Expr {
+        Expr::BreakExpr(new_eir_node!(BreakExpr {
+            expr: value,
+            lifetime: Some(label.clone()),
+            node_info: NodeInfo::Synthetic(self.typed(None)),
+        }))
+    }
+
+    /// `'label: { statements; tail }` of the type.
+    pub fn labeled_block_expr(
+        &self,
+        label: &Lifetime,
+        statements: Vec<Stmt>,
+        tail_expr: Expr,
+        ty: hir::Type<'db>,
+    ) -> Expr {
+        let mut block = self.block(statements, Some(tail_expr));
+        block.as_mut().modifier = Some(BlockModifier::Label(make_label(label)));
+        block.as_mut().node_info = self.info(ty);
+        Expr::BlockExpr(block)
+    }
+
     /// A `label: loop { body }` expression of the type.
     pub fn loop_expr(
         &self,
@@ -356,4 +388,15 @@ impl<'s, 'db> SyntheticBuilder<'s, 'db> {
             node_info: NodeInfo::Synthetic(self.typed(Some(ty))),
         }))
     }
+}
+
+/// A label `'name:` not in the source.
+pub fn make_label(lifetime: &Lifetime) -> Label {
+    let text = format!("fn f() {{ {}: loop {{}} }}", lifetime.text());
+    use syntax::AstNode;
+    let parse = syntax::SourceFile::parse(&text, syntax::Edition::CURRENT);
+    let label = (parse.tree().syntax().descendants())
+        .find_map(Label::cast)
+        .expect("label");
+    Label::cast(label.syntax().clone_subtree()).unwrap()
 }

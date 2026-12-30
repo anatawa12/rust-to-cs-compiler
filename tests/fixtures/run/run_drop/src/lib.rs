@@ -320,8 +320,32 @@ fn let_tried(id: u32, log: &Cell<u32>) -> Result<u32, String> {
     Ok(first.id() + second.id())
 }
 
+// the binding of the value lives to the end of the arm
+fn match_tried(id: u32, log: &Cell<u32>) -> u32 {
+    let id = match try_make(id, log) {
+        Ok(tracker) => {
+            let other = try_make(tracker.id() + 1, log).map(|t| t.id()).unwrap_or(0);
+            mark(log, 5);
+            other
+        }
+        Err(e) => {
+            mark(log, 6);
+            e
+        }
+    };
+    mark(log, 7);
+    id
+}
+
 #[cfg_attr(test, test)]
 pub fn test_throwing_calls() {
+    let log = Cell::new(0);
+    assert!(match_tried(1, &log) == 2);
+    assert!(log.get() == 2517);
+    log.set(0);
+    assert!(match_tried(9, &log) == 9);
+    assert!(log.get() == 67);
+
     let log = Cell::new(0);
     assert!(id_of_tried(1, &log) == Some(1));
     assert!(log.get() == 615);

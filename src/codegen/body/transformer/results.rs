@@ -23,6 +23,9 @@ def_transformer!(
     /// - `f().map_err(g)?`: `try { f() } catch (e) { throw g(e) }`.
     /// - `match f() { Ok(p) => a, Err(q) => b }` (also `if let` and `let .. else`): `try { f() } catch
     ///   (q) { b }` if `a` is the value. If `b` leaves, `let p = try { f() } catch (q) { b }; a`.
+    ///   If neither, `'l: { let p = try { f() } catch (q) { break 'l b }; a }`.
+    /// - `f().ok()`, `err()`, `unwrap()` and `unwrap_or(x)`: `try` whose handler is the value for the error.
+    /// - `f().map(g)` and `f().map_ok(g).await` are a call that throws too: `g(f())`.
     /// - another use of the `Result`: `try { Ok(f()) } catch (e) { Err(e) }`.
     ///
     /// Only the call itself is in the `try`: the arguments that may throw are evaluated before it.
@@ -52,7 +55,7 @@ impl MutatingEirVisitor for Results<'_, '_> {
         };
         let db = self.db;
         let result = def.async_ret_type(db).unwrap_or_else(|| def.ret_ty(db));
-        let mut converter = Converter { t: self, bodies: vec![] };
+        let mut converter = Converter { t: self, bodies: vec![], labels: 0 };
         if let Some(body) = &mut f.as_mut().body {
             if self.throws_in_returned_task(def) {
                 converter.returned_task(body);
@@ -78,7 +81,7 @@ impl MutatingEirVisitor for Results<'_, '_> {
 
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
         // a constant or a static
-        let mut converter = Converter { t: self, bodies: vec![Body::Other] };
+        let mut converter = Converter { t: self, bodies: vec![Body::Other], labels: 0 };
         converter.visit_expr(expr)
     }
 }
@@ -123,6 +126,17 @@ impl<'db> CodeGenerator<'db> {
         if self.is_throwing_form(expr) {
             return None;
         }
+        if let Some(mapped) = self.mapped_call(expr) {
+            let error = match mapped {
+                MappedCall::Value(receiver) => self.throwing_call(receiver)?.error,
+                MappedCall::Task(_) => {
+                    self.result_args(&self.eir_sem.type_of_expr_opt(expr)?.original)?.1
+                }
+            };
+            let result = self.eir_sem.type_of_expr_opt(expr)?.original;
+            let (ok, _) = self.result_args(&result)?;
+            return Some(ThrowingCall { result, ok, error });
+        }
         let (call, awaited) = match expr {
             Expr::AwaitExpr(e) => (e.expr(), true),
             _ => (expr, false),
@@ -136,8 +150,69 @@ impl<'db> CodeGenerator<'db> {
         Some(ThrowingCall { result, ok, error })
     }
 
+    /// `f().map(g)` or `f().map_ok(g).await` of a call that throws, with `g` that can be called on
+    /// the value of the call in place.
+    fn mapped_call<'e>(&self, expr: &'e Expr) -> Option<MappedCall<'e>> {
+        let (call, awaited) = match expr {
+            Expr::AwaitExpr(e) => (e.expr(), true),
+            _ => (expr, false),
+        };
+        let Expr::CallExpr(call) = call else { return None };
+        let Expr::PathExpr(path) = call.expr() else { return None };
+        let hir::PathResolution::Def(hir::ModuleDef::Function(f)) = self.eir_sem.resolve_path(path.path())? else {
+            return None;
+        };
+        let name = f.name(self.db);
+        let container = hir::HasContainer::container(&f, self.db);
+        let mut args = call.arg_list().args();
+        match container {
+            hir::ItemContainer::Impl(impl_)
+                if !awaited
+                    && name.as_str() == "map"
+                    && impl_.trait_(self.db).is_none()
+                    && self.ok_type(&impl_.self_ty(self.db)).is_some() =>
+            {
+                let receiver = args.next()?;
+                (is_applicable(args.next()?) && self.throwing_call(receiver).is_some())
+                    .then_some(MappedCall::Value(receiver))
+            }
+            hir::ItemContainer::Trait(trait_)
+                if awaited && name.as_str() == "map_ok" && trait_.name(self.db).as_str() == "TryFutureExt" =>
+            {
+                let task = args.next()?;
+                (is_applicable(args.next()?)
+                    && self.throwing_callee(task).is_some_and(|f| self.returns_task(f)))
+                .then_some(MappedCall::Task(task))
+            }
+            _ => None,
+        }
+    }
+
     fn is_same_cs_type(&self, a: &hir::Type<'db>, b: &hir::Type<'db>) -> bool {
         a == b || self.rust_type_to_cs(a) == self.rust_type_to_cs(b)
+    }
+}
+
+/// See [`CodeGenerator::mapped_call`].
+enum MappedCall<'e> {
+    /// The receiver of `map`.
+    Value(&'e Expr),
+    /// The task of `map_ok`.
+    Task(&'e Expr),
+}
+
+/// Whether the function can be applied to a value in place (see `Converter::apply`): a path, or a
+/// closure whose body does not leave it.
+fn is_applicable(function: &Expr) -> bool {
+    match function {
+        Expr::PathExpr(_) => true,
+        Expr::ClosureExpr(closure) => {
+            !closure.async_token()
+                && matches!(closure.param_list().params().collect::<Vec<_>>()[..], [param]
+                    if matches!(param.pat(), Pat::IdentPat(_) | Pat::WildcardPat(_)))
+                && !contains(closure.body(), &mut |e| matches!(e, Expr::ReturnExpr(_) | Expr::TryExpr(_)))
+        }
+        _ => false,
     }
 }
 
@@ -165,6 +240,8 @@ struct Arm {
 struct Converter<'a, 'g, 'db> {
     t: &'a Results<'g, 'db>,
     bodies: Vec<Body<'db>>,
+    /// The number of the labels made for the blocks of `match`es.
+    labels: usize,
 }
 
 impl MutatingEirVisitor for Converter<'_, '_, '_> {
@@ -272,6 +349,49 @@ impl MutatingEirVisitor for Converter<'_, '_, '_> {
                 let b = self.builder(&receiver);
                 let none = b.path_expr(variant_def(none), None, Some(ty.clone()));
                 *expr = self.try_call_mapped(receiver, &call, |value| b.call(b.path_expr(variant_def(some), None, None), vec![value], ty.clone()), self.wildcard(), none, ty.clone());
+                return self.visit_expr(expr);
+            }
+            // `f().err()`
+            Expr::CallExpr(_)
+                if let Some(receiver) = self.receiver_of(expr, "err")
+                    && let Some(call) = t.throwing_call(receiver)
+                    && let Some(some) = t.lang_items.OptionSome()
+                    && let Some(none) = t.lang_items.OptionNone()
+                    && let Some(ty) = t.eir_sem.type_of_expr_opt(expr) =>
+            {
+                let ty = ty.original;
+                let receiver = self.take_receiver(expr);
+                let b = self.builder(&receiver);
+                let (pat, binding) = b.binding_pat("err", call.error.clone());
+                let handler =
+                    b.call(b.path_expr(variant_def(some), None, None), vec![b.binding_expr(binding)], ty.clone());
+                let none = b.path_expr(variant_def(none), None, Some(ty.clone()));
+                let mut result = self.try_call(receiver, &call, pat, handler, ty);
+                with_value(&b, &mut result, none);
+                *expr = result;
+                return self.visit_expr(expr);
+            }
+            // `f().unwrap()`
+            Expr::CallExpr(_)
+                if let Some(receiver) = self.receiver_of(expr, "unwrap")
+                    && let Some(call) = t.throwing_call(receiver) =>
+            {
+                let receiver = self.take_receiver(expr);
+                let b = self.builder(&receiver);
+                let (pat, binding) = b.binding_pat("err", call.error.clone());
+                let handler = b.unwrap_failed_expr(b.binding_expr(binding), call.error.clone());
+                *expr = self.try_call(receiver, &call, pat, handler, call.ok.clone());
+                return self.visit_expr(expr);
+            }
+            // `f().unwrap_or(value)`, whose value has no effect
+            Expr::CallExpr(_)
+                if let Some(receiver) = self.receiver_of(expr, "unwrap_or")
+                    && let Some(call) = t.throwing_call(receiver)
+                    && let Expr::CallExpr(call_expr) = &*expr
+                    && matches!(call_expr.arg_list().args().nth(1), Some(Expr::Literal(_) | Expr::PathExpr(_))) =>
+            {
+                let (receiver, value) = self.take_receiver_and_argument(expr);
+                *expr = self.try_call(receiver, &call, self.wildcard(), value, call.ok.clone());
                 return self.visit_expr(expr);
             }
             // the task of the call as it is
@@ -515,12 +635,9 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         to: &hir::Type<'db>,
     ) -> (Pat, Expr) {
         if let Expr::ClosureExpr(closure) = &function
-            && !closure.async_token()
-            && let [param] = closure.param_list().params().collect::<Vec<_>>()[..]
-            && matches!(param.pat(), Pat::IdentPat(_) | Pat::WildcardPat(_))
-            && !contains(closure.body(), &mut |e| matches!(e, Expr::ReturnExpr(_) | Expr::TryExpr(_)))
+            && is_applicable(&function)
         {
-            return (param.pat().clone(), closure.body().clone());
+            return (closure.param_list().params().next().unwrap().pat().clone(), closure.body().clone());
         }
         let (pat, binding) = b.binding_pat("err", from.clone());
         (pat, b.call(function, vec![b.binding_expr(binding)], to.clone()))
@@ -624,6 +741,21 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
     /// The call with the type of its value.
     fn call_value(&self, expr: Expr, call: &ThrowingCall<'db>) -> Expr {
         let b = self.builder(&expr);
+        if let Some(mapped) = self.t.mapped_call(&expr) {
+            let is_task = matches!(mapped, MappedCall::Task(_));
+            let mut expr = match expr {
+                Expr::AwaitExpr(e) => e.into_inner().expr,
+                expr => expr,
+            };
+            let (mut inner, function) = self.take_receiver_and_argument(&mut expr);
+            if is_task {
+                let task = self.t.eir_sem.type_of_expr(&inner).original;
+                inner = b.await_expr(inner, task.future_output(self.t.db).unwrap());
+            }
+            let inner_call = self.t.throwing_call(&inner).expect("the call of a mapped call");
+            let value = self.call_value(inner, &inner_call);
+            return self.apply(&b, function, value, &inner_call.ok, &call.ok);
+        }
         let mut value = match expr {
             Expr::AwaitExpr(e) => b.await_expr(e.into_inner().expr, call.ok.clone()),
             Expr::CallExpr(e) => {
@@ -638,6 +770,39 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
             _ => unreachable!(),
         }
         value
+    }
+
+    /// `function(value)`: `{ let p = value; body }` for a closure.
+    fn apply(
+        &self,
+        b: &SyntheticBuilder<'_, 'db>,
+        function: Expr,
+        value: Expr,
+        from: &hir::Type<'db>,
+        to: &hir::Type<'db>,
+    ) -> Expr {
+        let (mut statements, value) = split_block(value);
+        // the call of a function returning `()` is a statement (`void`)
+        let value = if from.is_unit() {
+            statements.push(b.expr_stmt(value));
+            b.unit_expr(from.clone())
+        } else {
+            value
+        };
+        let result = match function {
+            Expr::ClosureExpr(closure) => {
+                let closure = closure.into_inner();
+                let pat = closure.param_list.params().next().unwrap().pat().clone();
+                match &pat {
+                    Pat::WildcardPat(_) if from.is_unit() => {}
+                    Pat::WildcardPat(_) => statements.push(b.expr_stmt(value)),
+                    _ => statements.push(b.let_stmt(pat, value)),
+                }
+                closure.body
+            }
+            function => b.call(function, vec![value], to.clone()),
+        };
+        if statements.is_empty() { result } else { b.typed_block_expr(statements, result, to.clone()) }
     }
 
     /// `try { f() } catch (pat) { handler }` of a throwing call.
@@ -659,10 +824,18 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         let b = self.builder(&expr);
         let mut before = Vec::new();
         {
-            let inner = match &mut expr {
-                Expr::AwaitExpr(e) => &mut e.as_mut().expr,
-                e => e,
-            };
+            let mut inner = &mut expr;
+            loop {
+                let is_mapped = self.t.mapped_call(inner).is_some();
+                if let Expr::AwaitExpr(e) = inner {
+                    inner = &mut e.as_mut().expr;
+                }
+                if !is_mapped {
+                    break;
+                }
+                let Expr::CallExpr(call) = inner else { unreachable!("a mapped call") };
+                inner = &mut call.as_mut().arg_list.as_mut().args.as_mut()[0];
+            }
             let Expr::CallExpr(inner) = inner else { unreachable!("a throwing call") };
             let args = &mut inner.as_mut().arg_list.as_mut().args;
             if let Some(last) = args.iterator().collect::<Vec<_>>().iter().rposition(|arg| self.may_throw(arg)) {
@@ -671,17 +844,20 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
                 }
             }
         }
-        let value = self.call_value(expr, call);
+        let (mut statements, value) = split_block(self.call_value(expr, call));
         // the call of a function returning `()` is a statement (`void`)
         let try_block = if call.ok.is_unit() {
             let mapped = map(b.unit_expr(call.ok.clone()));
             let tail = (!matches!(mapped, Expr::TupleExpr(_))).then_some(mapped);
             match tail {
-                Some(tail) => b.block(vec![b.expr_stmt(value)], Some(tail)),
-                None => b.block(vec![], Some(value)),
+                Some(tail) => {
+                    statements.push(b.expr_stmt(value));
+                    b.block(statements, Some(tail))
+                }
+                None => b.block(statements, Some(value)),
             }
         } else {
-            b.block(vec![], Some(map(value)))
+            b.block(statements, Some(map(value)))
         };
         let handler = match handler {
             Expr::BlockExpr(block) if block.modifier().is_none() => block,
@@ -767,15 +943,31 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
     /// `if let pat = f() { a } else { b }` as `match f() { pat => a, _ => b }`.
     fn if_let_to_match(&self, if_expr: &mut IfExpr) -> Option<Expr> {
         let t = self.t;
-        let Expr::LetExpr(condition) = if_expr.condition() else { return None };
-        t.throwing_call(condition.expr())?;
+        let first = first_let(if_expr.condition())?;
+        let (scrutinee, variant) = self.scrutinee_of(first);
+        let call = t.throwing_call(scrutinee)?;
+        // the condition after the first `let` would leave to the `else`
+        let is_chain = !matches!(if_expr.condition(), Expr::LetExpr(_));
+        if is_chain && if_expr.else_branch().is_some() {
+            return None;
+        }
         let ty = (t.eir_sem.type_of_expr_opt(&Expr::IfExpr(if_expr.clone())))
             .map(|info| info.original)
             .unwrap_or_else(|| hir::Type::new_tuple(t.db, &[]));
         let node = if_expr.clone().into_inner();
-        let Expr::LetExpr(condition) = node.condition else { unreachable!() };
-        let condition = condition.into_inner();
+        let (condition, rest) = split_first_let(node.condition);
+        let mut condition = condition.into_inner();
         let b = self.builder(&condition.expr);
+        if let Some(variant) = variant {
+            let Pat::TupleStructPat(pat) = condition.pat else { unreachable!() };
+            let field = pat.fields().next().unwrap().clone();
+            condition.pat = b.tuple_struct_pat(variant_def(variant), vec![field], call.result.clone());
+            condition.expr = self.take_receiver(&mut condition.expr);
+        }
+        let then_branch = match rest {
+            Some(rest) => b.if_expr(rest, node.then_branch, ty.clone()),
+            None => Expr::BlockExpr(node.then_branch),
+        };
         let other = match node.else_branch {
             Some(ElseBranch::Block(block)) => Expr::BlockExpr(block),
             Some(ElseBranch::IfExpr(inner)) => Expr::IfExpr(inner),
@@ -784,11 +976,28 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         Some(b.match_expr(
             condition.expr,
             vec![
-                b.match_arm(condition.pat, Expr::BlockExpr(node.then_branch)),
+                b.match_arm(condition.pat, then_branch),
                 b.match_arm(self.wildcard(), other),
             ],
             ty,
         ))
+    }
+
+    /// The scrutinee of the `let`. For `Some(p) = f().err()` (or `ok`), it is `f()`, with the variant
+    /// of `Result` whose field is `p`.
+    fn scrutinee_of<'e>(&self, let_expr: &'e LetExpr) -> (&'e Expr, Option<hir::EnumVariant>) {
+        let lang = self.t.lang_items;
+        let is_some = matches!(let_expr.pat(), Pat::TupleStructPat(pat)
+            if self.t.eir_sem.resolve_pattern_path(pat.path()) == lang.OptionSome().map(variant_def)
+                && pat.fields().next().is_some_and(|field| !matches!(field, Pat::RestPat(_))));
+        if is_some {
+            for (method, variant) in [("err", lang.ResultErr()), ("ok", lang.ResultOk())] {
+                if let Some(receiver) = self.receiver_of(let_expr.expr(), method) {
+                    return (receiver, variant);
+                }
+            }
+        }
+        (let_expr.expr(), None)
     }
 
     /// The field of a pattern `Ok(field)` (`true`) or `Err(field)`.
@@ -829,6 +1038,7 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         let ty = t.eir_sem.type_of_expr_opt(expr)?.original;
         let b = self.builder(expr);
         let scrutinee = match_expr.expr().clone();
+        let mut is_copied = false;
 
         // the arms by the variant
         let mut oks: Vec<Arm> = Vec::new();
@@ -842,6 +1052,7 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
             } else if matches!(arm.pat(), Pat::WildcardPat(_)) && guard.is_none() {
                 let is_complete =
                     |arms: &[Arm]| arms.iter().any(|arm| arm.guard.is_none() && self.is_irrefutable(&arm.pat));
+                is_copied = !is_complete(&oks) && !is_complete(&errs) && contains(&value, &mut |e| matches!(e, Expr::CallExpr(_)));
                 for arms in [&mut oks, &mut errs] {
                     if !is_complete(arms) {
                         arms.push(Arm { pat: self.wildcard(), guard: None, expr: value.clone() });
@@ -857,11 +1068,11 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
 
         // the errors
         let is_single = |arms: &[Arm]| arms.len() == 1 && arms[0].guard.is_none();
-        let leaves = errs.iter().all(|arm| self.leaves(&arm.expr));
+        let mut leaves = errs.iter().all(|arm| self.leaves(&arm.expr));
         let rethrows = is_single(&errs)
             && self.body_error().is_some_and(|error| t.is_same_cs_type(&error, &call.error))
             && self.is_rethrow(&errs[0]);
-        let (err_pat, handler) = if is_single(&errs) && self.is_plain(&errs[0].pat) {
+        let (err_pat, mut handler) = if is_single(&errs) && self.is_plain(&errs[0].pat) {
             let arm = errs.pop().unwrap();
             (arm.pat, arm.expr)
         } else {
@@ -890,6 +1101,33 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         if is_value {
             return Some(value_of(self, scrutinee));
         }
+        // the errors leave a block with their value
+        let mut label = None;
+        let is_simple = is_single(&oks) && self.is_irrefutable(&oks[0].pat);
+        if !leaves
+            && !(is_simple && self.does_not_throw(&oks[0].expr))
+            && !is_copied
+            && (is_simple || !call.ok.is_unit())
+        {
+            let name = syntax::ast::make::lifetime(&format!("'r2cs_match_{}", self.labels));
+            self.labels += 1;
+            handler = self.break_with(&b, handler, &name, &ty);
+            label = Some(name);
+            leaves = true;
+        }
+        let block = |statements: Vec<Stmt>, tail: Expr| match &label {
+            Some(label) => b.labeled_block_expr(label, statements, tail, ty.clone()),
+            None if statements.is_empty() => tail,
+            None => b.typed_block_expr(statements, tail, ty.clone()),
+        };
+        let value_of = |this: &mut Self, scrutinee: Expr| {
+            if rethrows {
+                this.thrown();
+                this.call_value(scrutinee, call)
+            } else {
+                this.try_call(scrutinee, call, err_pat.clone(), handler.clone(), call.ok.clone())
+            }
+        };
         if leaves {
             let value = value_of(self, scrutinee);
             if is_single(&oks) && (self.is_irrefutable(&oks[0].pat) || call.ok.is_unit()) {
@@ -903,13 +1141,13 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
                     _ if call.ok.is_unit() => vec![b.expr_stmt(value)],
                     _ => vec![b.let_stmt(arm.pat.clone(), value)],
                 };
-                return Some(b.typed_block_expr(first, arm.expr, ty));
+                return Some(block(first, arm.expr));
             }
             if call.ok.is_unit() {
                 return None;
             }
             let arms = oks.into_iter().map(|arm| self.arm(&b, arm)).collect();
-            return Some(b.match_expr(value, arms, ty));
+            return Some(block(vec![], b.match_expr(value, arms, ty.clone())));
         }
         // a value made from the binding without a call, which does not throw
         if is_single(&oks) && self.is_irrefutable(&oks[0].pat) && self.does_not_throw(&oks[0].expr) {
@@ -939,6 +1177,51 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
             return Some(result);
         }
         None
+    }
+
+    /// The expression whose value leaves the block of the label. The `break`s are at the ends of the
+    /// branches.
+    fn break_with(&self, b: &SyntheticBuilder<'_, 'db>, mut expr: Expr, label: &Lifetime, ty: &hir::Type<'db>) -> Expr {
+        match &mut expr {
+            expr if self.leaves(expr) => {}
+            Expr::BlockExpr(block) if block.modifier().is_none() => self.break_block_with(b, block, label, ty),
+            Expr::IfExpr(first) => {
+                let mut if_expr = first;
+                loop {
+                    let node = if_expr.as_mut();
+                    self.break_block_with(b, &mut node.then_branch, label, ty);
+                    let empty = || ElseBranch::Block(b.block(vec![], None));
+                    match node.else_branch.get_or_insert_with(empty) {
+                        ElseBranch::IfExpr(inner) => if_expr = inner,
+                        ElseBranch::Block(block) => break self.break_block_with(b, block, label, ty),
+                    }
+                }
+            }
+            Expr::MatchExpr(match_expr) => {
+                for arm in match_expr.as_mut().match_arm_list.as_mut().arms.iter_mut() {
+                    let arm = arm.as_mut();
+                    let value = super::take_eir(&mut arm.expr);
+                    arm.expr = self.break_with(b, value, label, ty);
+                }
+            }
+            // `{ value; break 'l }`
+            _ if ty.is_unit() => {
+                return b.block_expr(vec![b.expr_stmt(expr)], Some(b.labeled_break_expr(label, None)));
+            }
+            _ => return b.labeled_break_expr(label, Some(expr)),
+        }
+        expr
+    }
+
+    fn break_block_with(&self, b: &SyntheticBuilder<'_, 'db>, block: &mut BlockExpr, label: &Lifetime, ty: &hir::Type<'db>) {
+        if self.block_leaves(block) {
+            return;
+        }
+        let tail = &mut block.as_mut().tail_expr;
+        *tail = Some(match tail.take() {
+            Some(tail) => self.break_with(b, tail, label, ty),
+            None => b.labeled_break_expr(label, None),
+        });
     }
 
     fn arm(&self, b: &SyntheticBuilder<'_, 'db>, arm: Arm) -> MatchArm {
@@ -983,7 +1266,7 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
             }
         }
         match single(&arm.expr) {
-            Expr::PanicExpr(panic) => panic.thrown() && is_error(panic.message()),
+            Expr::PanicExpr(panic) => panic.kind() == PanicKind::Thrown && is_error(panic.message()),
             Expr::ReturnExpr(returned) => returned.expr().is_some_and(|value| match value {
                 Expr::CallExpr(call) => {
                     matches!(call.expr(), Expr::PathExpr(path)
@@ -1069,6 +1352,64 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         let Expr::CallExpr(call) = super::take_eir(expr) else { unreachable!() };
         let mut args = call.into_inner().arg_list.into_inner().args.into_iter();
         (args.next().unwrap(), args.next().unwrap())
+    }
+}
+
+/// The statements and the value of a block that only groups them.
+fn split_block(expr: Expr) -> (Vec<Stmt>, Expr) {
+    match expr {
+        Expr::BlockExpr(block) if block.modifier().is_none() && block.tail_expr().is_some() => {
+            let block = block.into_inner();
+            (block.statements.into_vec(), block.tail_expr.unwrap())
+        }
+        expr => (vec![], expr),
+    }
+}
+
+/// Makes the value of `try { f() } catch ..` the `value` instead of that of the call.
+fn with_value(b: &SyntheticBuilder<'_, '_>, expr: &mut Expr, value: Expr) {
+    match expr {
+        Expr::BlockExpr(block) => with_value(b, block.as_mut().tail_expr.as_mut().unwrap(), value),
+        Expr::TryCatchExpr(try_catch) => {
+            let block = try_catch.as_mut().try_block.as_mut();
+            let mut statements = super::take_eir(&mut block.statements).into_vec();
+            statements.extend(block.tail_expr.take().map(|call| b.expr_stmt(call)));
+            block.statements = statements.into();
+            block.tail_expr = Some(value);
+        }
+        // the call that has no error
+        call => {
+            let inner = super::take_eir(call);
+            *call = b.block_expr(vec![b.expr_stmt(inner)], Some(value));
+        }
+    }
+}
+
+/// The first condition of a `&&` chain, if it is a `let`.
+fn first_let(condition: &Expr) -> Option<&LetExpr> {
+    match condition {
+        Expr::LetExpr(let_expr) => Some(let_expr),
+        Expr::BinExpr(e) if e.op_kind() == BinaryOp::LogicOp(LogicOp::And) => first_let(e.lhs()),
+        _ => None,
+    }
+}
+
+/// The [`first_let`], and the condition of the rest.
+fn split_first_let(condition: Expr) -> (LetExpr, Option<Expr>) {
+    match condition {
+        Expr::LetExpr(let_expr) => (let_expr, None),
+        Expr::BinExpr(mut e) => {
+            let (first, rest) = split_first_let(super::take_eir(&mut e.as_mut().lhs));
+            let rest = match rest {
+                Some(rest) => {
+                    e.as_mut().lhs = rest;
+                    Expr::BinExpr(e)
+                }
+                None => e.into_inner().rhs,
+            };
+            (first, Some(rest))
+        }
+        _ => unreachable!("a chain that starts with a `let`"),
     }
 }
 

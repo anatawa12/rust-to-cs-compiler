@@ -141,6 +141,21 @@ async fn matched(x: i32) -> String {
     }
 }
 
+async fn both_arms(x: i32) -> Result<i32, String> {
+    let y = match small(x).await {
+        Ok(x) => small(x * 2).await?,
+        Err(e) if small(1).await.is_ok() && e.len() == 9 => small(8).await?,
+        Err(e) => return Err(e),
+    };
+    Ok(y + 1)
+}
+
+async fn mapped_task(x: i32) -> Result<usize, String> {
+    use futures::TryFutureExt;
+    let y = small(x).map_ok(|x| x + 1).await?;
+    small(y).map_ok(|x| x.to_string().len()).await
+}
+
 async fn in_block(x: i32) -> Result<i32, String> {
     let result: Result<i32, String> = async {
         check(x).await?;
@@ -161,6 +176,10 @@ pub async fn async_test_throwing() {
     assert!(as_value(1).await && !as_value(101).await);
     assert!(condition(true, 1).await && !condition(true, 101).await && !condition(false, 1).await);
     assert!(matched(1).await == "1" && matched(101).await == "large 101");
+    assert!(both_arms(2).await == Ok(5) && both_arms(101).await == Ok(9));
+    assert!(both_arms(60).await.is_err() && both_arms(1000).await == Err("large 1000".to_string()));
+    assert!(mapped_task(9).await == Ok(2));
+    assert!(mapped_task(100).await == Err("large 101".to_string()) && mapped_task(101).await.is_err());
     assert!(in_block(2).await == Ok(4));
     assert!(in_block(200).await == Err("block large 200".to_string()));
     let results = futures::future::join_all([1, 101].into_iter().map(small)).await;

@@ -2,7 +2,6 @@ use crate::codegen::body::eir::*;
 use std::convert::Infallible;
 use std::mem::take;
 use std::ops::ControlFlow;
-use syntax::AstNode;
 
 def_transformer!(
     /// This transformer gives a label to unlabeled `break` inside a `match` in a loop, and to
@@ -10,7 +9,8 @@ def_transformer!(
     ///
     /// A `match` in statement position is a C# switch statement, where an unlabeled `break`
     /// exits the switch instead of the loop. C# 15 `break label;` breaks the loop.
-    /// `continue` is not changed: it continues the loop in C# switch statements too.
+    /// `continue` is not changed: it continues the loop in C# switch statements too. A labeled
+    /// block is a C# loop (`do { .. } while (false)`), where both need the label.
     pub struct LabelBreaks;
 );
 
@@ -41,6 +41,8 @@ struct LoopFrame {
     generated: bool,
     /// The number of `match` the current node is in, inside the loop.
     match_depth: usize,
+    /// The number of labeled blocks the current node is in, inside the loop.
+    block_depth: usize,
 }
 
 impl MutatingEirVisitor for LabelBreaksImpl {
@@ -59,6 +61,7 @@ impl MutatingEirVisitor for LabelBreaksImpl {
                 label: label.map(|l| l.lifetime().unwrap()),
                 generated: false,
                 match_depth: 0,
+                block_depth: 0,
             });
             expr.accept_children_mut(self)?;
             let frame = self.loops.pop().unwrap();
@@ -84,6 +87,15 @@ impl MutatingEirVisitor for LabelBreaksImpl {
                     frame.match_depth -= 1;
                 }
             }
+            Expr::BlockExpr(block) if matches!(block.modifier(), Some(BlockModifier::Label(_))) => {
+                if let Some(frame) = self.loops.last_mut() {
+                    frame.block_depth += 1;
+                }
+                expr.accept_children_mut(self)?;
+                if let Some(frame) = self.loops.last_mut() {
+                    frame.block_depth -= 1;
+                }
+            }
             // a new body: `break` cannot go to the loops outside
             Expr::ClosureExpr(_) => self.visit_new_body(expr)?,
             Expr::BlockExpr(block)
@@ -94,22 +106,15 @@ impl MutatingEirVisitor for LabelBreaksImpl {
             {
                 self.visit_new_body(expr)?
             }
-            Expr::BreakExpr(break_expr) if break_expr.lifetime().is_none() => {
+            Expr::BreakExpr(e) if e.lifetime().is_none() => {
                 expr.accept_children_mut(self)?;
-                let generated = &mut self.generated;
-                if let Some(frame) = self.loops.last_mut()
-                    && frame.match_depth > 0
-                {
-                    let label = frame.label.get_or_insert_with(|| {
-                        frame.generated = true;
-                        *generated += 1;
-                        syntax::ast::make::lifetime(&format!("'r2cs_loop_{}", *generated - 1))
-                    });
-                    let label = label.clone();
-                    if let Expr::BreakExpr(break_expr) = expr {
-                        break_expr.as_mut().lifetime = Some(label);
-                    }
+                let label = self.label_if(|frame| frame.match_depth + frame.block_depth > 0);
+                if let Expr::BreakExpr(e) = expr {
+                    e.as_mut().lifetime = label;
                 }
+            }
+            Expr::ContinueExpr(e) if e.lifetime().is_none() => {
+                e.as_mut().lifetime = self.label_if(|frame| frame.block_depth > 0);
             }
             _ => expr.accept_children_mut(self)?,
         }
@@ -118,20 +123,22 @@ impl MutatingEirVisitor for LabelBreaksImpl {
 }
 
 impl LabelBreaksImpl {
+    /// The label of the innermost loop, if it is needed there.
+    fn label_if(&mut self, is_needed: impl FnOnce(&LoopFrame) -> bool) -> Option<Lifetime> {
+        let frame = self.loops.last_mut().filter(|frame| is_needed(frame))?;
+        let generated = &mut self.generated;
+        let label = frame.label.get_or_insert_with(|| {
+            frame.generated = true;
+            *generated += 1;
+            syntax::ast::make::lifetime(&format!("'r2cs_loop_{}", *generated - 1))
+        });
+        Some(label.clone())
+    }
+
     fn visit_new_body(&mut self, expr: &mut Expr) -> ControlFlow<Infallible> {
         let loops = take(&mut self.loops);
         expr.accept_children_mut(self)?;
         self.loops = loops;
         ControlFlow::Continue(())
     }
-}
-
-/// A label `'name:` not in the source.
-fn make_label(lifetime: &Lifetime) -> Label {
-    let text = format!("fn f() {{ {}: loop {{}} }}", lifetime.text());
-    let parse = syntax::SourceFile::parse(&text, syntax::Edition::CURRENT);
-    let label = (parse.tree().syntax().descendants())
-        .find_map(Label::cast)
-        .expect("label");
-    Label::cast(label.syntax().clone_subtree()).unwrap()
 }

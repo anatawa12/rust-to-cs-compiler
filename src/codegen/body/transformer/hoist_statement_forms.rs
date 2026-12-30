@@ -209,6 +209,11 @@ impl HoistStatementForms<'_, '_> {
                     self.hoist_in_arms(value)
                 }
             }
+            Expr::BreakExpr(break_expr) => {
+                if let Some(value) = &mut break_expr.as_mut().expr {
+                    self.hoist_in_arms(value)
+                }
+            }
             Expr::BinExpr(bin_expr)
                 if bin_expr.op_kind() == (BinaryOp::Assignment { op: None }) =>
             {
@@ -244,13 +249,18 @@ impl<'db> Hoister<'_, 'db> {
                 // the value is evaluated before the place
                 self.top(&mut bin_expr.as_mut().rhs)
             }
+            // the value is returned or assigned
+            Expr::BreakExpr(break_expr) => {
+                if let Some(value) = &mut break_expr.as_mut().expr {
+                    self.top(value)
+                }
+            }
             Expr::ForExpr(for_expr) => self.walk(&mut for_expr.as_mut().iterable),
             Expr::BlockExpr(_)
             | Expr::TryCatchExpr(_)
             | Expr::MacroStmts(_)
             | Expr::LoopExpr(_)
             | Expr::WhileExpr(_)
-            | Expr::BreakExpr(_)
             | Expr::ContinueExpr(_) => {}
             _ => self.walk(expr),
         }

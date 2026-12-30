@@ -49,7 +49,7 @@ pub(super) use children::ChildrenContainer;
 use itertools::Either;
 pub use node_info::*;
 pub use nodes::*;
-pub use synthetic::SyntheticBuilder;
+pub use synthetic::{SyntheticBuilder, make_label};
 
 pub struct LowerToEirCtx<'g, 'db> {
     pub eir_sem: &'g EirSemantics<'db>,
