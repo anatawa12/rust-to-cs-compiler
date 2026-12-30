@@ -1197,7 +1197,11 @@ impl<'db> CodeGenerator<'db> {
         });
         let witness_trait_default = matches!(function_type, CsFunctionType::TraitDefaultImpl)
             && matches!(f.container(db), hir::ItemContainer::Trait(t) if self.is_witness_trait(t));
-        let this_kw = if matches!(function_type, CsFunctionType::Extension) { "this " } else { "" };
+        let this_kw = match function_type {
+            CsFunctionType::Extension if self.takes_ref_string(f) => "ref ",
+            CsFunctionType::Extension if self.string_adt_of_method(f).is_none() => "this ",
+            _ => "",
+        };
         let explicit_self = (matches!(function_type, CsFunctionType::Witness | CsFunctionType::Extension)
             || witness_trait_default)
             .then(|| f.self_param(db))

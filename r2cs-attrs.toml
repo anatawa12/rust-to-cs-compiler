@@ -76,6 +76,14 @@
 [alloc]
 "string::String" = ['r2cs_cs_type = "string"']
 
+# as in exstd
+[std]
+"ffi::os_str::OsStr" = ['r2cs_cs_type = "string"']
+"ffi::os_str::OsString" = ['r2cs_cs_type = "string"']
+"path::Path" = ['r2cs_cs_type = "string"']
+"path::PathBuf" = ['r2cs_cs_type = "string"']
+"path::Display" = ['r2cs_cs_type = "string"']
+
 # `next_back` and `len` are called by its `Display` of `Path`
 [serde_path_to_error]
 "path::Segments" = ["r2cs_no_trait_first"]

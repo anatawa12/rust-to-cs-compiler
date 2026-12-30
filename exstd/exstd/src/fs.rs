@@ -137,11 +137,11 @@ pub fn metadata<P: AsRef<Path>>(path: P) -> io::Result<Metadata> {
 }
 
 pub fn create_dir_all<P: AsRef<Path>>(path: P) -> io::Result<()> {
-    net::create_dir_all(&path.as_ref().to_string_lossy())
+    net::create_dir_all(path.as_ref().to_string_lossy())
 }
 
 pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result<()> {
-    net::write(&path.as_ref().to_string_lossy(), contents.as_ref())
+    net::write(path.as_ref().to_string_lossy(), contents.as_ref())
 }
 
 pub fn remove_file<P: AsRef<Path>>(path: P) -> io::Result<()> {
@@ -158,11 +158,11 @@ pub fn remove_file<P: AsRef<Path>>(path: P) -> io::Result<()> {
 }
 
 pub fn remove_dir<P: AsRef<Path>>(path: P) -> io::Result<()> {
-    net::delete_dir(&path.as_ref().to_string_lossy(), false)
+    net::delete_dir(path.as_ref().to_string_lossy(), false)
 }
 
 pub fn remove_dir_all<P: AsRef<Path>>(path: P) -> io::Result<()> {
-    net::delete_dir(&path.as_ref().to_string_lossy(), true)
+    net::delete_dir(path.as_ref().to_string_lossy(), true)
 }
 
 /// Replaces the destination file, like on Rust

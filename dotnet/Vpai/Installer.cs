@@ -56,7 +56,7 @@ namespace Anatawa12.VpmPackageAutoInstaller
         // the environment (the settings, the package cache) in a folder; for the tests, which use only the
         // API of this namespace, as PostProcess renames the transpiled code in Release
         internal Installer(string environmentDir, IHttpClient http, string projectDir, IInstallerUi ui)
-            : this(DefaultEnvironmentIo.m_New(crt_Std.mod_Path.s_Path.Of(environmentDir)), http, projectDir, ui)
+            : this(DefaultEnvironmentIo.m_New(environmentDir), http, projectDir, ui)
         {
         }
 

@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using static r2CsNative.Tests.NetHttpClientTest;
 using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<string, string>;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
@@ -53,7 +52,7 @@ public sealed class VpmFlow : IDisposable
         Directory.Delete(_root, true);
     }
 
-    public static s_Path P(string path) => s_Path.Of(path);
+    public static string P(string path) => path;
 
     public static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 

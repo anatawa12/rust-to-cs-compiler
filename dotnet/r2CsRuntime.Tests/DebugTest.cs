@@ -71,7 +71,7 @@ public class DebugTest
     [Fact]
     public void Path()
     {
-        Assert.Equal("\"dir/a b\"", Debug<crt_Std.mod_Path.s_Path, crt_Std.mod_Path.Impl_Core_Fmt_Debug_for_Path>(crt_Std.mod_Path.s_Path.Of("dir/a b")));
+        Assert.Equal("\"dir/a b\"", Debug<string, crt_Std.mod_Path.Impl_Core_Fmt_Debug_for_Path>("dir/a b"));
     }
 
     [Fact]

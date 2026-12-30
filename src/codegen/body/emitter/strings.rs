@@ -1,4 +1,4 @@
-//! `str`, `String`, `Box<str>` and `Cow<str>` are the C# `string`.
+//! `str`, `String`, `OsStr`, `Path` etc., and the `Box` and `Cow` of them are the C# `string`.
 //!
 //! A `string` is immutable, so the methods that change a `String` are assignments to its variable or
 //! field: `s.push_str(x)` is `s += x`. A `&mut String` cannot be represented (see `value_semantics`).
@@ -11,19 +11,50 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     /// Whether the values of the type (without references) are a C# `string` with the operators and
-    /// the `Display` of the string.
+    /// the `Display` of the string. Paths are not: they are equal by their components.
     pub(super) fn is_cs_string(&self, ty: &Type<'db>) -> bool {
-        if ty.is_str() || self.is_string(ty) {
+        if ty.is_str() {
             return true;
+        }
+        if let Some(adt) = ty.as_adt()
+            && self.cg.is_string_adt(adt)
+        {
+            return !matches!(
+                self.cg.adt_name_cs(adt).as_str(),
+                "crt_Std.mod_Path.s_Path" | "crt_Std.mod_Path.s_PathBuf"
+            );
         }
         let items = &self.cg.lang_items;
         match ty.as_adt_with_args() {
             Some((adt, args)) if [items.OwnedBox().map(hir::Adt::from), items.Cow().map(Into::into)].contains(&Some(adt)) => {
                 // the first argument of `Cow` is a lifetime (`None`)
-                args.iter().flatten().next().is_some_and(|arg| arg.is_str())
+                args.iter().flatten().next().is_some_and(|arg| self.is_cs_string(arg))
             }
             _ => false,
         }
+    }
+
+    fn is_alloc_string(&self, ty: &Type<'db>) -> bool {
+        ty.as_adt().is_some_and(|adt| self.cg.is_alloc_string(adt))
+    }
+
+    /// The receiver of a method that takes a string by `ref` (`takes_ref_string`): a variable, a
+    /// field, or the `self` of another such method.
+    pub(super) fn emit_ref_string(&self, arg: &eir::Expr) -> Code {
+        let place = match arg {
+            eir::Expr::RefExpr(ref_expr) => ref_expr.expr(),
+            _ => arg,
+        };
+        let is_ref_self = || {
+            matches!(self.cs_type, CsFunctionType::Extension)
+                && matches!(place, eir::Expr::PathExpr(path)
+                    if self.eir_sem.resolve_path_binding(path.path()).is_some_and(|b| matches!(b, Binding::Local(l) if l.is_self(self.db))))
+        };
+        let code = code!("ref ", self.emit_expr_str_ast(place));
+        let is_place = matches!(place, eir::Expr::PathExpr(_) | eir::Expr::FieldExpr(_))
+            && (self.eir_sem.type_of_expr_opt(place))
+                .is_some_and(|ty| self.is_string(&ty.original) || is_ref_self());
+        if is_place { code } else { self.report_string_mutation(arg, code) }
     }
 
     /// A call of a method that changes a `String`, as an assignment, and `to_string` of a string,
@@ -43,7 +74,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             hir::ItemContainer::Trait(t) => Some(trait_name(t)),
             hir::ItemContainer::Impl(i) => match i.trait_(db) {
                 Some(t) => Some(trait_name(t)),
-                None if self.is_string(&i.self_ty(db)) => None,
+                None if self.is_alloc_string(&i.self_ty(db)) => None,
                 None => return None,
             },
             _ => return None,
@@ -68,11 +99,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             receiver = ref_expr.expr();
         }
         let ty = self.eir_sem.type_of_expr_opt(receiver)?;
-        if !self.is_string(&Self::strip_references(ty.original.clone())) {
+        if !self.is_alloc_string(&Self::strip_references(ty.original.clone())) {
             return None;
         }
         // a variable or a field of the type itself, not one behind a `&mut String`
-        let place = self.is_string(&ty.original)
+        let place = self.is_alloc_string(&ty.original)
             && matches!(receiver, eir::Expr::PathExpr(_) | eir::Expr::FieldExpr(_));
         let code = code!(self.emit_expr_str_ast(receiver), " ", op, " ", value());
         let code = if statement { code } else { code!("(", code, ")") };

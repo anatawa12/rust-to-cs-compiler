@@ -360,8 +360,37 @@ impl<'db> CodeGenerator<'db> {
         .to_string()
     }
 
-    /// `String` of alloc, or that of the ex crate.
+    /// An ADT that is the C# `string` (`r2cs_cs_type`): `String`, `OsStr`, `OsString`, `Path`,
+    /// `PathBuf` etc. They have methods of the same names and parameters, so these are not extension
+    /// methods of `string`, but static methods called with their class (`cs_type_adt_class`). Those
+    /// with `&mut self` take it by `ref`.
     pub(crate) fn is_string_adt(&self, adt: Adt) -> bool {
+        crate::codegen::exceptions::cs_type_of_adt(adt, self.db).as_deref() == Some("string")
+    }
+
+    /// The class of the methods of the inherent impls of an ADT of `r2cs_cs_type`.
+    pub(crate) fn cs_type_adt_class(&self, adt: Adt) -> String {
+        format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"))
+    }
+
+    /// The ADT of the inherent impl of a method that is a static method of `cs_type_adt_class`.
+    pub(crate) fn string_adt_of_method(&self, f: hir::Function) -> Option<Adt> {
+        let hir::ItemContainer::Impl(impl_) = hir::HasContainer::container(&f, self.db) else {
+            return None;
+        };
+        let adt = impl_.self_ty(self.db).as_adt()?;
+        (impl_.trait_(self.db).is_none() && self.is_string_adt(adt)).then_some(adt)
+    }
+
+    /// Whether the method takes a string by `ref`: `&mut self` of `string_adt_of_method`.
+    pub(crate) fn takes_ref_string(&self, f: hir::Function) -> bool {
+        self.string_adt_of_method(f).is_some()
+            && f.self_param(self.db)
+                .is_some_and(|param| param.access(self.db) == hir::Access::Exclusive)
+    }
+
+    /// `String` of alloc, or that of the ex crate.
+    pub(crate) fn is_alloc_string(&self, adt: Adt) -> bool {
         Some(adt) == self.lang_items.String().map(Into::into)
             || self.adt_name_cs(adt) == "crt_Alloc.mod_String.s_String"
     }

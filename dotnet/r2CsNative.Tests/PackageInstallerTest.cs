@@ -6,7 +6,6 @@ using r2CsRuntime.Tests;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using s_File = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_File;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo>;
@@ -29,7 +28,7 @@ public sealed class PackageInstallerTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.Of(path);
+    private static string P(string path) => path;
     private string Full(string path) => Path.Combine(_root, path);
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 

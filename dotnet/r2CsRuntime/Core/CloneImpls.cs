@@ -84,11 +84,11 @@ public static partial class crt_Std
     public static partial class mod_Path
     {
         // `impl Clone for Box<Path>`: immutable in C#
-        public struct Impl_Core_Clone_Clone_for_Box_Path : crt_Core.mod_Clone.t_Clone<s_Path>
+        public struct Impl_Core_Clone_Clone_for_Box_Path : crt_Core.mod_Clone.t_Clone<string>
         {
-            public s_Path m_Clone(s_Path self) => self;
-            public void m_CloneFrom(s_Path self, s_Path source) =>
-                crt_Core.mod_Clone.t_Clone<s_Path>.Defaults<Impl_Core_Clone_Clone_for_Box_Path>.m_CloneFrom(self, source);
+            public string m_Clone(string self) => self;
+            public void m_CloneFrom(string self, string source) =>
+                crt_Core.mod_Clone.t_Clone<string>.Defaults<Impl_Core_Clone_Clone_for_Box_Path>.m_CloneFrom(self, source);
         }
     }
 }

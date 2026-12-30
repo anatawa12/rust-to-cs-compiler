@@ -4,8 +4,6 @@
 //! reported (`r2cs_unsupported_str_offset`). Most code can do without: `split_once`, `split`,
 //! `strip_prefix`, `trim_start_matches`, `chars`. A parser reads `as_bytes()`, whose offsets are the
 //! same in C#.
-//!
-//! `OsStr` is still its bytes in C#, so exstd, which implements it, may use them.
 
 use crate::codegen::CodeGenerator;
 use hir::HasContainer;
@@ -63,7 +61,7 @@ impl<'db> CodeGenerator<'db> {
             "String" => STRING,
             _ => OS_STR,
         };
-        (impl_.trait_(db).is_none() && functions.contains(&name.as_str()) && !(functions == OS_STR && self.implements_os_str()))
+        (impl_.trait_(db).is_none() && functions.contains(&name.as_str()))
             .then(|| format!("`{ty}::{}`", name.as_str()))
     }
 
@@ -88,10 +86,6 @@ impl<'db> CodeGenerator<'db> {
             "crt_Std.mod_Ffi.mod_OsStr.s_OsString" => Some("OsString"),
             _ => None,
         }
-    }
-
-    fn implements_os_str(&self) -> bool {
-        self.crate_cs_name(self.krate) == "crt_Std"
     }
 }
 

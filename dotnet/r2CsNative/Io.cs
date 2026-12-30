@@ -1,7 +1,5 @@
 using System.IO;
 using r2CsRuntime;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
-using s_PathBuf = VrcGetVpm.crt_Std.mod_Path.s_PathBuf;
 
 namespace VrcGetVpm;
 
@@ -15,19 +13,19 @@ public partial class crt_VrcGetVpm
         {
             public partial class s_DefaultEnvironmentIo
             {
-                internal string Resolve(s_Path path) =>
-                    PathString(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path));
+                internal string Resolve(string path) =>
+                    default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultEnvironmentIo).m_Resolve(this, path);
 
-                public static partial s_PathBuf m_GetLocalConfigFolder()
+                public static partial string m_GetLocalConfigFolder()
                 {
                     if (Cfg.IsWindows())
-                        return PathBuf(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                        return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
                     var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-                    if (dataHome != null) return PathBuf(dataHome);
+                    if (dataHome != null) return dataHome;
 
                     var home = Environment.GetEnvironmentVariable("HOME");
-                    if (home != null) return PathBuf(Path.Combine(home, ".local/share"));
+                    if (home != null) return Path.Combine(home, ".local/share");
 
                     throw new PanicException("no XDG_DATA_HOME nor HOME are set!");
                 }
@@ -35,8 +33,8 @@ public partial class crt_VrcGetVpm
 
             public partial class s_DefaultProjectIo
             {
-                internal string Resolve(s_Path path) =>
-                    PathString(default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path));
+                internal string Resolve(string path) =>
+                    default(Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo).m_Resolve(this, path);
             }
 
             public partial class s_File : t_FileStream, IDisposable
@@ -75,9 +73,7 @@ public partial class crt_VrcGetVpm
 
                 internal s_DirEntry(FileSystemInfo info) => _info = info;
 
-                public crt_Std.mod_Ffi.mod_OsStr.s_OsString m_FileName() =>
-                    default(crt_Std.mod_Ffi.mod_OsStr.Impl_Alloc_Borrow_ToOwned_for_OsStr).m_ToOwned(
-                        crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(_info.Name));
+                public string m_FileName() => _info.Name;
 
                 // Like DirEntry::file_type, a symbolic link is neither a file nor a directory
                 public RustTask<s_FileType> m_FileType() =>
@@ -92,11 +88,6 @@ public partial class crt_VrcGetVpm
             }
 
             private static RustTask<T> Ready<T>(T value) => crt_Core.mod_Future.mod_Ready.m_Ready(value);
-
-            private static s_PathBuf PathBuf(string path) =>
-                s_Path.Of(path).m_ToPathBuf();
-
-            private static string PathString(s_Path path) => path.m_ToStringLossy().ToString();
         }
     }
 }

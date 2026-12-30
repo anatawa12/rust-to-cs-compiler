@@ -3,7 +3,6 @@ using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using IoWitness = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_IoTrait_for_T<VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo, VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.Impl_VrcGetVpm_Io_Tokio_TokioIoTraitImpl_for_DefaultProjectIo>;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
@@ -23,7 +22,7 @@ public sealed class IoTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.Of(path);
+    private static string P(string path) => path;
     private string Full(string path) => Path.Combine(_root, path);
     private static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
@@ -116,7 +115,7 @@ public sealed class IoTest : IDisposable
             while ((await readDir.m_TryNext()).Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Io.mod_Tokio.s_DirEntry>.v_Some { f_0: var entry })
             {
                 var fileType = await entry.m_FileType();
-                result.Add((entry.m_FileName().m_Deref().m_ToStringLossy().ToString(), fileType.m_IsFile(), fileType.m_IsDir(), (await entry.m_Metadata()).m_IsDir()));
+                result.Add((entry.m_FileName(), fileType.m_IsFile(), fileType.m_IsDir(), (await entry.m_Metadata()).m_IsDir()));
             }
             return result;
         });
@@ -175,9 +174,9 @@ public sealed class IoTest : IDisposable
         try
         {
             Environment.SetEnvironmentVariable("XDG_DATA_HOME", "/xdg/data");
-            Assert.Equal("/xdg/data", DefaultEnvironmentIo.m_GetLocalConfigFolder().m_Deref().m_ToStringLossy().ToString());
+            Assert.Equal("/xdg/data", DefaultEnvironmentIo.m_GetLocalConfigFolder());
             Environment.SetEnvironmentVariable("XDG_DATA_HOME", null);
-            Assert.Equal(Environment.GetEnvironmentVariable("HOME") + "/.local/share", DefaultEnvironmentIo.m_GetLocalConfigFolder().m_Deref().m_ToStringLossy().ToString());
+            Assert.Equal(Environment.GetEnvironmentVariable("HOME") + "/.local/share", DefaultEnvironmentIo.m_GetLocalConfigFolder());
         }
         finally
         {

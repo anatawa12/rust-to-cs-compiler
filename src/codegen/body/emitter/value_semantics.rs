@@ -1,8 +1,8 @@
 //! Errors for Rust code whose meaning C# cannot keep, because a C# value differs in how it is
 //! shared from the Rust value.
 //!
-//! - A `&mut` to a value of a C# value type (primitives, unit, tuples, and `String`, which is the
-//!   immutable `string`; its methods that change it are assignments, see `strings`) is a copy of the value
+//! - A `&mut` to a value of a C# value type (primitives, unit, tuples, and `String`, `PathBuf` etc.,
+//!   which are the immutable `string`; the methods that change them are assignments, see `strings`) is a copy of the value
 //!   in C# (`&mut x` is emitted as `x`), so a write through it does not reach the place.
 //!   `mem::replace` / `take` / `swap` are fine: their places are passed by C# `ref`.
 //! - A `Copy` struct or enum is a C# class, so a copy of it shares the object with the original,
@@ -48,7 +48,7 @@ impl Violation {
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
-    /// Primitives (but `str`), unit, tuples and `String` (the C# `string`, which is immutable).
+    /// Primitives (but `str`), unit, tuples, and `String`, `PathBuf` etc. (the C# `string`, which is immutable).
     /// A variable of them is changed only by an assignment to it, so a Rust `&mut` to them cannot
     /// be represented by the value.
     pub(super) fn is_cs_value_type(&self, ty: &Type<'db>) -> bool {

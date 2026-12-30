@@ -236,6 +236,14 @@ impl<'db> CodeGenerator<'db> {
 
         // generic way
         match f.container(db) {
+            hir::ItemContainer::Impl(_) if let Some(adt) = self.string_adt_of_method(f) => {
+                ResolvedFunction::ModuleFunction {
+                    function_path: format!("{}.{}", self.cs_type_adt_class(adt), self.function_name(f)),
+                    generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
+                    generic_args: f_args,
+                    args_map: None,
+                }
+            }
             hir::ItemContainer::Impl(impl_) => {
                 let self_ty = (impl_.self_ty(db)).instantiate(db, parent_args.as_ref().unwrap());
 

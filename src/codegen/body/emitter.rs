@@ -1427,9 +1427,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     },
                     _ => 0,
                 };
+                let ref_string = if let eir::Expr::PathExpr(path_expr) = &callee
+                    && let Some(PathResolution::Def(ModuleDef::Function(f))) =
+                        self.eir_sem.resolve_path(path_expr.path())
+                {
+                    self.cg.takes_ref_string(f)
+                } else {
+                    false
+                };
                 let args_codes = args.into_iter().enumerate().map(|(i, a)| {
                     if i < place_args {
                         return self.emit_mem_place_arg(a);
+                    }
+                    if i == 0 && ref_string {
+                        return self.emit_ref_string(a);
                     }
                     let mut code = self.emit_expr_str_ast(a);
                     if let Some(ty) = self.eir_sem.type_of_expr_opt(a) {
@@ -1448,9 +1459,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             {
                                 return code!("(", before, join(args_codes, ", "), after, ")");
                             }
-                            // `Cow<str>` is the string itself
+                            // `Cow<str>` and `Cow<Path>` are the string itself
                             if Some(def.adt(self.db)) == self.cg.lang_items.Cow().map(Into::into)
-                                && self.is_cs_string(&self.eir_sem.type_of_expr(expr).original)
+                                && self.rust_type_to_cs(&self.eir_sem.type_of_expr(expr).original) == "string"
                             {
                                 return code!(join(args_codes, ", "));
                             }

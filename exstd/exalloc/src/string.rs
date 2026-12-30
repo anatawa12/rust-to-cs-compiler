@@ -27,6 +27,14 @@ impl String {
         unimplemented!()
     }
 
+    pub fn as_bytes(&self) -> &[u8] {
+        self.as_str().as_bytes()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.as_str().is_empty()
+    }
+
     pub fn into_bytes(self) -> Vec<u8> {
         self.as_str().as_bytes().to_vec()
     }

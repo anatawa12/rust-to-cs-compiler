@@ -1,6 +1,5 @@
 using r2CsRuntime;
 using s_Guid = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_TraverseAssets.s_Guid;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 
 namespace VrcGetVpm;
 
@@ -17,15 +16,15 @@ public partial class crt_VrcGetVpm
             public static partial RustTask<ValueTuple> m_FindLegacyAssetsByGuid(
                 mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0,
                 crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<s_Guid, (string, bool)> l_find_guids_0,
-                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<s_Path, string> l_found_files_0,
-                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<s_Path, string> l_found_folders_0)
+                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<string, string> l_found_files_0,
+                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<string, string> l_found_folders_0)
             {
                 foreach (var (guid, (packageName, isFile)) in l_find_guids_0)
                 {
                     var assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(GuidString(guid));
                     if (string.IsNullOrEmpty(assetPath) || !assetPath.StartsWith("Assets/")) continue;
 
-                    var path = s_Path.Of(assetPath);
+                    var path = assetPath;
                     var resolved = l_io_0.Resolve(path);
                     if (isFile ? !File.Exists(resolved) : !Directory.Exists(resolved)) continue;
 

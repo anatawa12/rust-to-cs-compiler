@@ -640,3 +640,59 @@ pub fn test_str_methods() {
     assert!("b" > "a" && "a" < "ab" && "Z" < "a" && String::from("a") <= String::from("a"));
     assert!(matches!("\u{1F600}\"", "\u{1F600}\""));
 }
+
+struct Location {
+    path: PathBuf,
+    name: std::ffi::OsString,
+}
+
+// `PathBuf` and `OsString` are the C# `string`: the methods with `&mut self` write the place back
+#[cfg_attr(test, test)]
+pub fn test_path_changes() {
+    let mut path = PathBuf::new();
+    path.push("a");
+    path.push(Path::new("b.txt"));
+    let before = path.clone();
+    assert!(path.set_extension("zip"));
+    assert!(text(Some(&path)) == Path::new("a").join("b.zip").to_str().unwrap());
+    assert!(before == Path::new("a/b.txt"));
+    assert!(path.set_extension(""));
+    assert!(path == Path::new("a/b"));
+    let mut count = 0;
+    while path.pop() {
+        count += 1;
+    }
+    assert!(count == 2);
+    assert!(path.as_os_str().is_empty());
+    assert!(!path.set_extension("a"));
+
+    let mut location = Location { path: "dir".into(), name: std::ffi::OsString::new() };
+    location.path.push("file");
+    location.name.push("x");
+    location.name.push(location.path.file_name().unwrap());
+    assert!(location.path.to_string_lossy() == Path::new("dir").join("file").to_string_lossy());
+    assert!(location.name == *"xfile");
+    assert!(location.name.into_string() == Ok("xfile".to_string()));
+    if location.path.pop() {
+        location.path.push("other");
+    }
+    assert!(location.path == Path::new("dir/other"));
+
+    let taken = std::mem::take(&mut location.path);
+    assert!(taken == Path::new("dir/other"));
+    assert!(location.path == PathBuf::new());
+    assert!(format!("{}", Path::new("a").display()) == "a");
+}
+
+// outside ASCII: the offsets in the path are those of UTF-16 in C#
+#[cfg_attr(test, test)]
+pub fn test_path_non_ascii() {
+    let path = Path::new("日本/𠮟る.テスト.zip");
+    assert!(path.file_name() == Some("𠮟る.テスト.zip".as_ref()));
+    assert!(path.file_stem() == Some("𠮟る.テスト".as_ref()));
+    assert!(path.extension() == Some("zip".as_ref()));
+    assert!(text(path.parent()) == "日本");
+    assert!(path.starts_with("日本"));
+    assert!(text(path.strip_prefix("日本").ok()) == "𠮟る.テスト.zip");
+    assert!(path.with_extension("é") == Path::new("日本/𠮟る.テスト.é"));
+}

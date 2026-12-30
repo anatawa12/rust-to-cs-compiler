@@ -9,7 +9,7 @@ pub struct ReadDir {
 }
 
 pub async fn read_dir(path: impl AsRef<Path>) -> io::Result<ReadDir> {
-    read_dir_blocking(&path.as_ref().to_string_lossy())
+    read_dir_blocking(path.as_ref().to_string_lossy())
 }
 
 #[cfg_attr(

@@ -103,3 +103,15 @@ pub fn string_references(mut named: Named, mut names: Vec<String>) {
     }
     named.name.push('a');
 }
+
+// `PathBuf` and `OsString` are also `string`
+pub fn append_path(path: &mut std::path::PathBuf) {
+    path.push("a"); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+}
+
+pub fn path_references(mut path: std::path::PathBuf, mut names: Vec<std::ffi::OsString>) {
+    append_path(&mut path); //~ ERROR r2cs_unsupported_mut_ref_to_value_type
+    names[0].push("a"); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    path.push("a");
+    path.pop();
+}

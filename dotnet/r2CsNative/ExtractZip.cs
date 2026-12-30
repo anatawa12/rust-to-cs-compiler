@@ -2,7 +2,6 @@ using System.IO;
 using System.IO.Compression;
 using r2CsRuntime;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
-using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
 
 namespace VrcGetVpm;
 
@@ -16,7 +15,7 @@ public partial class crt_VrcGetVpm
         public static partial class mod_ExtractZip
         {
             public static async partial RustTask<ValueTuple> m_ExtractZip(
-                mod_Io.t_FileStream l_zip_file_0, mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0, s_Path l_dest_folder_0)
+                mod_Io.t_FileStream l_zip_file_0, mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0, string l_dest_folder_0)
             {
                 // the zip file is taken by value and dropped at the end
                 using var zipFile = l_zip_file_0 as IDisposable;
@@ -38,7 +37,7 @@ public partial class crt_VrcGetVpm
                     ct.ThrowIfCancellationRequested();
                     // ZipArchive decodes the names; a name that is not UTF-8 cannot be detected as Rust does
                     var filename = m_FixPathSeparator(entry.FullName);
-                    if (!m_IsCompleteRelative(s_Path.Of(filename)))
+                    if (!m_IsCompleteRelative(filename))
                         throw new IoErrorException(s_ErrorKind.v_InvalidData.instance, $"directory traversal detected: {filename}");
 
                     var path = Path.Combine(destFolder, filename);

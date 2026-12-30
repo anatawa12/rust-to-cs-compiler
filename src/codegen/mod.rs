@@ -850,11 +850,12 @@ impl<'db> CodeGenerator<'db> {
     /// An ADT of `r2cs_cs_type`: its values are of the C# type, so it has no class. The methods
     /// of its inherent impls are extension members of the C# type: those with `self` are
     /// extension methods, and the others are static members of an extension block
-    /// (`System.Uri.m_Parse(..)`).
+    /// (`System.Uri.m_Parse(..)`). Those of the C# `string` are all static methods of the class
+    /// (see `is_string_adt`).
     fn emit_cs_type_adt(&self, out: &mut Code, adt: Adt, cs_type: &str, impls: &[Impl]) {
         let db = self.db;
         out.wln(format!("// {} is the C# type {cs_type}", adt.name(db).as_str()));
-        let class = format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"));
+        let class = self.cs_type_adt_class(adt);
         for &impl_ in impls {
             if impl_.trait_(db).is_some() {
                 // the trait first traits and the like: the C# type cannot implement them
@@ -880,7 +881,7 @@ impl<'db> CodeGenerator<'db> {
                 continue;
             }
             for f in impl_.items(db).into_iter().filter_map(|item| item.as_function()) {
-                if f.has_self_param(db) {
+                if f.has_self_param(db) || self.is_string_adt(adt) {
                     self.emit_extension_method(f, impl_);
                 } else {
                     let mut code = Code::new();
@@ -1177,8 +1178,7 @@ impl<'db> CodeGenerator<'db> {
                 format!("{}_Ext", self.trait_qualified_name(trait_))
             }
             _ => {
-                let adt = impl_.self_ty(db).as_adt().unwrap();
-                format!("{}_Ext", self.adt_name_cs(adt).replace('.', "_"))
+                self.cs_type_adt_class(impl_.self_ty(db).as_adt().unwrap())
             }
         };
         let mut code = Code::new();

@@ -1,17 +1,19 @@
-use std::borrow::Cow;
 use exalloc::borrow::ToOwned;
 use excore::convert::AsRef;
 use std::ops::Deref;
 
-pub struct OsStr([u8]);
+/// The C# `string`, as `str`. The functions with `r2cs_cs` do not run in Rust.
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct OsStr(());
 
-/// Native functions
-impl OsStr {
-    #[cfg_attr(r2cs, r2cs_native)]
-    #[allow(clippy::unconditional_recursion)]
-    pub fn from_encoded_bytes_unchecked<'a>(bytes: &'a [u8]) -> &'a OsStr {
-        OsStr::from_encoded_bytes_unchecked(bytes)
-    }
+#[cfg_attr(r2cs, r2cs_cs = "{_s}")]
+fn os_str_of(_s: &str) -> &OsStr {
+    unimplemented!()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{_s}")]
+fn os_string_of(_s: String) -> OsString {
+    unimplemented!()
 }
 
 impl OsStr {
@@ -19,47 +21,40 @@ impl OsStr {
         s.as_ref()
     }
 
-    pub fn as_encoded_bytes(&self) -> &[u8] {
-        &self.0
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    pub(crate) fn text(&self) -> &str {
+        unimplemented!()
     }
 
-    pub fn len(&self) -> usize {
-        self.0.len()
+    /// UTF-8
+    pub fn as_encoded_bytes(&self) -> &[u8] {
+        self.text().as_bytes()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.text().is_empty()
     }
 
     pub fn to_os_string(&self) -> OsString {
-        OsString(self.0.to_vec())
+        os_string_of(self.text().to_string())
     }
 
     pub fn as_os_str(&self) -> &Self {
         self
     }
 
-    pub fn starts_with(&self, prefix: &OsStr) -> bool {
-        self.0.starts_with(&prefix.0)
-    }
-
-    pub fn ends_with(&self, suffix: &OsStr) -> bool {
-        self.0.ends_with(&suffix.0)
-    }
-
     pub fn to_str(&self) -> Option<&str> {
-        std::str::from_utf8(&self.0).ok()
+        Some(self.text())
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "System.Text.Encoding.UTF8.GetString({self}.f_0.ToArray())")]
-    pub fn to_string_lossy(&self) -> Box<str> {
-        String::from_utf8_lossy(&self.0).into()
+    pub fn to_string_lossy(&self) -> &str {
+        self.text()
     }
 }
 
 impl PartialEq for OsStr {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self.text() == other.text()
     }
 }
 
@@ -67,7 +62,7 @@ impl Eq for OsStr {}
 
 impl PartialEq for OsString {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self.text() == other.text()
     }
 }
 
@@ -75,15 +70,13 @@ impl Eq for OsString {}
 
 impl excore::hash::Hash for OsStr {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
-        state.write_length_prefix(self.0.len());
-        state.write(&self.0)
+        excore::hash::Hash::hash(self.text(), state)
     }
 }
 
 impl excore::hash::Hash for OsString {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
-        let os_str: &OsStr = self;
-        excore::hash::Hash::hash(os_str, state)
+        excore::hash::Hash::hash(self.text(), state)
     }
 }
 
@@ -93,47 +86,48 @@ impl excore::borrow::Borrow<OsStr> for OsString {
     }
 }
 
-pub struct OsString(Vec<u8>);
-
-/// Native functions
-impl OsString {}
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct OsString(());
 
 impl OsString {
     pub fn new() -> Self {
-        OsString(Vec::new())
+        os_string_of(String::new())
     }
 
-    pub fn with_capacity(capacity: usize) -> Self {
-        OsString(Vec::with_capacity(capacity))
+    pub fn with_capacity(_capacity: usize) -> Self {
+        OsString::new()
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    pub(crate) fn text(&self) -> &str {
+        unimplemented!()
     }
 
     pub fn push<T: AsRef<OsStr>>(&mut self, s: T) {
-        self.0.extend_from_slice(&s.as_ref().0);
+        self.append(s.as_ref().text());
     }
 
-    pub(crate) fn truncate(&mut self, position: usize) {
-        if position != self.len() && (self.0[position] as i8) < -64 {
-            panic!("attempt to truncate to a non-utf8 position");
-        }
-        self.0.truncate(position);
+    // `&mut self` is a `ref string` in C#
+    #[cfg_attr(r2cs, r2cs_cs = "{self} += {_s}")]
+    fn append(&mut self, _s: &str) {
+        unimplemented!()
     }
 
-    pub fn clear(&mut self) {
-        self.0.clear();
-    }
-
-    pub fn reserve(&mut self, p0: usize) {
-        self.0.reserve(p0);
-    }
-
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     pub fn into_string(self) -> Result<String, OsString> {
-        String::from_utf8(self.0).map_err(|e| OsString(e.into_bytes()))
+        unimplemented!()
+    }
+}
+
+impl Default for OsString {
+    fn default() -> Self {
+        OsString::new()
     }
 }
 
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for OsString {
     fn from(value: &T) -> Self {
-        OsString(value.as_ref().0.to_vec())
+        value.as_ref().to_os_string()
     }
 }
 
@@ -141,7 +135,7 @@ impl ToOwned for OsStr {
     type Owned = OsString;
 
     fn to_owned(&self) -> OsString {
-        OsString(self.0.to_vec())
+        self.to_os_string()
     }
 }
 
@@ -153,19 +147,19 @@ impl AsRef<OsStr> for OsStr {
 
 impl AsRef<OsStr> for str {
     fn as_ref(&self) -> &OsStr {
-        OsStr::from_encoded_bytes_unchecked(self.as_bytes())
+        os_str_of(self)
     }
 }
 
 impl AsRef<OsStr> for String {
     fn as_ref(&self) -> &OsStr {
-        AsRef::<OsStr>::as_ref(self.as_str())
+        os_str_of(self)
     }
 }
 
 impl From<String> for OsString {
     fn from(value: String) -> Self {
-        Self(value.into_bytes())
+        os_string_of(value)
     }
 }
 
@@ -173,13 +167,13 @@ impl Deref for OsString {
     type Target = OsStr;
 
     fn deref(&self) -> &Self::Target {
-        OsStr::from_encoded_bytes_unchecked(self.0.as_slice())
+        os_str_of(self.text())
     }
 }
 
 impl Clone for OsString {
     fn clone(&self) -> Self {
-        OsString(self.0.clone())
+        self.to_os_string()
     }
 }
 
@@ -189,16 +183,14 @@ impl AsRef<OsStr> for OsString {
     }
 }
 
-// the string lossily, quoted and escaped as a `str` (the real one escapes the invalid bytes)
 impl excore::fmt::Debug for OsStr {
     fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
-        let lossy = self.to_string_lossy();
-        excore::fmt::Debug::fmt(&*lossy, f)
+        excore::fmt::Debug::fmt(self.text(), f)
     }
 }
 
 impl excore::fmt::Debug for OsString {
     fn fmt(&self, f: &mut excore::fmt::Formatter<'_>) -> excore::fmt::Result {
-        excore::fmt::Debug::fmt(&**self, f)
+        excore::fmt::Debug::fmt(self.text(), f)
     }
 }

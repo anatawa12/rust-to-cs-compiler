@@ -4,27 +4,51 @@ use exalloc::borrow::ToOwned;
 use excore::convert::AsRef;
 use std::ops::Deref;
 
-fn is_sep_byte(byte: u8) -> bool {
-    byte == b'/' || (cfg!(windows) && byte == b'\\')
+// `Path` and `PathBuf` are the C# `string`. The functions with `r2cs_cs` do not run in Rust. The
+// offsets below are those of the `string`, in UTF-16.
+
+#[cfg_attr(r2cs, r2cs_cs = "{_path}.Length")]
+fn length(_path: &str) -> i32 {
+    unimplemented!()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{_path}.Substring({_start}, {_end} - {_start})")]
+fn part(_path: &str, _start: i32, _end: i32) -> &str {
+    unimplemented!()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{_path}[{_index}] == {_c}")]
+fn is_char_at(_path: &str, _index: i32, _c: u8) -> bool {
+    unimplemented!()
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "({_path}[{_index}] | 0x20) is >= 'a' and <= 'z'")]
+fn is_letter_at(_path: &str, _index: i32) -> bool {
+    unimplemented!()
+}
+
+fn is_sep_at(path: &str, index: i32) -> bool {
+    is_char_at(path, index, b'/') || (cfg!(windows) && is_char_at(path, index, b'\\'))
 }
 
 /// The length of the prefix of a path of Windows: `C:`, or the two names of `\\server\share`,
 /// `\\?\C:` and `\\.\COM1`, which are read the same way. 0 if there is none.
-fn prefix_len(path: &[u8]) -> usize {
-    if !cfg!(windows) || path.len() < 2 {
+fn prefix_len(path: &str) -> i32 {
+    let length = length(path);
+    if !cfg!(windows) || length < 2 {
         return 0;
     }
-    if path[1] == b':' && path[0].is_ascii_alphabetic() {
+    if is_char_at(path, 1, b':') && is_letter_at(path, 0) {
         return 2;
     }
-    if !is_sep_byte(path[0]) || !is_sep_byte(path[1]) {
+    if !is_sep_at(path, 0) || !is_sep_at(path, 1) {
         return 0;
     }
     let mut names = 0;
     let mut index = 2;
-    while index < path.len() {
-        if is_sep_byte(path[index]) {
-            if is_sep_byte(path[index - 1]) {
+    while index < length {
+        if is_sep_at(path, index) {
+            if is_sep_at(path, index - 1) {
                 return 0; // an empty name
             }
             names += 1;
@@ -34,8 +58,8 @@ fn prefix_len(path: &[u8]) -> usize {
         }
         index += 1;
     }
-    if names == 1 && !is_sep_byte(path[path.len() - 1]) {
-        path.len()
+    if names == 1 && !is_sep_at(path, length - 1) {
+        length
     } else {
         0
     }
@@ -94,48 +118,55 @@ impl Clone for PrefixComponent<'_> {
 
 pub struct StripPrefixError(());
 
-pub struct Path {
-    inner: OsStr,
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct Path(OsStr);
+
+#[cfg_attr(r2cs, r2cs_cs = "{_s}")]
+fn path_of(_s: &str) -> &Path {
+    unimplemented!()
 }
 
-/// R2CS Native
-impl Path {
-    #[cfg_attr(r2cs, r2cs_native)]
-    #[allow(clippy::unconditional_recursion)]
-    fn from_inner(s: &OsStr) -> &Path {
-        Self::from_inner(s)
-    }
+#[cfg_attr(r2cs, r2cs_cs = "{_s}")]
+fn path_buf_of(_s: String) -> PathBuf {
+    unimplemented!()
 }
 
 impl Path {
     pub fn new<S: AsRef<OsStr> + ?Sized>(s: &S) -> &Path {
-        Path::from_inner(s.as_ref())
+        path_of(s.as_ref().text())
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    fn text(&self) -> &str {
+        unimplemented!()
     }
 
     pub fn to_str(&self) -> Option<&str> {
-        self.inner.to_str()
+        Some(self.text())
     }
 
-    pub fn to_string_lossy(&self) -> Box<str> {
-        self.inner.to_string_lossy()
+    pub fn to_string_lossy(&self) -> &str {
+        self.text()
     }
 
     pub fn to_path_buf(&self) -> PathBuf {
-        PathBuf {
-            inner: ToOwned::to_owned(&self.inner),
-        }
+        path_buf_of(self.text().to_string())
     }
 
     pub fn as_os_str(&self) -> &OsStr {
-        &self.inner
+        OsStr::new(self.text())
     }
 
-    fn bytes(&self) -> &[u8] {
-        self.inner.as_encoded_bytes()
+    #[cfg_attr(
+        r2cs,
+        r2cs_cs = "System.IO.File.Exists({self}) || System.IO.Directory.Exists({self})"
+    )]
+    pub fn exists(&self) -> bool {
+        unimplemented!()
     }
 
     pub fn components(&self) -> Components<'_> {
-        let path = self.bytes();
+        let path = self.text();
         Components {
             path,
             prefix: prefix_len(path),
@@ -145,7 +176,7 @@ impl Path {
     }
 
     /// The last component, with the ends of the component before it and of itself
-    fn last_component(&self) -> Option<(Component<'_>, usize, usize)> {
+    fn last_component(&self) -> Option<(Component<'_>, i32, i32)> {
         let mut components = self.components();
         let mut last = None;
         let mut before = 0;
@@ -162,7 +193,7 @@ impl Path {
 
     pub fn is_absolute(&self) -> bool {
         if cfg!(windows) {
-            self.has_root() && prefix_len(self.bytes()) > 0
+            self.has_root() && prefix_len(self.text()) > 0
         } else {
             self.has_root()
         }
@@ -190,23 +221,23 @@ impl Path {
     pub fn parent(&self) -> Option<&Path> {
         match self.last_component() {
             None | Some((Component::Prefix(_) | Component::RootDir, _, _)) => None,
-            Some((_, before, _)) => Some(path_of(&self.bytes()[..before])),
+            Some((_, before, _)) => Some(path_of(part(self.text(), 0, before))),
         }
     }
 
     pub fn extension(&self) -> Option<&OsStr> {
-        let name = self.file_name()?.as_encoded_bytes();
+        let name = self.file_name()?.text();
         let stem = file_stem_len(name);
-        if stem == name.len() {
+        if stem == length(name) {
             None
         } else {
-            Some(OsStr::from_encoded_bytes_unchecked(&name[stem + 1..]))
+            Some(OsStr::new(part(name, stem + 1, length(name))))
         }
     }
 
     pub fn file_stem(&self) -> Option<&OsStr> {
-        let name = self.file_name()?.as_encoded_bytes();
-        Some(OsStr::from_encoded_bytes_unchecked(&name[..file_stem_len(name)]))
+        let name = self.file_name()?.text();
+        Some(OsStr::new(part(name, 0, file_stem_len(name))))
     }
 
     pub fn starts_with<P: AsRef<Path>>(&self, base: P) -> bool {
@@ -219,16 +250,15 @@ impl Path {
     {
         match iter_after(self, base.as_ref()) {
             Some(mut rest) => Ok(match rest.next() {
-                Some(next) => path_of(&rest.path[rest.position - next.as_os_str().len()..]),
-                None => path_of(&[]),
+                Some(next) => {
+                    let start = rest.position - length(next.as_os_str().text());
+                    path_of(part(rest.path, start, length(rest.path)))
+                }
+                None => path_of(""),
             }),
             None => Err(StripPrefixError(())),
         }
     }
-}
-
-fn path_of(bytes: &[u8]) -> &Path {
-    Path::from_inner(OsStr::from_encoded_bytes_unchecked(bytes))
 }
 
 /// The components of `path` after those of `prefix`, if `path` starts with them
@@ -245,20 +275,20 @@ fn iter_after<'a>(path: &'a Path, prefix: &Path) -> Option<Components<'a>> {
 }
 
 /// The length of a file name up to its last `.`, except one at the start
-fn file_stem_len(name: &[u8]) -> usize {
-    let mut index = name.len();
+fn file_stem_len(name: &str) -> i32 {
+    let mut index = length(name);
     while index > 1 {
         index -= 1;
-        if name[index] == b'.' {
+        if is_char_at(name, index, b'.') {
             return index;
         }
     }
-    name.len()
+    length(name)
 }
 
 impl PartialEq for Path {
     fn eq(&self, other: &Self) -> bool {
-        self.inner == other.inner
+        self.text() == other.text()
             || match iter_after(self, other) {
                 Some(mut rest) => rest.next().is_none(),
                 None => false,
@@ -305,7 +335,7 @@ impl<'a> PartialEq<PathBuf> for &'a Path {
 impl excore::hash::Hash for Path {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
         for component in self.components() {
-            component.as_os_str().hash(state);
+            excore::hash::Hash::hash(component.as_os_str(), state);
         }
     }
 }
@@ -324,40 +354,49 @@ impl excore::borrow::Borrow<Path> for PathBuf {
 
 impl<'a> From<&'a PathBuf> for &'a Path {
     fn from(value: &'a PathBuf) -> &'a Path {
-        Path::new(value.inner.as_os_str())
+        value.as_path()
     }
 }
 
-pub struct PathBuf {
-    inner: OsString,
-}
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct PathBuf(OsString);
 
 impl PathBuf {
     pub fn as_path(&self) -> &Path {
-        Path::new(&self.inner)
+        path_of(self.text())
     }
 
     pub fn new() -> Self {
-        Self { inner: OsString::new() }
+        path_buf_of(String::new())
     }
 
-    pub fn with_capacity(capacity: usize) -> Self {
-        Self {
-            inner: OsString::with_capacity(capacity),
-        }
+    pub fn with_capacity(_capacity: usize) -> Self {
+        PathBuf::new()
     }
 
-    #[cfg_attr(r2cs, r2cs_native)]
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     pub fn into_boxed_path(self) -> Box<Path> {
         unimplemented!()
     }
 
     pub fn into_os_string(self) -> OsString {
-        self.inner
+        OsString::from(self.text())
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     pub fn into_string(self) -> Result<String, PathBuf> {
-        self.inner.into_string().map_err(|inner| PathBuf { inner })
+        unimplemented!()
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    fn text(&self) -> &str {
+        unimplemented!()
+    }
+
+    // `&mut self` is a `ref string` in C#
+    #[cfg_attr(r2cs, r2cs_cs = "{self} = {_path}")]
+    fn set(&mut self, _path: String) {
+        unimplemented!()
     }
 
     pub fn push<P: AsRef<Path>>(&mut self, path: P) {
@@ -365,30 +404,13 @@ impl PathBuf {
     }
 
     fn _push(&mut self, path: &Path) {
-        let bytes = self.bytes();
-        let prefix = prefix_len(bytes);
-        // `C:` alone takes no separator: `C:a` is relative to the current directory of the drive
-        let need_sep = !bytes.is_empty()
-            && !is_sep_byte(bytes[bytes.len() - 1])
-            && !(prefix == 2 && bytes.len() == 2);
-
-        if prefix_len(path.bytes()) > 0 {
-            self.inner.clear();
-        } else if path.has_root() {
-            // on Windows, `\a` keeps the drive
-            self.inner.truncate(prefix);
-        } else if need_sep {
-            self.inner
-                .push(OsStr::new(if cfg!(windows) { "\\" } else { "/" }));
-        }
-
-        self.inner.push(&path.inner);
+        self.set(joined(self.text(), path));
     }
 
     pub fn pop(&mut self) -> bool {
-        match self.parent().map(|p| p.bytes().len()) {
-            Some(len) => {
-                self.inner.truncate(len);
+        match self.parent().map(|p| p.text().to_string()) {
+            Some(parent) => {
+                self.set(parent);
                 true
             }
             None => false,
@@ -403,7 +425,7 @@ impl PathBuf {
         match self.last_component() {
             Some((Component::Normal(_), _, end)) => {
                 if !extension.is_empty() {
-                    self.replace_after(end, extension);
+                    self.set(extended(self.text(), end, extension));
                 }
                 true
             }
@@ -418,36 +440,69 @@ impl PathBuf {
     fn _set_extension(&mut self, extension: &OsStr) -> bool {
         match self.last_component() {
             Some((Component::Normal(name), _, end)) => {
-                let stem = file_stem_len(name.as_encoded_bytes());
-                self.replace_after(end - name.len() + stem, extension);
+                let name = name.text();
+                let end = end - length(name) + file_stem_len(name);
+                self.set(extended(self.text(), end, extension));
                 true
             }
             _ => false,
         }
     }
+}
 
-    /// Replaces what is after `end` with `.` and the extension, or with nothing if that is empty
-    fn replace_after(&mut self, end: usize, extension: &OsStr) {
-        validate_extension(extension);
-        self.inner.truncate(end);
-        if !extension.is_empty() {
-            self.inner.push(OsStr::new("."));
-            self.inner.push(extension);
-        }
+/// `base.push(path)`
+fn joined(base: &str, path: &Path) -> String {
+    let prefix = prefix_len(base);
+    let length = length(base);
+    let added = path.text();
+    if prefix_len(added) > 0 {
+        added.to_string()
+    } else if path.has_root() {
+        // on Windows, `\a` keeps the drive
+        concat(part(base, 0, prefix), added)
+    } else if length == 0
+        || is_sep_at(base, length - 1)
+        // `C:` alone takes no separator: `C:a` is relative to the current directory of the drive
+        || (prefix == 2 && length == 2)
+    {
+        concat(base, added)
+    } else {
+        concat(concat(base, if cfg!(windows) { "\\" } else { "/" }).as_str(), added)
     }
 }
 
-fn validate_extension(extension: &OsStr) {
-    for &b in extension.as_encoded_bytes() {
-        if is_sep_byte(b) {
+/// The path up to `end`, with `.` and the extension if that is not empty
+fn extended(path: &str, end: i32, extension: &OsStr) -> String {
+    let extension = extension.text();
+    let mut index = 0;
+    while index < length(extension) {
+        if is_sep_at(extension, index) {
             panic!("extension cannot contain path separators");
         }
+        index += 1;
+    }
+    let path = part(path, 0, end);
+    if extension.is_empty() {
+        path.to_string()
+    } else {
+        concat(concat(path, ".").as_str(), extension)
+    }
+}
+
+#[cfg_attr(r2cs, r2cs_cs = "{_a} + {_b}")]
+fn concat(_a: &str, _b: &str) -> String {
+    unimplemented!()
+}
+
+impl Default for PathBuf {
+    fn default() -> Self {
+        PathBuf::new()
     }
 }
 
 impl<T: ?Sized + AsRef<OsStr>> From<&T> for PathBuf {
     fn from(value: &T) -> Self {
-        Self::from(OsString::from(value))
+        Path::new(value).to_path_buf()
     }
 }
 
@@ -459,13 +514,13 @@ impl From<PathBuf> for Box<Path> {
 
 impl From<String> for PathBuf {
     fn from(value: String) -> Self {
-        Self::from(OsString::from(value))
+        path_buf_of(value)
     }
 }
 
 impl From<OsString> for PathBuf {
     fn from(value: OsString) -> Self {
-        Self { inner: value }
+        path_buf_of(value.text().to_string())
     }
 }
 
@@ -473,7 +528,7 @@ impl Deref for PathBuf {
     type Target = Path;
 
     fn deref(&self) -> &Path {
-        Path::new(&self.inner)
+        self.as_path()
     }
 }
 
@@ -487,13 +542,13 @@ impl ToOwned for Path {
 
 impl AsRef<OsStr> for Path {
     fn as_ref(&self) -> &OsStr {
-        &self.inner
+        self.as_os_str()
     }
 }
 
 impl AsRef<OsStr> for PathBuf {
     fn as_ref(&self) -> &OsStr {
-        self.inner.as_os_str()
+        self.as_path().as_os_str()
     }
 }
 
@@ -535,27 +590,25 @@ impl AsRef<Path> for PathBuf {
 
 impl Clone for PathBuf {
     fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-        }
+        self.as_path().to_path_buf()
     }
 }
 
 /// The components from the start. This one is not a `DoubleEndedIterator`.
 #[cfg_attr(r2cs, r2cs_no_trait_first)]
 pub struct Components<'a> {
-    path: &'a [u8],
+    path: &'a str,
     /// The length of the prefix
-    prefix: usize,
+    prefix: i32,
     /// The root (or `.`) at the start was looked for
     root_read: bool,
     /// The end of the last component
-    position: usize,
+    position: i32,
 }
 
 impl Components<'_> {
-    fn is_sep_at(&self, index: usize) -> bool {
-        index < self.path.len() && is_sep_byte(self.path[index])
+    fn is_sep_at(&self, index: i32) -> bool {
+        index < length(self.path) && is_sep_at(self.path, index)
     }
 
     fn has_root(&self) -> bool {
@@ -571,7 +624,7 @@ impl<'a> Iterator for Components<'a> {
         if self.position < self.prefix {
             self.position = self.prefix;
             return Some(Component::Prefix(PrefixComponent {
-                raw: OsStr::from_encoded_bytes_unchecked(&self.path[..self.prefix]),
+                raw: OsStr::new(part(self.path, 0, self.prefix)),
             }));
         }
         let at_start = !self.root_read;
@@ -587,52 +640,53 @@ impl<'a> Iterator for Components<'a> {
                 self.position += 1;
             }
             let start = self.position;
-            if start == self.path.len() {
+            if start == length(self.path) {
                 return None;
             }
-            while self.position < self.path.len() && !is_sep_byte(self.path[self.position]) {
+            while self.position < length(self.path) && !is_sep_at(self.path, self.position) {
                 self.position += 1;
             }
-            let name = &self.path[start..self.position];
-            if name == b"." {
+            let name = part(self.path, start, self.position);
+            if name == "." {
                 // only the one that starts a path counts
                 if start == 0 {
                     return Some(Component::CurDir);
                 }
-            } else if name == b".." {
+            } else if name == ".." {
                 return Some(Component::ParentDir);
             } else {
-                return Some(Component::Normal(OsStr::from_encoded_bytes_unchecked(name)));
+                return Some(Component::Normal(OsStr::new(name)));
             }
         }
     }
 }
 
-// `Path::display`: the path, lossily
-pub struct Display<'a> {
-    path: &'a Path,
-}
+// `Path::display`: the path
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct Display<'a>(&'a Path);
 
 impl Path {
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     pub fn display(&self) -> Display<'_> {
-        Display { path: self }
+        unimplemented!()
     }
 }
 
 impl fmt::Display for Display<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.path.to_string_lossy())
+    #[cfg_attr(r2cs, r2cs_cs = "{_f}.Append({self})")]
+    fn fmt(&self, _f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        unimplemented!()
     }
 }
 
 impl fmt::Debug for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.inner, f)
+        fmt::Debug::fmt(self.text(), f)
     }
 }
 
 impl fmt::Debug for PathBuf {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&**self, f)
+        fmt::Debug::fmt(self.text(), f)
     }
 }
