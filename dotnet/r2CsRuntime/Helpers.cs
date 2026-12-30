@@ -38,9 +38,21 @@ public static class Helpers
         }
     }
 
-    // string literals: the transpiler writes Rust's `"..."` as `Str("...")`
-    public static RustStr Str(string contents) => new(System.Text.Encoding.UTF8.GetBytes(contents));
-    public static crt_Alloc.mod_String.s_String Format(string contents) => (crt_Alloc.mod_String.s_String)(contents);
+    /// The string of the UTF-8, with U+FFFD for the invalid sequences
+    public static string Utf8(Slice<byte> bytes)
+    {
+        var (array, offset, length) = bytes.AsArrayWithOffsets();
+        return System.Text.Encoding.UTF8.GetString(array, offset, length);
+    }
+
+    /// `collect::<String>()` of strings or chars
+    public static string Concat<T>(IEnumerator<T> parts)
+    {
+        var builder = new System.Text.StringBuilder();
+        while (parts.MoveNext()) builder.Append(parts.Current);
+        return builder.ToString();
+    }
+
     public static crt_Alloc.mod_Vec.s_Vec<T> NewVec<T>(params T[] contents) => new crt_Alloc.mod_Vec.s_Vec<T>(contents);
 
     // `[value; len]`: the value is `Copy` or a const

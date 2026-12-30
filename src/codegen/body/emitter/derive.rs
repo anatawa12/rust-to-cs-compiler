@@ -410,7 +410,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let mut body = Code::new();
                     for piece in pieces {
                         body.wln(match piece {
-                            Ok(s) => fcode!("{f}.m_WriteStr({});", self.cg.string_literal(&s)),
+                            Ok(s) => fcode!("{f}.m_WriteStr(\"{}\");", escape_cs(&s)),
                             Err(c) => code!(c, ";"),
                         });
                     }

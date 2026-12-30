@@ -101,18 +101,6 @@ public class IoTest
     }
 
     [Fact]
-    public void ReadToString()
-    {
-        var buf = (crt_Alloc.mod_String.s_String)"a";
-        var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("bあc"u8.ToArray())).m_ReadToString(buf));
-        Assert.Equal(5u, read);
-        Assert.Equal("abあc", buf.ToString());
-
-        Assert.True(ThrownKind(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream([0x61, 0xff])).m_ReadToString(buf)) == s_ErrorKind.v_InvalidData.instance);
-        Assert.Equal("abあc", buf.ToString());
-    }
-
-    [Fact]
     public void WriteAllAndFlush()
     {
         var stream = new ChunkedStream([]);
@@ -187,7 +175,7 @@ public class IoTest
         {
             using var lines = reader.m_Lines();
             var result = new List<string>();
-            while ((await lines.m_TryNext()).Value is crt_Core.mod_Option.s_Option<crt_Alloc.mod_String.s_String>.v_Some { f_0: var line })
+            while ((await lines.m_TryNext()).Value is crt_Core.mod_Option.s_Option<string>.v_Some { f_0: var line })
                 result.Add(line.ToString());
             return result;
         });

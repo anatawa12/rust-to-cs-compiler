@@ -252,32 +252,5 @@ public static partial class SliceExtensions
 
     // `<[S]>::join` with a `&str` separator (`impl<S: Borrow<str>> Join<&str> for [S]`), for `String`
     // and `&str`
-    extension(Slice<crt_Alloc.mod_String.s_String> self)
-    {
-        public crt_Alloc.mod_String.s_String m_Join(RustStr separator)
-        {
-            var result = crt_Alloc.mod_String.s_String.m_New();
-            for (var i = 0; i < self.Length; i++)
-            {
-                if (i != 0) result.m_PushStr(separator);
-                result.m_PushStr(self[i].m_AsStr());
-            }
-            return result;
-        }
-    }
-
-    extension(Slice<RustStr> self)
-    {
-        public crt_Alloc.mod_String.s_String m_Join(RustStr separator)
-        {
-            var result = crt_Alloc.mod_String.s_String.m_New();
-            for (var i = 0; i < self.Length; i++)
-            {
-                if (i != 0) result.m_PushStr(separator);
-                result.m_PushStr(self[i]);
-            }
-            return result;
-        }
-    }
+    public static string m_Join(this Slice<string> self, string separator) => string.Join(separator, self.ToArray());
 }
-

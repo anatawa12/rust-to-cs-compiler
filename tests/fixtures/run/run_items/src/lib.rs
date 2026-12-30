@@ -717,13 +717,9 @@ pub fn test_vec_deque() {
     assert!(collected.is_empty());
 }
 
-// `mem::take` and `mem::swap` through reference variables (enums, `String`, `Vec`)
+// `mem::take` and `mem::swap` through reference variables (enums, `Vec`)
 fn take_option(slot: &mut Option<i32>) -> Option<i32> {
     std::mem::take(slot)
-}
-
-fn take_string(text: &mut String) -> String {
-    std::mem::take(text)
 }
 
 fn swap_vecs(a: &mut Vec<i32>, b: &mut Vec<i32>) {
@@ -739,10 +735,6 @@ pub fn test_take_swap_through_reference() {
     let mut slot = Some(3);
     assert!(take_option(&mut slot) == Some(3));
     assert!(slot.is_none());
-
-    let mut text = String::from("abc");
-    assert!(take_string(&mut text) == "abc");
-    assert!(text.is_empty());
 
     let mut a = vec![1, 2];
     let mut b = vec![3];

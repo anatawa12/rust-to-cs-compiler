@@ -54,11 +54,7 @@ pub fn test_copy_enum_rebinding() {
     assert!(b == Kind::B, "rebound");
 }
 
-// `*r = v` through `&mut String` and `&mut Vec` (as serde_core's in-place visitors) replaces the
-// contents of the C# object that the reference is
-fn replace_string(target: &mut String, value: String) {
-    *target = value;
-}
+// `*r = v` through `&mut Vec` replaces the contents of the C# object that the reference is
 
 fn replace_vec(target: &mut Vec<i32>, value: Vec<i32>) {
     *target = value;
@@ -66,14 +62,66 @@ fn replace_vec(target: &mut Vec<i32>, value: Vec<i32>) {
 
 #[cfg_attr(test, test)]
 pub fn test_assign_through_mut_ref() {
-    let mut s = String::from("old");
-    replace_string(&mut s, String::from("new"));
-    assert!(s == "new");
-    s.push('!');
-    assert!(s == "new!");
     let mut v = vec![1];
     replace_vec(&mut v, vec![2, 3]);
     assert!(v == vec![2, 3]);
     v.push(4);
     assert!(v.len() == 3);
+}
+
+// `String` is the immutable `string` of C#: the methods that change it assign to the variable or
+// the field
+
+struct Message {
+    text: String,
+    pair: (String, u32),
+}
+
+impl Message {
+    fn add(&mut self, part: &str) {
+        self.text.push_str(part);
+        self.text.push('\u{1F600}');
+        self.pair.0 += part;
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_string_changes() {
+    use std::fmt::Write;
+    let mut text = String::new();
+    let before = text.clone();
+    text.push('a');
+    text.push_str("bc");
+    text += "d";
+    String::push_str(&mut text, &String::from("e"));
+    write!(text, "{}-{:?}", 1, "x").unwrap();
+    assert!(text == "abcde1-\"x\"");
+    assert!(before.is_empty());
+    let copy = text.clone();
+    text.clear();
+    assert!(text.is_empty() && copy == "abcde1-\"x\"");
+
+    let mut message = Message { text: String::from("m"), pair: (String::from("p"), 1) };
+    message.add("x");
+    message.text.push('!');
+    assert!(message.text == "mx\u{1F600}!");
+    assert!(message.pair.0 == "px" && message.pair.1 == 1);
+    // the places of `mem::take` and `replace`
+    let taken = std::mem::take(&mut message.text);
+    assert!(taken == "mx\u{1F600}!" && message.text.is_empty());
+    let old = std::mem::replace(&mut message.pair.0, String::from("new"));
+    assert!(old == "px" && message.pair.0 == "new");
+
+    let mut each = String::new();
+    for (i, c) in ["x", "y"].iter().enumerate() {
+        if i != 0 {
+            each.push(',');
+        }
+        each.push_str(c);
+    }
+    assert!(each == "x,y");
+    let mut add = |part: &str| each.push_str(part);
+    add("1");
+    add("2");
+    assert!(each == "x,y12");
 }

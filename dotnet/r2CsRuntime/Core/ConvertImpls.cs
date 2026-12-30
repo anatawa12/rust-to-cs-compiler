@@ -36,7 +36,7 @@ public static partial class crt_Core
             public struct Impl_Core_Str_Traits_FromStr_for_NonZero_u8
                 : crt_Core.mod_Str.mod_Traits.t_FromStr<s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner>, mod_Error.s_ParseIntError>
             {
-                public s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner> m_FromStr(RustStr l_s_0)
+                public s_NonZero<byte, mod_NicheTypes.s_NonZeroU8Inner> m_FromStr(string l_s_0)
                 {
                     var value = default(mod_Num.Impl_Core_Str_Traits_FromStr_for_u8).m_FromStr(l_s_0);
                     if (value == 0) throw new RustError<mod_Error.s_ParseIntError>(mod_Error.s_ParseIntError.instance);
@@ -52,9 +52,9 @@ public static partial class crt_Alloc
     public static partial class mod_Boxed
     {
         // `impl Default for Box<str>`
-        public struct Impl_Core_Default_Default_for_Box_str : crt_Core.mod_Default.t_Default<RustStr>
+        public struct Impl_Core_Default_Default_for_Box_str : crt_Core.mod_Default.t_Default<string>
         {
-            public RustStr m_Default() => Helpers.Str("");
+            public string m_Default() => "";
         }
 
         // `impl<T: ?Sized> AsRef<T> for Box<T>`: `Box<T>` is `T` in C#
@@ -66,22 +66,22 @@ public static partial class crt_Alloc
         public static partial class mod_Convert
         {
             // `impl From<&str> for Box<str>`: immutable in C#
-            public struct Impl_Core_Convert_From_Ref_str_for_Box_str : crt_Core.mod_Convert.t_From<RustStr, RustStr>
+            public struct Impl_Core_Convert_From_Ref_str_for_Box_str : crt_Core.mod_Convert.t_From<string, string>
             {
-                public RustStr m_From(RustStr value) => value;
+                public string m_From(string value) => value;
             }
 
             // `impl From<&str> for Box<dyn Error>` (and `+ Send + Sync`)
-            public struct Impl_Core_Convert_From_Ref_str_for_Box_Dyn_Error : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, RustStr>
+            public struct Impl_Core_Convert_From_Ref_str_for_Box_Dyn_Error : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, string>
             {
-                public crt_Core.mod_Error.d_Error m_From(RustStr value) => StringError.Of(value.ToString());
+                public crt_Core.mod_Error.d_Error m_From(string value) => StringError.Of(value);
             }
 
             // `impl From<String> for Box<dyn Error>` (and `+ Send + Sync`)
             public struct Impl_Core_Convert_From_String_for_Box_Dyn_Error
-                : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, crt_Alloc.mod_String.s_String>
+                : crt_Core.mod_Convert.t_From<crt_Core.mod_Error.d_Error, string>
             {
-                public crt_Core.mod_Error.d_Error m_From(crt_Alloc.mod_String.s_String value) => StringError.Of(value.ToString());
+                public crt_Core.mod_Error.d_Error m_From(string value) => StringError.Of(value);
             }
 
             // `impl<E: Error> From<E> for Box<dyn Error>` (and `+ Send + Sync`)
@@ -97,15 +97,15 @@ public static partial class crt_Alloc
             private sealed class StringError
             {
                 public static crt_Core.mod_Error.d_Error Of(string message) =>
-                    new crt_Core.mod_Error.d_Error.Of<crt_Alloc.mod_String.s_String, crt_Core.mod_Error.w_Error<crt_Alloc.mod_String.s_String, ErrorWitness,
-                        crt_Alloc.mod_String.Impl_Core_Fmt_Debug_for_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>>((crt_Alloc.mod_String.s_String)message);
+                    new crt_Core.mod_Error.d_Error.Of<string, crt_Core.mod_Error.w_Error<string, ErrorWitness,
+                        crt_Alloc.mod_String.Impl_Core_Fmt_Debug_for_String, crt_Alloc.mod_String.Impl_Core_Fmt_Display_for_String>>(message);
 
-                public struct ErrorWitness : crt_Core.mod_Error.t_Error<crt_Alloc.mod_String.s_String>
+                public struct ErrorWitness : crt_Core.mod_Error.t_Error<string>
                 {
-                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(crt_Alloc.mod_String.s_String self) =>
+                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(string self) =>
                         crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
-                    public RustStr m_Description(crt_Alloc.mod_String.s_String self) => r2CsRuntime.Helpers.Str("description() is deprecated; use Display");
-                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(crt_Alloc.mod_String.s_String self) => m_Source(self);
+                    public string m_Description(string self) => "description() is deprecated; use Display";
+                    public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(string self) => m_Source(self);
                 }
             }
         }

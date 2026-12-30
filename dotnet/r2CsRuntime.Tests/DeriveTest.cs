@@ -39,8 +39,8 @@ public class DeriveTest
         Assert.False(OptEq<uint, EqU32>(Some(1u), Some(2u)));
         Assert.False(OptEq<uint, EqU32>(Some(1u), None<uint>()));
         Assert.True(OptEq<uint, EqU32>(None<uint>(), None<uint>()));
-        Assert.True(OptEq<Option.s_Option<RustStr>, Option.Impl_Core_Cmp_PartialEq_for_Option_T<RustStr, crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>>(
-            Some(Some(Str("a"))), Some(Some(Str("a")))));
+        Assert.True(OptEq<Option.s_Option<string>, Option.Impl_Core_Cmp_PartialEq_for_Option_T<string, crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>>(
+            Some(Some("a")), Some(Some("a"))));
     }
 
     [Fact]

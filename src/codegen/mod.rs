@@ -3,7 +3,6 @@ use crate::codegen::simple_extensions::*;
 pub mod output;
 #[macro_use]
 mod impl_from;
-mod literals;
 mod body;
 mod constructable;
 pub mod decl;
@@ -83,8 +82,6 @@ pub struct CodeGenerator<'db> {
     fixed_adts: RefCell<HashMap<hir::Adt, Option<hir::Type<'db>>>>,
     /// See `throws`
     throwing_functions: RefCell<HashMap<hir::Function, bool>>,
-    /// String literals by their C# field name (see `literals`).
-    string_literals: RefCell<BTreeMap<String, String>>,
     /// The names of the witness type parameters in scope (see `witness`).
     /// The witness type parameters in scope: the keys of their goals (`witness_key`) and their names.
     witness_env: RefCell<Vec<Vec<(String, String)>>>,
@@ -198,7 +195,6 @@ impl<'db> CodeGenerator<'db> {
             fixed_params: RefCell::new(HashMap::new()),
             fixed_adts: RefCell::new(HashMap::new()),
             throwing_functions: RefCell::new(HashMap::new()),
-            string_literals: RefCell::new(BTreeMap::new()),
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
             next_signature_generic: RefCell::new(None),
@@ -265,7 +261,6 @@ impl<'db> CodeGenerator<'db> {
         self.emit_module(out, krate.root_module(db), &adt_impls);
         self.emit_foreign_locals(out);
         self.emit_extension_classes(out);
-        self.emit_literals(out);
         // the C# output names the error, for the build to fail
         if os_cfg::take_reported() {
             out.wln(format!("{};", os_cfg::ERROR_ID));
@@ -1088,7 +1083,7 @@ impl<'db> CodeGenerator<'db> {
     /// Whether the impl (inherent, or of a trait that is not a witness trait) has a self type
     /// that does not take the type parameters of the ADT as they are (`impl Map<String, Value>`).
     /// In the C# class `s_Map<P_K, P_V>`, `this` would be a `s_Map<P_K, P_V>`, so its methods
-    /// with `self` are extension methods of `s_Map<s_String, s_Value>` instead
+    /// with `self` are extension methods of `s_Map<string, s_Value>` instead
     /// (`emit_extension_method`), and the bridges of the C# interfaces cast `this`
     /// (`bridge_receiver`).
     ///

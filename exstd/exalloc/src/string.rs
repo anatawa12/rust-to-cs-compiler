@@ -1,70 +1,60 @@
 use std::cmp::Ordering;
 
-pub struct String(Vec<u8>);
-
-/// native
-impl String {
-    #[cfg_attr(r2cs, r2cs_native)]
-    pub fn as_str(&self) -> &str {
-        panic!()
-    }
-
-    #[cfg_attr(r2cs, r2cs_native)]
-    pub fn push(&mut self, _ch: char) {
-        panic!()
-    }
-
-    #[cfg_attr(r2cs, r2cs_native)]
-    pub fn into_boxed_str(self) -> Box<str> {
-        panic!()
-    }
-}
+/// The C# `string`. The functions are C# expressions (`r2cs_cs`) and do not run in Rust. The
+/// methods that change the string are assignments, written by the transpiler
+/// (`src/codegen/body/emitter/strings.rs`), and those that `str` has are the same methods.
+#[cfg_attr(r2cs, r2cs_cs_type = "string")]
+pub struct String(());
 
 impl String {
+    #[cfg_attr(r2cs, r2cs_cs = "\"\"")]
     pub fn new() -> String {
-        String(Vec::new())
+        unimplemented!()
     }
 
-    pub fn clear(&mut self) {
-        self.0.clear();
+    #[cfg_attr(r2cs, r2cs_cs = "\"\"")]
+    pub fn with_capacity(_capacity: usize) -> String {
+        unimplemented!()
     }
 
-    pub fn len(&self) -> usize {
-        self.0.len()
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    pub fn as_str(&self) -> &str {
+        unimplemented!()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn push_str(&mut self, s: &str) {
-        self.0.extend_from_slice(s.as_bytes());
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
+    pub fn into_boxed_str(self) -> Box<str> {
+        unimplemented!()
     }
 
     pub fn into_bytes(self) -> Vec<u8> {
-        self.0
+        self.as_str().as_bytes().to_vec()
     }
 
     pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error> {
         match excore::str::converts::from_utf8(&vec) {
-            Ok(_) => Ok(String(vec)),
+            Ok(s) => Ok(from(s)),
             Err(error) => Err(FromUtf8Error { bytes: vec, error }),
         }
     }
 
-    // the invalid sequences are replaced by U+FFFD by the decoder of C#, which (like Rust) replaces
-    // each maximal invalid subpart
-    #[cfg_attr(r2cs, r2cs_native)]
-    pub fn from_utf8_lossy(_v: &[u8]) -> std::borrow::Cow<'_, str> {
-        panic!()
+    // the caller has checked the bytes
+    pub fn from_utf8_unchecked(bytes: Vec<u8>) -> String {
+        from(excore::str::converts::from_utf8_unchecked(&bytes))
     }
 
-    pub fn truncate(&mut self, new_len: usize) {
-        if new_len <= self.len() {
-            assert!(self.as_str().is_char_boundary(new_len), "new_len is not a char boundary");
-            self.0.truncate(new_len);
-        }
+    // the invalid sequences are replaced by U+FFFD by the decoder of C#, which (like Rust) replaces
+    // each maximal invalid subpart
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Utf8({_v})")]
+    pub fn from_utf8_lossy(_v: &[u8]) -> std::borrow::Cow<'_, str> {
+        unimplemented!()
     }
+}
+
+/// The same string in C#
+#[cfg_attr(r2cs, r2cs_cs = "{_s}")]
+fn from(_s: &str) -> String {
+    unimplemented!()
 }
 
 /// The error of `String::from_utf8`.
@@ -106,25 +96,21 @@ impl excore::fmt::Display for FromUtf8Error {
 }
 
 impl Clone for String {
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     fn clone(&self) -> Self {
-        let mut s = String::new();
-        s.push_str(self.as_str());
-        s
+        unimplemented!()
     }
 }
 
-#[allow(clippy::derivable_impls)]
 impl Default for String {
     fn default() -> Self {
-        String(Vec::new())
+        String::new()
     }
 }
 
 impl From<&str> for String {
     fn from(s: &str) -> String {
-        let mut result = String::new();
-        result.push_str(s);
-        result
+        from(s)
     }
 }
 
@@ -136,7 +122,7 @@ impl From<&String> for String {
 
 impl From<Box<str>> for String {
     fn from(s: Box<str>) -> String {
-        String::from(&*s)
+        from(&s)
     }
 }
 
@@ -147,10 +133,9 @@ impl From<String> for Box<str> {
 }
 
 impl From<char> for String {
-    fn from(c: char) -> String {
-        let mut result = String::new();
-        result.push(c);
-        result
+    #[cfg_attr(r2cs, r2cs_cs = "{_c}.ToString()")]
+    fn from(_c: char) -> String {
+        unimplemented!()
     }
 }
 
@@ -199,65 +184,31 @@ impl<'a> PartialEq<String> for &'a str {
     }
 }
 
-impl excore::fmt::Write for String {
-    fn write_str(&mut self, s: &str) -> excore::fmt::Result {
-        self.push_str(s);
-        Ok(())
-    }
-}
-
 impl excore::hash::Hash for String {
     fn hash<H: excore::hash::Hasher>(&self, state: &mut H) {
         // same as Hash for str
-        state.write_str(self.as_str())
+        excore::hash::Hash::hash(self.as_str(), state)
     }
 }
 
 impl FromIterator<char> for String {
-    fn from_iter<I: IntoIterator<Item = char>>(iter: I) -> String {
-        let mut result = String::new();
-        result.extend(iter);
-        result
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Concat({_iter})")]
+    fn from_iter<I: IntoIterator<Item = char>>(_iter: I) -> String {
+        unimplemented!()
     }
 }
 
 impl<'a> FromIterator<&'a str> for String {
-    fn from_iter<I: IntoIterator<Item = &'a str>>(iter: I) -> String {
-        let mut result = String::new();
-        result.extend(iter);
-        result
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Concat({_iter})")]
+    fn from_iter<I: IntoIterator<Item = &'a str>>(_iter: I) -> String {
+        unimplemented!()
     }
 }
 
 impl FromIterator<String> for String {
-    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> String {
-        let mut result = String::new();
-        result.extend(iter);
-        result
-    }
-}
-
-impl Extend<char> for String {
-    fn extend<I: IntoIterator<Item = char>>(&mut self, iter: I) {
-        for ch in iter {
-            self.push(ch);
-        }
-    }
-}
-
-impl<'a> Extend<&'a str> for String {
-    fn extend<I: IntoIterator<Item = &'a str>>(&mut self, iter: I) {
-        for s in iter {
-            self.push_str(s);
-        }
-    }
-}
-
-impl Extend<String> for String {
-    fn extend<I: IntoIterator<Item = String>>(&mut self, iter: I) {
-        for s in iter {
-            self.push_str(s.as_str());
-        }
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Concat({_iter})")]
+    fn from_iter<I: IntoIterator<Item = String>>(_iter: I) -> String {
+        unimplemented!()
     }
 }
 
@@ -268,13 +219,9 @@ pub trait ToString {
 // the real alloc also has impls for `str`, `String`, `char`, ... by specialization, which do the
 // same as this one
 impl<T: excore::fmt::Display + ?Sized> ToString for T {
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.FmtHelper.Display<P_T, W_T_Display>({self})")]
     fn to_string(&self) -> String {
-        let mut buf = String::new();
-        let mut f = excore::fmt::Formatter::new(&mut buf);
-        if excore::fmt::Display::fmt(self, &mut f).is_err() {
-            panic!("a Display implementation returned an error unexpectedly");
-        }
-        buf
+        unimplemented!()
     }
 }
 

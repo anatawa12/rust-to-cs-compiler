@@ -16,7 +16,7 @@ impl Error {
         Error::with_message(kind, error.to_string())
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "new r2CsRuntime.IoErrorException({kind}, {message}.ToString())")]
+    #[cfg_attr(r2cs, r2cs_cs = "new r2CsRuntime.IoErrorException({kind}, {message})")]
     fn with_message(kind: ErrorKind, message: String) -> Error {
         Error { kind, message }
     }
@@ -33,7 +33,7 @@ impl Error {
         self.kind
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str({self}.Message)")]
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.Message")]
     fn message(&self) -> &str {
         &self.message
     }

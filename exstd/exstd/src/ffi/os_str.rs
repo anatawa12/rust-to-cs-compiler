@@ -51,7 +51,7 @@ impl OsStr {
         std::str::from_utf8(&self.0).ok()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str(System.Text.Encoding.UTF8.GetString({self}.f_0.ToArray()))")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.Text.Encoding.UTF8.GetString({self}.f_0.ToArray())")]
     pub fn to_string_lossy(&self) -> Box<str> {
         String::from_utf8_lossy(&self.0).into()
     }

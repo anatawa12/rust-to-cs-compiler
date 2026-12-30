@@ -1,3 +1,4 @@
+using System.Text;
 using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
@@ -22,7 +23,7 @@ public sealed class IoTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.Of(((crt_Alloc.mod_String.s_String)path).m_AsStr());
+    private static s_Path P(string path) => s_Path.Of(path);
     private string Full(string path) => Path.Combine(_root, path);
     private static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
@@ -135,9 +136,9 @@ public sealed class IoTest : IDisposable
             await file.m_Flush();
             crt_Core.mod_Mem.m_Drop(file);
 
-            var buf = crt_Alloc.mod_String.s_String.m_New();
-            await (await default(IoWitness).m_Open(_io, P("new"))).m_ReadToString(buf);
-            return buf.ToString();
+            var buf = crt_Alloc.mod_Vec.s_Vec<byte>.m_New();
+            await (await default(IoWitness).m_Open(_io, P("new"))).m_ReadToEnd(buf);
+            return Encoding.UTF8.GetString(buf.m_AsSlice().ToArray());
         });
         Assert.Equal("line1\nline2", content);
         Assert.True(ErrKind(() => default(IoWitness).m_CreateNew(_io, P("new"))) == s_ErrorKind.v_AlreadyExists.instance);

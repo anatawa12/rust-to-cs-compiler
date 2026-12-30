@@ -32,30 +32,27 @@ impl Url {
         Ok(Self::new_absolute_uri(input))
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "System.Uri.TryCreate({input}.ToString(), System.UriKind.Absolute, out _)")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.Uri.TryCreate({input}, System.UriKind.Absolute, out _)")]
     fn is_absolute_uri(input: &str) -> bool {
         let _ = input;
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "new System.Uri({input}.ToString(), System.UriKind.Absolute)")]
+    #[cfg_attr(r2cs, r2cs_cs = "new System.Uri({input}, System.UriKind.Absolute)")]
     fn new_absolute_uri(input: &str) -> Url {
         let _ = input;
         unimplemented!()
     }
 
     /// The serialization of the URL
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str({self}.AbsoluteUri)")]
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.AbsoluteUri")]
     pub fn as_str(&self) -> &str {
         unimplemented!()
     }
 
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.Scheme")]
     pub fn scheme(&self) -> &str {
-        let s = self.as_str();
-        match s.find(':') {
-            Some(colon) => &s[..colon],
-            None => s,
-        }
+        unimplemented!()
     }
 }
 

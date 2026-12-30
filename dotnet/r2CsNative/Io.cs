@@ -77,7 +77,7 @@ public partial class crt_VrcGetVpm
 
                 public crt_Std.mod_Ffi.mod_OsStr.s_OsString m_FileName() =>
                     default(crt_Std.mod_Ffi.mod_OsStr.Impl_Alloc_Borrow_ToOwned_for_OsStr).m_ToOwned(
-                        crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(((crt_Alloc.mod_String.s_String)_info.Name).m_AsStr()));
+                        crt_Std.mod_Ffi.mod_OsStr.s_OsStr.Of(_info.Name));
 
                 // Like DirEntry::file_type, a symbolic link is neither a file nor a directory
                 public RustTask<s_FileType> m_FileType() =>
@@ -88,13 +88,13 @@ public partial class crt_VrcGetVpm
 
                 // Like DirEntry::metadata (tokio), follows a symbolic link
                 public async RustTask<s_Metadata> m_Metadata() =>
-                    default(Impl_Core_Convert_From_Metadata_for_Metadata).m_From(await crt_Tokio.mod_Fs.mod_Metadata.m_Metadata<RustStr, crt_Std.mod_Path.Impl_Core_Convert_AsRef_Path_for_str>(((crt_Alloc.mod_String.s_String)_info.FullName).m_AsStr()));
+                    default(Impl_Core_Convert_From_Metadata_for_Metadata).m_From(await crt_Tokio.mod_Fs.mod_Metadata.m_Metadata<string, crt_Std.mod_Path.Impl_Core_Convert_AsRef_Path_for_str>(_info.FullName));
             }
 
             private static RustTask<T> Ready<T>(T value) => crt_Core.mod_Future.mod_Ready.m_Ready(value);
 
             private static s_PathBuf PathBuf(string path) =>
-                s_Path.Of(((crt_Alloc.mod_String.s_String)path).m_AsStr()).m_ToPathBuf();
+                s_Path.Of(path).m_ToPathBuf();
 
             private static string PathString(s_Path path) => path.m_ToStringLossy().ToString();
         }

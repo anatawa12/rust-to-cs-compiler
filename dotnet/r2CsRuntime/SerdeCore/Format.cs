@@ -9,7 +9,7 @@ public static partial class crt_SerdeCore
         public partial class s_Buf
         {
             // `str::from_utf8_unchecked` (unsafe) of the bytes written with `fmt::Write`
-            public partial RustStr m_AsStr() => RustStr.FromUtf8Unsafe(f_bytes.Index(Range<nuint>.NewRangeTo(f_offset)));
+            public partial string m_AsStr() => Helpers.Utf8(f_bytes.Index(Range<nuint>.NewRangeTo(f_offset)));
         }
     }
 }

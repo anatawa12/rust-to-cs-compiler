@@ -40,7 +40,7 @@ impl Request {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "{self}.Headers.TryAddWithoutValidation({name}.ToString(), {value}.ToString())"
+        r2cs_cs = "{self}.Headers.TryAddWithoutValidation({name}, {value})"
     )]
     fn try_add_header(&mut self, name: &str, value: &str) -> bool {
         let _ = (name, value);
@@ -66,14 +66,14 @@ impl Response {
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str({self}.ReasonPhrase ?? \"\")")]
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.ReasonPhrase ?? \"\"")]
     fn reason_phrase(&self) -> &str {
         unimplemented!()
     }
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "{self}.Headers.TryGetValues({name}.ToString(), out var values) && System.Linq.Enumerable.Any(values)"
+        r2cs_cs = "{self}.Headers.TryGetValues({name}, out var values) && System.Linq.Enumerable.Any(values)"
     )]
     fn has_header(&self, name: &str) -> bool {
         let _ = name;
@@ -82,7 +82,7 @@ impl Response {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "r2CsRuntime.Helpers.Str(System.Linq.Enumerable.First({self}.Headers.GetValues({name}.ToString())))"
+        r2cs_cs = "System.Linq.Enumerable.First({self}.Headers.GetValues({name}))"
     )]
     fn first_header(&self, name: &str) -> &str {
         let _ = name;

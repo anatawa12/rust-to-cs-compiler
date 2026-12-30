@@ -37,8 +37,8 @@ public partial class crt_VrcGetVpm
                 {
                     ct.ThrowIfCancellationRequested();
                     // ZipArchive decodes the names; a name that is not UTF-8 cannot be detected as Rust does
-                    var filename = m_FixPathSeparator(ToRustStr(entry.FullName)).ToString();
-                    if (!m_IsCompleteRelative(s_Path.Of(ToRustStr(filename))))
+                    var filename = m_FixPathSeparator(entry.FullName);
+                    if (!m_IsCompleteRelative(s_Path.Of(filename)))
                         throw new IoErrorException(s_ErrorKind.v_InvalidData.instance, $"directory traversal detected: {filename}");
 
                     var path = Path.Combine(destFolder, filename);
@@ -57,7 +57,6 @@ public partial class crt_VrcGetVpm
                 }
             }
 
-            private static RustStr ToRustStr(string value) => ((crt_Alloc.mod_String.s_String)value).m_AsStr();
         }
     }
 }

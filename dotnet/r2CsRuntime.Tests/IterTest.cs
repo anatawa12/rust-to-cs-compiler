@@ -91,9 +91,9 @@ public class IterTest
     [Fact]
     public void Itertools()
     {
-        var groups = new List<RustStr> { Str("aa"), Str("b"), Str("cc") }.m_Iter().m_IntoGroupMapBy<RustStr, nuint, RustStr, UsizeHash, UsizeEq>(x => x.m_Len());
-        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<RustStr>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
-        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<RustStr>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
+        var groups = new List<string> { "aa", "b", "cc" }.m_Iter().m_IntoGroupMapBy<string, nuint, string, UsizeHash, UsizeEq>(x => (nuint)x.Length);
+        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
+        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
 
         var mapped = ToList(new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e") }.m_Iter().m_MapOk(x => x + 1));
         Assert.Equal(2, Assert.IsType<Res.s_Result<int, string>.v_Ok>(mapped[0].Value).f_0);

@@ -30,10 +30,7 @@ pub async fn async_test_async_closure() {
 // An async closure that returns early, and borrows the parts of a pair by a pattern, as
 // vrc-get-vpm's `update_cache` (a `ref mut` binding to an `i32` would be a copy in C#)
 pub async fn async_test_async_closure_return() {
-    let mut pairs = vec![
-        ("one".to_string(), vec![1]),
-        ("two".to_string(), vec![2, 3]),
-    ];
+    let mut pairs = vec![(vec!['1'], vec![1]), (vec!['2'], vec![2, 3])];
     let found = futures::future::join_all(pairs.iter_mut().map(async |(name, values)| {
         if values.len() == 1 {
             return None;
@@ -44,8 +41,8 @@ pub async fn async_test_async_closure_return() {
     }))
     .await;
     assert!(found == vec![None, Some(6)]);
-    assert!(pairs[0].0 == "one");
-    assert!(pairs[1].0 == "two!");
+    assert!(pairs[0].0 == vec!['1']);
+    assert!(pairs[1].0 == vec!['2', '!']);
     assert!(pairs[1].1 == vec![2, 3, 4]);
 }
 

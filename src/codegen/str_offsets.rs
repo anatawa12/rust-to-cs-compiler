@@ -1,14 +1,13 @@
 //! The functions on the offsets and the length of strings, which are not converted.
 //!
-//! They count in bytes of UTF-8 in Rust, and in UTF-16 in the strings of C#, so a use of them is
+//! They count in bytes of UTF-8 in Rust, and in UTF-16 in the `string` of C#, so a use of them is
 //! reported (`r2cs_unsupported_str_offset`). Most code can do without: `split_once`, `split`,
 //! `strip_prefix`, `trim_start_matches`, `chars`. A parser reads `as_bytes()`, whose offsets are the
 //! same in C#.
 //!
-//! The ex crates, which implement the strings, are not checked.
+//! `OsStr` is still its bytes in C#, so exstd, which implements it, may use them.
 
 use crate::codegen::CodeGenerator;
-use crate::codegen::item_exclusion::r2cs_name_override;
 use hir::HasContainer;
 
 pub const ERROR_ID: &str = "r2cs_unsupported_str_offset";
@@ -64,7 +63,7 @@ impl<'db> CodeGenerator<'db> {
             "String" => STRING,
             _ => OS_STR,
         };
-        (impl_.trait_(db).is_none() && functions.contains(&name.as_str()) && !self.implements_strings())
+        (impl_.trait_(db).is_none() && functions.contains(&name.as_str()) && !(functions == OS_STR && self.implements_os_str()))
             .then(|| format!("`{ty}::{}`", name.as_str()))
     }
 
@@ -76,7 +75,7 @@ impl<'db> CodeGenerator<'db> {
         }
         let ty = self.string_type_name(&base)?;
         let whole = index.as_adt().is_some_and(|adt| adt.name(self.db).as_str() == "RangeFull");
-        (!whole && !self.implements_strings()).then(|| format!("the index of `{ty}`"))
+        (!whole).then(|| format!("the index of `{ty}`"))
     }
 
     fn string_type_name(&self, ty: &hir::Type<'db>) -> Option<&'static str> {
@@ -91,9 +90,8 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
-    /// The ex crates, which are in the place of another crate in C#.
-    fn implements_strings(&self) -> bool {
-        r2cs_name_override(self.krate, self.db).is_some()
+    fn implements_os_str(&self) -> bool {
+        self.crate_cs_name(self.krate) == "crt_Std"
     }
 }
 

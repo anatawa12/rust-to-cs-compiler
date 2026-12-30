@@ -2,9 +2,9 @@ using System.Text.Json.Nodes;
 using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
-using static r2CsNative.Tests.NetHttpClientTest;
 using s_Path = VrcGetVpm.crt_Std.mod_Path.s_Path;
-using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
+using static r2CsNative.Tests.NetHttpClientTest;
+using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<string, string>;
 using DefaultEnvironmentIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultEnvironmentIo;
 using DefaultProjectIo = VrcGetVpm.crt_VrcGetVpm.mod_Io.mod_Tokio.s_DefaultProjectIo;
 using Environment = VrcGetVpm.crt_VrcGetVpm.mod_Environment;
@@ -53,7 +53,7 @@ public sealed class VpmFlow : IDisposable
         Directory.Delete(_root, true);
     }
 
-    public static s_Path P(string path) => s_Path.Of(S(path));
+    public static s_Path P(string path) => s_Path.Of(path);
 
     public static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
@@ -79,7 +79,7 @@ public sealed class VpmFlow : IDisposable
     {
         var settings = Run(() => Settings.m_Load(EnvIo));
         Run(() => Environment.m_AddRemoteRepo<IHttpClient, HttpClientWitness>(settings, url,
-            crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(headers), EnvIo, Http));
+            crt_Core.mod_Option.s_Option<string>.v_None.instance, H(headers), EnvIo, Http));
         Run(() => settings.m_Save(EnvIo));
     }
 
@@ -105,8 +105,8 @@ public sealed class VpmFlow : IDisposable
     {
         var selector = version == null
             ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.v_None.instance, false)
-            : VersionSelector.m_SpecificVersion(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(S(version)));
-        return default(CollectionWitness).m_FindPackageByName(collection, S(name), selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
+            : VersionSelector.m_SpecificVersion(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(version));
+        return default(CollectionWitness).m_FindPackageByName(collection, name, selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
             ? some.f_0
             : throw new Exception($"package not found: {name}");
     }
@@ -137,7 +137,7 @@ public sealed class VpmFlow : IDisposable
     public void Remove(params string[] names)
     {
         var project = LoadProject();
-        var changes = Run(() => project.m_RemoveRequest(names.Select(S).ToArray()));
+        var changes = Run(() => project.m_RemoveRequest(names));
         Run(() => project.m_ApplyPendingChanges<PackageInstaller, InstallerWitness>(Installer(), changes));
     }
 
@@ -172,12 +172,12 @@ public sealed class RecordingHttpClient(IHttpClient inner) : IHttpClient
         return inner.m_Get(url, headers);
     }
 
-    public async RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
-        Uri url, Headers headers, crt_Core.mod_Option.s_Option<RustStr> etag)
+    public async RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>> m_GetWithEtag(
+        Uri url, Headers headers, crt_Core.mod_Option.s_Option<string> etag)
     {
         var result = await inner.m_GetWithEtag(url, headers, etag);
-        var notModified = result.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None;
-        Record(new Request(url, etag.Value is crt_Core.mod_Option.s_Option<RustStr>.v_Some some ? some.f_0.ToString() : null, notModified));
+        var notModified = result.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_None;
+        Record(new Request(url, etag.Value is crt_Core.mod_Option.s_Option<string>.v_Some some ? some.f_0 : null, notModified));
         return result;
     }
 }

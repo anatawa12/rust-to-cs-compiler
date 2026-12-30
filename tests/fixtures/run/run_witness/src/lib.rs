@@ -272,32 +272,32 @@ pub fn test_blanket_impl() {
 
 // a trait object of a trait of the crate, like `&dyn Expected` of serde
 trait Expect {
-    fn describe_to(&self, out: &mut String);
+    fn describe_to(&self, out: &mut Vec<String>);
 }
 
 impl<T: Show> Expect for T {
-    fn describe_to(&self, out: &mut String) {
-        out.push_str(&format!("show {}", self.show()));
+    fn describe_to(&self, out: &mut Vec<String>) {
+        out.push(format!("show {}", self.show()));
     }
 }
 
 impl Expect for &str {
-    fn describe_to(&self, out: &mut String) {
-        out.push_str(self);
+    fn describe_to(&self, out: &mut Vec<String>) {
+        out.push(self.to_string());
     }
 }
 
 fn report(expected: &dyn Expect) -> String {
-    let mut out = String::new();
+    let mut out = Vec::new();
     expected.describe_to(&mut out);
-    out
+    out.join("")
 }
 
 fn generic_report<E: Expect + ?Sized>(expected: &E) -> String {
-    let mut out = String::new();
-    out.push_str("generic ");
+    let mut out = Vec::new();
+    out.push("generic ".to_string());
     expected.describe_to(&mut out);
-    out
+    out.join("")
 }
 
 #[cfg_attr(test, test)]

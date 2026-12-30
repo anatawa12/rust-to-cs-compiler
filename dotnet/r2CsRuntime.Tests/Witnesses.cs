@@ -1,7 +1,7 @@
 // The witnesses of the traits that the tests pass to the methods with bounds.
-global using StrEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>;
+global using StrEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<string, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>;
 global using StrPartialEq = VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str;
-global using StringEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<VrcGetVpm.crt_Alloc.mod_String.s_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_Eq_for_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_PartialEq_for_String>;
+global using StringEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<string, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_Eq_for_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_PartialEq_for_String>;
 global using StringPartialEq = VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_PartialEq_for_String;
 global using U32Eq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<uint, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Eq_for_u32, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_u32>;
 global using U32PartialEq = VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_u32;
@@ -16,13 +16,13 @@ global using StringHash = VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Hash_Hash_for
 global using U32Hash = VrcGetVpm.crt_Core.mod_Hash.mod_Impls.Impl_Core_Hash_Hash_for_u32;
 global using I32Hash = VrcGetVpm.crt_Core.mod_Hash.mod_Impls.Impl_Core_Hash_Hash_for_i32;
 global using UsizeHash = VrcGetVpm.crt_Core.mod_Hash.mod_Impls.Impl_Core_Hash_Hash_for_usize;
-global using StrBorrowStr = VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<VrcGetVpm.RustStr>;
+global using StrBorrowStr = VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<string>;
 global using DefaultHasher = VrcGetVpm.crt_Std.mod_Hash.mod_Random.s_DefaultHasher;
 global using DefaultHasherHasher = VrcGetVpm.crt_Std.mod_Hash.mod_Random.Impl_Core_Hash_Hasher_for_DefaultHasher;
 global using StringBorrowStr = VrcGetVpm.crt_Alloc.mod_Str.Impl_Core_Borrow_Borrow_str_for_String;
-global using StrEquivStr = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<VrcGetVpm.RustStr, VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>, VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<VrcGetVpm.RustStr>>;
-global using StrEquivString = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<VrcGetVpm.RustStr, VrcGetVpm.crt_Alloc.mod_String.s_String, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<VrcGetVpm.RustStr, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>, VrcGetVpm.crt_Alloc.mod_Str.Impl_Core_Borrow_Borrow_str_for_String>;
-global using StringEquivString = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<VrcGetVpm.crt_Alloc.mod_String.s_String, VrcGetVpm.crt_Alloc.mod_String.s_String, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<VrcGetVpm.crt_Alloc.mod_String.s_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_Eq_for_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_PartialEq_for_String>, VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<VrcGetVpm.crt_Alloc.mod_String.s_String>>;
+global using StrEquivStr = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<string, string, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<string, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>, VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<string>>;
+global using StrEquivString = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<string, string, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<string, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_Eq_for_str, VrcGetVpm.crt_Core.mod_Str.mod_Traits.Impl_Core_Cmp_PartialEq_for_str>, VrcGetVpm.crt_Alloc.mod_Str.Impl_Core_Borrow_Borrow_str_for_String>;
+global using StringEquivString = VrcGetVpm.crt_Equivalent.Impl_Equivalent_Equivalent_K_for_Q<string, string, VrcGetVpm.crt_Core.mod_Cmp.w_Eq<string, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_Eq_for_String, VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Cmp_PartialEq_for_String>, VrcGetVpm.crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<string>>;
 global using BoolDebug = VrcGetVpm.crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_bool;
 global using CharDebug = VrcGetVpm.crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_char;
 global using StrDebug = VrcGetVpm.crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_str;

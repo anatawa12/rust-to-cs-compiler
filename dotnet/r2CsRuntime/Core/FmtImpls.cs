@@ -4,7 +4,7 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-using Formatter = crt_Core.mod_Fmt.s_Formatter;
+using Formatter = System.Text.StringBuilder;
 
 // The witnesses of `Display` / `Debug` that cannot be written in exstd: `Box`, `Arguments`,
 // `NonZero`. Those of the primitives are in excore's fmt (with `Core/Fmt.cs`).
@@ -13,14 +13,14 @@ public static partial class crt_Core
     public static partial class mod_Fmt
     {
         // `Arguments` is the formatted `String` in C#
-        public struct Impl_Core_Fmt_Display_for_Arguments : t_Display<crt_Alloc.mod_String.s_String>
+        public struct Impl_Core_Fmt_Display_for_Arguments : t_Display<string>
         {
-            public void m_Fmt(crt_Alloc.mod_String.s_String self, Formatter f) => f.m_WriteStr(self.m_AsStr());
+            public void m_Fmt(string self, Formatter f) => f.Append(self);
         }
 
-        public struct Impl_Core_Fmt_Debug_for_Arguments : t_Debug<crt_Alloc.mod_String.s_String>
+        public struct Impl_Core_Fmt_Debug_for_Arguments : t_Debug<string>
         {
-            public void m_Fmt(crt_Alloc.mod_String.s_String self, Formatter f) => f.m_WriteStr(self.m_AsStr());
+            public void m_Fmt(string self, Formatter f) => f.Append(self);
         }
     }
 
@@ -77,7 +77,7 @@ public static partial class crt_Alloc
             where W_T_Error : struct, crt_Core.mod_Error.t_Error<P_T>, crt_Core.mod_Fmt.t_Debug<P_T>, crt_Core.mod_Fmt.t_Display<P_T>
         {
             public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(P_T self) => default(W_T_Error).m_Source(self);
-            public RustStr m_Description(P_T self) => default(W_T_Error).m_Description(self);
+            public string m_Description(P_T self) => default(W_T_Error).m_Description(self);
             public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(P_T self) => default(W_T_Error).m_Cause(self);
         }
     }

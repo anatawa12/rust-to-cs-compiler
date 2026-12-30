@@ -763,9 +763,9 @@ impl<'db> CodeGenerator<'db> {
         // `Content`, for a flat identifier
         flat: Option<Type<'db>>,
     ) {
-        let names = identifier.names.iter().map(|(name, _)| self.string_literal(name)).join(", ");
+        let names = identifier.names.iter().map(|(name, _)| format!("\"{}\"", super::body::escape_cs(name))).join(", ");
         let indexes = identifier.names.iter().map(|(_, index)| format!("{index}u")).join(", ");
-        out.wln(format!("private static readonly Slice<RustStr> s_identifier_names = new RustStr[] {{ {names} }};"));
+        out.wln(format!("private static readonly Slice<string> s_identifier_names = new string[] {{ {names} }};"));
         out.wln(format!("private static readonly Slice<uint> s_identifier_indexes = new uint[] {{ {indexes} }};"));
         self.emit_function_signature(out, f, "", cs_type, None);
         let (tp_names, _) = self.generic_def_params_cs(f.into());

@@ -14,7 +14,7 @@ pub async fn read_dir(path: impl AsRef<Path>) -> io::Result<ReadDir> {
 
 #[cfg_attr(
     r2cs,
-    r2cs_cs = "new System.IO.DirectoryInfo({path}.ToString()).GetFileSystemInfos()"
+    r2cs_cs = "new System.IO.DirectoryInfo({path}).GetFileSystemInfos()"
 )]
 fn read_dir_blocking(path: &str) -> io::Result<ReadDir> {
     let _ = path;

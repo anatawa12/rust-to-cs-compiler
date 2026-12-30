@@ -102,7 +102,7 @@ fn of_f64(value: f64) -> Value {
     value.into()
 }
 
-#[cfg_attr(r2cs, r2cs_cs = "{value}.ToString()")]
+#[cfg_attr(r2cs, r2cs_cs = "{value}")]
 fn of_str(value: &str) -> Value {
     value.into()
 }
@@ -414,17 +414,17 @@ impl ser::SerializeStructVariant for StructVariant<'_> {
     }
 }
 
-#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.Write({value})")]
+#[cfg_attr(r2cs, r2cs_cs = "Anatawa12.SimpleJson.JsonWriter.Write({value})")]
 fn write(value: &Value) -> String {
     serde_json::to_string(value).unwrap()
 }
 
-#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, \"\\n\")")]
+#[cfg_attr(r2cs, r2cs_cs = "Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, \"\\n\")")]
 fn write_pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap()
 }
 
-#[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String)Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, System.Environment.NewLine)")]
+#[cfg_attr(r2cs, r2cs_cs = "Anatawa12.SimpleJson.JsonWriter.WritePretty({value}, System.Environment.NewLine)")]
 fn write_pretty_os_eol(value: &Value) -> String {
     write_pretty(value).replace("\n", if cfg!(windows) { "\r\n" } else { "\n" })
 }

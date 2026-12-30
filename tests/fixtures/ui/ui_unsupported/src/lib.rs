@@ -99,10 +99,10 @@ pub struct Point {
     pub x: i32,
 }
 
-// assigning through `&mut` replaces the contents of the C# object: only enums, `String` and `Vec`
-pub fn assign_through_reference(point: &mut Point, s: &mut String) {
+// assigning through `&mut` replaces the contents of the C# object: only enums and `Vec`
+pub fn assign_through_reference(point: &mut Point, v: &mut Vec<u32>) {
     *point = Point { x: 1 }; //~ ERROR r2cs_unsupported_assignment_through_reference
-    *s = String::new();
+    *v = Vec::new();
 }
 
 // `r2cs_exception`: the variants cannot be looked at, except in `Display`

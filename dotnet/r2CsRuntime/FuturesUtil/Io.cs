@@ -24,13 +24,6 @@ public static partial class FuturesIoExt
             return (nuint)bytes.Length;
         }
 
-        public async RustTask<nuint> m_ReadToString(crt_Alloc.mod_String.s_String buf)
-        {
-            var bytes = ReadToEnd(self.AsStream());
-            buf.m_PushStr(Utf8OrInvalidData(bytes));
-            return (nuint)bytes.Length;
-        }
-
         // fills the buffer, or fails with UnexpectedEof
         public async RustTask<ValueTuple> m_ReadExact(Slice<byte> buf)
         {
@@ -129,7 +122,7 @@ public static partial class FuturesIoExt
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     // read_to_string and read_line leave the buffer as is and fail with InvalidData for non UTF-8
-    internal static RustStr Utf8OrInvalidData(byte[] bytes)
+    internal static string Utf8OrInvalidData(byte[] bytes)
     {
         try
         {
@@ -139,7 +132,7 @@ public static partial class FuturesIoExt
         {
             throw new IoErrorException(s_ErrorKind.v_InvalidData.instance, "stream did not contain valid UTF-8");
         }
-        return new RustStr(bytes);
+        return Encoding.UTF8.GetString(bytes);
     }
 }
 
@@ -202,32 +195,32 @@ public static partial class crt_FuturesUtil
         {
             // IDisposable: dropping it drops the reader in it
             public sealed class s_Lines<P_R>(P_R reader)
-                : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>, crt_Core.mod_Marker.t_Unpin, IDisposable
+                : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<string, Exception>>, crt_Core.mod_Marker.t_Unpin, IDisposable
                 where P_R : crt_FuturesIo.mod_IfStd.t_AsyncBufRead
             {
                 private readonly BufferedReadStream _stream = (BufferedReadStream)reader.AsStream();
 
                 public void Dispose() => (reader as IDisposable)?.Dispose();
 
-                public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>> m_Next()
+                public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>> m_Next()
                 {
                     try
                     {
                         var line = _stream.ReadLine();
                         if (line.Length == 0)
-                            return RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>.v_None.instance);
-                        return Some(crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>.v_Ok.ctor(
-                            (crt_Alloc.mod_String.s_String)WithoutNewline(FuturesIoExt.Utf8OrInvalidData(line).ToString())));
+                            return RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.v_None.instance);
+                        return Some(crt_Core.mod_Result.s_Result<string, Exception>.v_Ok.ctor(
+                            WithoutNewline(FuturesIoExt.Utf8OrInvalidData(line))));
                     }
                     catch (Exception e) when (IoError.Is(e))
                     {
-                        return Some(crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>.v_Err.ctor(e));
+                        return Some(crt_Core.mod_Result.s_Result<string, Exception>.v_Err.ctor(e));
                     }
                 }
 
-                private static RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>> Some(
-                    crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception> line) =>
-                    RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>.v_Some.ctor(line));
+                private static RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>> Some(
+                    crt_Core.mod_Result.s_Result<string, Exception> line) =>
+                    RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.v_Some.ctor(line));
 
                 private static string WithoutNewline(string line) =>
                     line.EndsWith("\r\n", StringComparison.Ordinal) ? line.Substring(0, line.Length - 2)

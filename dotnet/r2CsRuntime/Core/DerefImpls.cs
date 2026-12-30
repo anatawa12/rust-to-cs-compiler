@@ -25,9 +25,9 @@ public static partial class crt_Alloc
 
     public static partial class mod_String
     {
-        public struct Impl_Core_Ops_Deref_Deref_for_String : crt_Core.mod_Ops.mod_Deref.t_Deref<s_String, RustStr>
+        public struct Impl_Core_Ops_Deref_Deref_for_String : crt_Core.mod_Ops.mod_Deref.t_Deref<string, string>
         {
-            public RustStr m_Deref(s_String self) => self.m_AsStr();
+            public string m_Deref(string self) => self;
         }
     }
 }

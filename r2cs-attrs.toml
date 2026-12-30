@@ -5,6 +5,7 @@
 # leave the item out). The fixtures have their own r2cs-attrs.toml, next to their Cargo.toml.
 
 [core]
+"fmt::Formatter" = ['r2cs_cs_type = "System.Text.StringBuilder"']
 # any exception of .NET's IO (the methods are in exstd/excore/src/io/error.rs)
 "io::error::Error" = ['r2cs_cs_type = "System.Exception"']
 
@@ -54,16 +55,26 @@
 # writes through a raw pointer, and reads the bytes in words with pointers (SerdeJson/Read.cs)
 "read::push_wtf8_codepoint" = ["r2cs_native"]
 "read::{impl SliceRead}::skip_to_escape" = ["r2cs_native"]
-# These work on the offsets in the strings (`r2cs_unsupported_str_offset`). The first takes the
-# position back out of the message of an error that went through `Error::custom`: here it stays in
-# the message.
-"error::parse_line_col" = ['r2cs_cs = "crt_Core.mod_Option.s_Option<(nuint, nuint)>.v_None.instance"']
+# `make_error` takes the position back out of the message of an error that went through
+# `Error::custom` (`parse_line_col`, with offsets in the string and a `&mut String`): here it stays
+# in the message
+"error::make_error" = ['r2cs_cs = "new s_Error {{ f_err = new s_ErrorImpl {{ f_code = s_ErrorCode.v_Message.ctor({msg}), f_line = 0, f_column = 0 }} }}"']
+"error::parse_line_col" = ["r2cs_skip"]
 "error::starts_with_digit" = ["r2cs_skip"]
+# the integers of 128 bits are scanned into a `&mut String`
+"de::{impl Deserializer<R>}::scan_integer128" = ["r2cs_skip"]
+"de::{impl Deserializer<R>}::do_deserialize_i128" = ['r2cs_cs = "throw new System.NotSupportedException(\"i128\")"']
+"de::{impl Deserializer<R>}::do_deserialize_u128" = ['r2cs_cs = "throw new System.NotSupportedException(\"u128\")"']
+# offsets in the strings (`r2cs_unsupported_str_offset`)
 "value::parse_index" = ["r2cs_skip"]
 "value::{impl Value}::pointer" = ["r2cs_skip"]
 "value::{impl Value}::pointer_mut" = ["r2cs_skip"]
 # the line and column of `IoRead`
 "iter::LineColIterator" = ["r2cs_skip"]
+
+# the C# type of the real `String`, as in exalloc (and `Formatter` below, as in excore)
+[alloc]
+"string::String" = ['r2cs_cs_type = "string"']
 
 # `next_back` and `len` are called by its `Display` of `Path`
 [serde_path_to_error]
@@ -78,6 +89,7 @@
 # interface, nor in the witnesses of the impls
 "de::Deserialize::deserialize_in_place" = ["r2cs_skip"]
 # the seed of the `deserialize_in_place` of the impls, which the visitors for it (never reached) use
+"de::impls::{impl Visitor for StringInPlaceVisitor}" = ["r2cs_skip"]
 "private::seed::{impl DeserializeSeed for InPlaceSeed<T>}::deserialize" = ['r2cs_cs = "throw new System.NotSupportedException(\"deserialize_in_place\")"']
 # `str::from_utf8_unchecked` (unsafe): hand-written in SerdeCore/Format.cs
 "format::{impl Buf}::as_str" = ["r2cs_native"]

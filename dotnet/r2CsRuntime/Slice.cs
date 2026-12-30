@@ -37,7 +37,7 @@ public partial struct Slice<T> : IEnumerable<T>
     public bool m_IsEmpty() => _len == 0;
     public nuint m_Len() => (UIntPtr)_len;
 
-    // `default(Slice<T>)` (e.g. `Box<str>::default()` as `default(RustStr)`) is the empty slice
+    // `default(Slice<T>)` is the empty slice
     private T[] Array => _base switch
     {
         T[] ary => ary,
@@ -257,7 +257,7 @@ public partial struct Slice<T> : IEnumerable<T>
 
 public partial struct Slice<T>
 {
-    // `Cow::Owned` of `Cow<[T]>`, which is `[T]` in C# (as `RustStr.v_Owned` for `Cow<str>`)
+    // `Cow::Owned` of `Cow<[T]>`, which is `[T]` in C#
     public static class v_Owned
     {
         public static Slice<T> ctor(crt_Alloc.mod_Vec.s_Vec<T> data) => data.m_AsSlice();
@@ -265,7 +265,7 @@ public partial struct Slice<T>
 }
 
 // The transpiler matches byte string literal patterns (`b"abc"`) as `{ByteChars:"abc"}`: a char per
-// byte, so the strings are equal exactly when the bytes are. RustStr.ByteChars is the same for `str` patterns.
+// byte, so the strings are equal exactly when the bytes are.
 public static class ByteStringPattern
 {
     extension(Slice<byte> self)

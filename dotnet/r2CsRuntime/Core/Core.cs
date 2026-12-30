@@ -14,17 +14,11 @@ public static partial class crt_Core
 {
     public static partial class mod_Fmt
     {
-        public partial class s_Formatter
-        {
-            public void m_WriteChar(Rune c) => m_WriteStr(c.EncodeUtf8());
-            public void m_WriteFmt(crt_Alloc.mod_String.s_String value) => m_WriteStr(value.m_AsStr());
-        }
-
         // core writes `PhantomData<type name>`
         public struct Impl_Core_Fmt_Debug_for_PhantomData_T<P_T> : t_Debug<mod_Marker.s_PhantomData<P_T>>
         {
-            public void m_Fmt(mod_Marker.s_PhantomData<P_T> self, s_Formatter f) =>
-                DebugHelper.Write(f, $"PhantomData<{typeof(P_T).Name}>");
+            public void m_Fmt(mod_Marker.s_PhantomData<P_T> self, StringBuilder f) =>
+                f.Append($"PhantomData<{typeof(P_T).Name}>");
         }
     }
 
@@ -129,14 +123,6 @@ public static partial class crt_Core
                     public static s_Ordering instance = new v_Relaxed();
                 }
             }
-        }
-    }
-
-    public static partial class mod_Str
-    {
-        public static partial class mod_Converts
-        {
-            public static partial RustStr m_FromUtf8Unchecked(Slice<byte> l__v_0) => RustStr.FromUtf8Unsafe(l__v_0);
         }
     }
 

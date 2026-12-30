@@ -154,8 +154,13 @@ mod impls {
 
     impl Hash for str {
         fn hash<H: Hasher>(&self, state: &mut H) {
-            state.write_str(self);
+            state.write_i32(str_hash(self));
         }
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{_s}.GetHashCode()")]
+    fn str_hash(_s: &str) -> i32 {
+        unimplemented!()
     }
 
     impl Hash for () {

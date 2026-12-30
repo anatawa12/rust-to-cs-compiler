@@ -7,7 +7,7 @@ pub trait Write {
         self.write_str(c.encode_utf8(&mut [0; 4]))
     }
 
-    // hand-written (`Core/Fmt.cs`): `Arguments` is a `String` in C#
+    // hand-written (`Core/Fmt.cs`): `Arguments` is the formatted string in C#
     #[cfg_attr(r2cs, r2cs_native)]
     fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) -> Result {
         self.write_str(args.as_str().unwrap_or_default())
@@ -47,18 +47,19 @@ pub struct Error;
 
 pub type Result = std::result::Result<(), Error>;
 
-pub struct Formatter<'a> {
-    write: &'a mut dyn Write,
-}
+/// Always writes to a string in C#.
+#[cfg_attr(r2cs, r2cs_cs_type = "System.Text.StringBuilder")]
+pub struct Formatter<'a>(std::marker::PhantomData<&'a ()>);
 
 impl<'a> Formatter<'a> {
-    // unstable in the real core: for the hand-written runtime and exalloc
-    pub fn new(write: &'a mut dyn Write) -> Formatter<'a> {
-        Formatter { write }
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.Append({_s})")]
+    pub fn write_str(&mut self, _s: &str) -> Result {
+        unimplemented!()
     }
 
-    pub fn write_str(&mut self, s: &str) -> Result {
-        self.write.write_str(s)
+    #[cfg_attr(r2cs, r2cs_cs = "{self}.Append({_args})")]
+    pub fn write_fmt(&mut self, _args: std::fmt::Arguments<'_>) -> Result {
+        unimplemented!()
     }
 
     // TODO: the flags of the format spec (`{:#}`): always the default

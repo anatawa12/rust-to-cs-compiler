@@ -82,3 +82,24 @@ pub fn class_fields(h: &mut Holder) {
 pub fn kind_is_a(k: Kind) -> bool {
     matches!(k, Kind::A)
 }
+
+// `String` is the immutable `string` of C#: a `&mut String` is a copy of the value
+
+pub struct Named {
+    name: String,
+}
+
+pub fn append(s: &mut String) {
+    s.push('a'); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    s.push_str("b"); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    *s = String::new(); //~ ERROR r2cs_unsupported_assignment_through_reference
+}
+
+pub fn string_references(mut named: Named, mut names: Vec<String>) {
+    append(&mut named.name); //~ ERROR r2cs_unsupported_mut_ref_to_value_type
+    names[0].push('a'); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    for name in &mut names {
+        name.push('a'); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    }
+    named.name.push('a');
+}

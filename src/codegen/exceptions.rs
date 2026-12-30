@@ -95,7 +95,7 @@ impl<'db> CodeGenerator<'db> {
         }
         let formatter = f.params_without_self(db).first()?.name(db)?;
         Some(format!(
-            "{{{}}}.m_WriteStr(r2CsRuntime.Helpers.Str({{self}}.Message))",
+            "{{{}}}.m_WriteStr({{self}}.Message)",
             formatter.as_str()
         ))
     }
@@ -158,13 +158,13 @@ impl<'db> CodeGenerator<'db> {
         match self.display_of_variant(eir_fn, variant, &fields) {
             Some(eir_fn) => {
                 out.wln(format!(
-                    "return new {class}(r2CsRuntime.FmtHelper.FormatterToString({formatter} =>"
+                    "return new {class}(r2CsRuntime.FmtHelper.Format({formatter} =>"
                 ));
                 out.open_brace();
                 let mut emitter = EirEmitter::new(self, false, CsFunctionType::Witness);
                 emitter.emit_function_body(eir_fn, out);
                 out.close_brace();
-                out.wln(").ToString());");
+                out.wln("));");
                 out.close_brace();
                 self.deferred_of_function(out, emitter.deferred(), f.module(db));
             }

@@ -13,8 +13,6 @@ public static partial class crt_Core
     {
         public static partial class mod_Traits
         {
-            public static partial bool m_StrEq(RustStr a, RustStr b) => a == b;
-            public static partial int m_StrCmp(RustStr a, RustStr b) => ByteSlice.Compare(a.Inner, b.Inner);
         }
     }
 

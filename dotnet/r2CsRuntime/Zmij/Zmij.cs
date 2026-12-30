@@ -16,19 +16,18 @@ public static partial class crt_Zmij
         public static s_Buffer m_New() => new s_Buffer();
 
         // `NaN`, `inf` and `-inf` for the values that are not finite
-        public RustStr m_Format<P_F, W_F_Float>(P_F f) => Format(f);
+        public string m_Format<P_F, W_F_Float>(P_F f) => Format(f);
 
-        public RustStr m_FormatFinite<P_F, W_F_Float>(P_F f) => Format(f);
+        public string m_FormatFinite<P_F, W_F_Float>(P_F f) => Format(f);
 
-        private static RustStr Format<P_F>(P_F f)
+        private static string Format<P_F>(P_F f)
         {
-            var text = f switch
+            return f switch
             {
                 double d => DebugHelper.Float(d, d.ToString("R", CultureInfo.InvariantCulture)),
                 float s => DebugHelper.Float(s, s.ToString("R", CultureInfo.InvariantCulture)),
                 _ => throw new System.NotSupportedException(typeof(P_F).ToString()),
             };
-            return new RustStr(Encoding.UTF8.GetBytes(text));
         }
     }
 

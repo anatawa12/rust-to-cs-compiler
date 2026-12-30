@@ -28,6 +28,7 @@ use syntax::ast;
 mod derive;
 mod drop;
 mod numeric;
+mod strings;
 mod value_semantics;
 
 /// `s` escaped for a C# string (or char) literal. Rust's `escape_default` writes `\u{3042}`, which
@@ -179,6 +180,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             (lhs, rhs) = (l, r);
         }
         let ordering = matches!(cmp, eir::CmpOp::Ord { .. });
+        // `str`, `String`, `Box<str>` ..: the C# string
+        if !ordering && self.is_cs_string(&lhs) && self.is_cs_string(&rhs) {
+            return None;
+        }
         // the C# types of i128 and u128 do not have the operators, and C# bool and Rune do not
         // have `<`
         let is_primitive = |ty: &hir::Type<'db>| {
@@ -1441,15 +1446,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             if let Some(value) = self.cs_type_variant_value(&def)
                                 && let Some((before, after)) = value.split_once("{0}")
                             {
-                                // a string literal as a C# `string`, not converted at run time
-                                if before.is_empty()
-                                    && after == ".ToString()"
-                                    && let Some(eir::Expr::Literal(lit)) = call_expr.arg_list().args().next()
-                                    && let eir::LiteralKind::String(s) = lit.kind()
-                                {
-                                    return code!("\"", escape_cs(&s.value().unwrap()), "\"");
-                                }
                                 return code!("(", before, join(args_codes, ", "), after, ")");
+                            }
+                            // `Cow<str>` is the string itself
+                            if Some(def.adt(self.db)) == self.cg.lang_items.Cow().map(Into::into)
+                                && self.is_cs_string(&self.eir_sem.type_of_expr(expr).original)
+                            {
+                                return code!(join(args_codes, ", "));
                             }
                             let expr_type = self.eir_sem.type_of_expr(expr).original;
                             let generic_args = expr_type.expect_adt_of(def.adt(self.db));
@@ -1493,6 +1496,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 str_offsets::message(&what),
                                 self.eir_sem.location(expr),
                             );
+                        }
+                        Some((PathResolution::Def(ModuleDef::Function(f)), _))
+                            if let Some(code) =
+                                self.emit_string_method(f, &call_expr.arg_list().args().into_iter().collect::<Vec<_>>(), expr, statement) =>
+                        {
+                            return code;
                         }
                         // `deserializer.deserialize_*(visitor)` with the input of serde fixed
                         Some((PathResolution::Def(ModuleDef::Function(f)), _))
@@ -1556,7 +1565,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     && target.original.is_reference() =>
             {
                 // `*r = v` through a reference: the C# reference is the object, so replace its
-                // contents. Only enums (union wrappers with `set`), `String` and `Vec` (with a
+                // contents. Only enums (union wrappers with `set`) and `Vec` (with a
                 // hand-written `set`) can be.
                 let (pointee, _) = target.original.as_reference().unwrap();
                 let rhs_code = self.emit_expr_str_ast(bin_expr.rhs());
@@ -1889,6 +1898,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     self.eir_sem.type_of_expr(index_expr.base()),
                     || "index".to_string(),
                 );
+                // `s[..]`: the whole string (see `str_offsets` for the others)
+                let base_ty = self.eir_sem.type_of_expr(index_expr.base()).adjusted();
+                if self.is_cs_string(&Self::strip_references(base_ty)) {
+                    return base_str;
+                }
                 let idx_str = self.emit_expr_str_ast(index_expr.index());
                 // an index that is written to (`a[i] = v`, `&mut a[i]`) is `IndexMut`
                 // TODO: the method returns the value, so writing to a value type element (`a[i] =
@@ -2233,7 +2247,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let mut result = if args.handler() {
                     code!(r##"$""##)
                 } else {
-                    code!(r##"Format($""##)
+                    code!(r##"($""##)
                 };
 
                 for segment in args.segments() {
@@ -2492,7 +2506,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 c => fcode!("Rune.Of(0x{:x})", c as u32),
             },
             eir::LiteralKind::String(s) => {
-                self.cg.string_literal(&s.value().unwrap()).into()
+                code!("\"", escape_cs(&s.value().unwrap()), "\"")
             }
             eir::LiteralKind::Byte(b) => b.value().unwrap().to_string().into(),
             eir::LiteralKind::ByteString(b) => {
@@ -2573,8 +2587,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     /// A hole of a format string (`{x}` / `{x:?}`), as a C# string: the `Display` / `Debug`
-    /// witness of the type writes the value (`FmtHelper.Display<T, W>(x)`), but the C# string of
-    /// `str` and `String` is their `Display`.
+    /// witness of the type writes the value (`FmtHelper.Display<T, W>(x)`), but a string is its
+    /// `Display`.
     fn emit_format_hole(&self, builtin: &eir::BuiltinItem, arg: &eir::Expr) -> Code {
         let ty = match self.eir_sem.type_of_expr_opt(arg) {
             Some(info) => info.adjusted(),
@@ -2595,11 +2609,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             eir::BuiltinItem::DisplayStr => (self.cg.lang_items.Display(), "Display"),
             eir::BuiltinItem::DebugStr => (self.cg.lang_items.Debug(), "Debug"),
         };
-        if helper == "Display"
-            && (ty.is_str() || ty.as_adt().is_some_and(|adt| Some(adt) == self.cg.lang_items.String().map(Into::into)))
-        {
-            let value = if ty.is_str() { value } else { code!(value, ".m_AsStr()") };
-            return code!(value, ".ToString()");
+        if helper == "Display" && self.is_cs_string(&ty) {
+            return value;
         }
         let goal = WitnessGoal::new(trait_.expect("Display / Debug lang item"), vec![ty.clone()]);
         code!(
@@ -2658,14 +2669,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     /// Whether the contents of the C# object of the type can be replaced (`set` / `replace`), for
-    /// `*r = v` and `mem::replace(r, v)` through a reference: enums (union wrappers), and
-    /// `String` and `Vec` (hand-written).
+    /// `*r = v` and `mem::replace(r, v)` through a reference: enums (union wrappers), and `Vec`
+    /// (hand-written).
     fn is_replaceable_in_place(&self, ty: &hir::Type<'db>) -> bool {
         let lang_items = &self.cg.lang_items;
         matches!(ty.as_adt(), Some(hir::Adt::Enum(_)))
-            || (ty.as_adt()).is_some_and(|adt| {
-                [lang_items.String(), lang_items.Vec()].iter().any(|x| x.map(hir::Adt::from) == Some(adt))
-            })
+            || ty.as_adt().is_some_and(|adt| lang_items.Vec().map(hir::Adt::from) == Some(adt))
     }
 
     /// The number of leading arguments of `mem::replace` / `take` / `swap` that are places to
@@ -3408,19 +3417,6 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             eir::Pat::LiteralPat(literal_pat) => match literal_pat.literal().kind() {
-                // compared as a C# string of the UTF-8 bytes, a char per byte (the same as
-                // byte strings below): the list pattern of the bytes compiles to a test per byte, and C#
-                // switches on many string constants by their hash
-                eir::LiteralKind::String(str) => {
-                    let value = str.value().unwrap();
-                    let byte_chars = value.bytes().map(|b| b as char).collect::<String>();
-                    let comment = if value.is_ascii() {
-                        String::new()
-                    } else {
-                        format!(" /*\"{}\"*/", value.escape_default().to_string().replace("*/", "*\\/"))
-                    };
-                    fcode!("RustStr{{ByteChars:\"{byte_chars}\"{comment}}}", byte_chars = escape_cs(&byte_chars))
-                }
                 eir::LiteralKind::Char(c) => {
                     fcode!(
                         "Rune{{Value:{int} /*'{c}'*/}}",
@@ -3430,8 +3426,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
                 // a constant pattern takes the type of the value: no cast
                 eir::LiteralKind::Byte(_) => self.emit_literal_ast(literal_pat.literal()),
-                // compared as a C# string of the bytes, a char per byte, as `str` above: a `[u8]` is not a
-                // constant in C#
+                // compared as a C# string of the bytes, a char per byte: a `[u8]` is not a constant in
+                // C#, and the list pattern of the bytes compiles to a test per byte
                 eir::LiteralKind::ByteString(bytes) => {
                     let value = bytes.value().unwrap();
                     let byte_chars = value.iter().map(|&b| b as char).collect::<String>();

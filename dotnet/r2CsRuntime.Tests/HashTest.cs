@@ -38,17 +38,19 @@ public class HashTest
     }
 
     [Fact]
-    public void StrIsBytesThenFf()
+    public void EqualStringsHashEqually()
     {
-        var expected = HashOf(h => Write(h, (byte)'a', (byte)'b', 0xff));
-        Assert.Equal(expected, HashOf(h => Hash<RustStr, StrHash>(Helpers.Str("ab"), h)));
+        // not the same object
+        var other = new string(['a', 'b']);
+        Assert.Equal(HashOf(h => Hash<string, StrHash>("ab", h)), HashOf(h => Hash<string, StrHash>(other, h)));
+        Assert.NotEqual(HashOf(h => Hash<string, StrHash>("ab", h)), HashOf(h => Hash<string, StrHash>("ba", h)));
     }
 
     [Fact]
     public void StringHashesLikeStr()
     {
-        var str = Helpers.Str("vpm");
-        crt_Alloc.mod_String.s_String owned = default(crt_Alloc.mod_Str.Impl_Alloc_Borrow_ToOwned_for_str).m_ToOwned(str);
-        Assert.Equal(HashOf(h => Hash<RustStr, StrHash>(str, h)), HashOf(h => Hash<crt_Alloc.mod_String.s_String, StringHash>(owned, h)));
+        var str = "vpm";
+        string owned = default(crt_Alloc.mod_Str.Impl_Alloc_Borrow_ToOwned_for_str).m_ToOwned(str);
+        Assert.Equal(HashOf(h => Hash<string, StrHash>(str, h)), HashOf(h => Hash<string, StringHash>(owned, h)));
     }
 }

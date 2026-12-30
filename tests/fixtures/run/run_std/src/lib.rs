@@ -169,6 +169,17 @@ fn owned_of<T: ToOwned + ?Sized>(value: &T) -> T::Owned {
     value.to_owned()
 }
 
+struct Text {
+    text: String,
+}
+
+impl std::fmt::Write for Text {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.text.push_str(s);
+        Ok(())
+    }
+}
+
 fn write_twice<W: std::fmt::Write>(out: &mut W, text: &str) -> std::fmt::Result {
     out.write_str(text)?;
     out.write_char('-')?;
@@ -186,9 +197,9 @@ pub fn test_to_owned_and_write() {
     assert!(p == Path::new("a/b"));
     let n: u32 = owned_of(&5u32);
     assert!(n == 5);
-    let mut out = String::new();
+    let mut out = Text { text: String::new() };
     write_twice(&mut out, "x").unwrap();
-    assert!(out == "x-x");
+    assert!(out.text == "x-x");
 }
 
 // `a[i]`: the built-in indexing of slices / `Vec` / `str`, and `Index` impls through witnesses
@@ -254,23 +265,23 @@ pub fn test_deref() {
 }
 
 pub struct Names {
-    names: Vec<String>,
+    names: Vec<Vec<char>>,
 }
 
 impl std::ops::Index<usize> for Names {
-    type Output = String;
-    fn index(&self, index: usize) -> &String {
+    type Output = Vec<char>;
+    fn index(&self, index: usize) -> &Vec<char> {
         &self.names[index]
     }
 }
 
 impl std::ops::IndexMut<usize> for Names {
-    fn index_mut(&mut self, index: usize) -> &mut String {
+    fn index_mut(&mut self, index: usize) -> &mut Vec<char> {
         &mut self.names[index]
     }
 }
 
-fn append_first<C: std::ops::IndexMut<usize, Output = String>>(c: &mut C) {
+fn append_first<C: std::ops::IndexMut<usize, Output = Vec<char>>>(c: &mut C) {
     c[0].push('!');
 }
 
@@ -297,11 +308,11 @@ fn push_through<D: std::ops::DerefMut<Target = Vec<u32>>>(d: &mut D) {
 
 #[cfg_attr(test, test)]
 pub fn test_index_mut_and_deref_mut() {
-    let mut names = Names { names: vec![String::from("a"), String::from("b")] };
+    let mut names = Names { names: vec![vec!['a'], vec!['b']] };
     names[1].push('c');
-    assert!(names[1] == "bc");
+    assert!(names[1] == vec!['b', 'c']);
     append_first(&mut names);
-    assert!(names[0] == "a!");
+    assert!(names[0] == vec!['a', '!']);
     let mut stack = Stack { items: Vec::new() };
     stack.push(1);
     push_through(&mut stack);
@@ -604,4 +615,28 @@ pub fn test_path_prefix_and_eq() {
     assert!(!path.pop());
     assert!(path.as_os_str().is_empty());
     assert!(Path::new("\u{3042}/b").to_string_lossy() == "\u{3042}/b");
+}
+
+// the methods of `str`, a C# `string`, with chars outside the BMP (2 UTF-16 units) and in UTF-8
+#[cfg_attr(test, test)]
+pub fn test_str_methods() {
+    let smile = "a\u{1F600}b\u{3042}";
+    assert!(smile.chars().collect::<Vec<_>>() == vec!['a', '\u{1F600}', 'b', '\u{3042}']);
+    assert!(smile.chars().collect::<String>() == smile);
+    assert!(smile.split_once('\u{1F600}') == Some(("a", "b\u{3042}")));
+    assert!(smile.split_once(['\u{3042}', '\u{1F600}']) == Some(("a", "b\u{3042}")));
+    assert!("\u{1F600}b".strip_prefix(['x', '\u{1F600}']) == Some("b"));
+    assert!(smile.starts_with('a') && smile.ends_with('\u{3042}') && smile.contains('\u{1F600}'));
+    assert!(smile.as_bytes() == b"a\xF0\x9F\x98\x80b\xE3\x81\x82");
+    assert!(std::str::from_utf8(b"\xF0\x9F\x98\x80") == Ok("\u{1F600}"));
+    assert!(std::str::from_utf8(b"a\xF0\x9F").is_err());
+    assert!(String::from_utf8(smile.as_bytes().to_vec()).unwrap() == smile);
+    assert!(" \u{3000}\u{A0}x y\u{2003}\n".trim() == "x y");
+    assert!("a\n\nb\r\n".lines().collect::<Vec<_>>() == vec!["a", "", "b"]);
+    assert!("a\r\nb\r".lines().collect::<Vec<_>>() == vec!["a", "b\r"]);
+    assert!("".lines().next().is_none());
+    assert!("a,,b,".split(',').collect::<Vec<_>>() == vec!["a", "", "b", ""]);
+    assert!("a::b".split("::").collect::<Vec<_>>() == vec!["a", "b"]);
+    assert!("b" > "a" && "a" < "ab" && "Z" < "a" && String::from("a") <= String::from("a"));
+    assert!(matches!("\u{1F600}\"", "\u{1F600}\""));
 }

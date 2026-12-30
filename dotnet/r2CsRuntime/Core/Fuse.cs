@@ -26,7 +26,7 @@ public static partial class crt_Core
                 public struct Impl_Core_Fmt_Debug_for_Fuse_I<P_I, W_I_Debug> : crt_Core.mod_Fmt.t_Debug<P_I>
                     where W_I_Debug : struct, crt_Core.mod_Fmt.t_Debug<P_I>
                 {
-                    public void m_Fmt(P_I self, crt_Core.mod_Fmt.s_Formatter f) =>
+                    public void m_Fmt(P_I self, System.Text.StringBuilder f) =>
                         default(W_I_Debug).m_Fmt(self, f);
                 }
             }

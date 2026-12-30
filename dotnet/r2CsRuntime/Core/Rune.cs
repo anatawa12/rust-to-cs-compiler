@@ -9,29 +9,7 @@ public struct Rune : IEquatable<Rune>
 
     public static implicit operator Rune(char v) => new Rune { Value = v };
 
-    public RustStr EncodeUtf8() => new(ToBytes());
-
-    public byte[] ToBytes()
-    {
-        if (Value <= 0x7F)
-            return [(byte)Value];
-        if (Value <= 0x7FF)
-            return [(byte)(((Value >> 6) & 0x1F) | 0xC0), (byte)(((Value >> 0) & 0x3F) | 0x80)];
-        if (Value <= 0xFFFF)
-            return
-            [
-                (byte)(((Value >> 12) & 0x0F) | 0xE0),
-                (byte)(((Value >> 6) & 0x3F) | 0x80),
-                (byte)(((Value >> 0) & 0x3F) | 0x80),
-            ];
-        return
-        [
-            (byte)(((Value >> 18) & 0x07) | 0xF0),
-            (byte)(((Value >> 12) & 0x3F) | 0x80),
-            (byte)(((Value >> 6) & 0x3F) | 0x80),
-            (byte)(((Value >> 0) & 0x3F) | 0x80),
-        ];
-    }
+    public override string ToString() => char.ConvertFromUtf32(Value);
 
     public static bool operator==(Rune a, Rune b) => a.Value == b.Value;
     public static bool operator!=(Rune a, Rune b) => a.Value != b.Value;

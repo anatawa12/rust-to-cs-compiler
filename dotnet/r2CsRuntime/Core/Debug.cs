@@ -7,13 +7,8 @@ using r2CsRuntime;
 
 namespace VrcGetVpm;
 
-using Formatter = crt_Core.mod_Fmt.s_Formatter;
-
 public static class DebugHelper
 {
-    /// Writes a C# string to the formatter.
-    public static void Write(Formatter f, string value) => f.m_WriteStr(new RustStr(Encoding.UTF8.GetBytes(value)));
-
     /// `value` quoted by `quote` (`"` for strings, `'` for chars), escaped like `char::escape_debug`.
     public static string Quote(string value, char quote)
     {

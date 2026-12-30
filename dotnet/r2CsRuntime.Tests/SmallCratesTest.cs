@@ -7,14 +7,14 @@ public class SmallCratesTest
 {
     // the transpiled hex crate: `<[u8; N]>::from_hex` is the witness of each length
     private static byte[] FromHex2(string hex) =>
-        default(crt_Hex.Impl_Hex_FromHex_for_Array_2_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str(hex));
+        default(crt_Hex.Impl_Hex_FromHex_for_Array_2_u8).m_FromHex<string, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(hex);
 
     [Fact]
     public void FromHexChecksLength()
     {
         Assert.Equal([0x0a, 0xff], FromHex2("0aFf"));
-        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_3_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")));
-        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_1_u8).m_FromHex<RustStr, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>(Str("0aff")));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_3_u8).m_FromHex<string, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>("0aff"));
+        Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => default(crt_Hex.Impl_Hex_FromHex_for_Array_1_u8).m_FromHex<string, crt_Core.mod_Str.Impl_Core_Convert_AsRef_Slice_u8_for_str>("0aff"));
         Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => FromHex2("0afg"));
         Assert.Throws<RustError<crt_Hex.mod_Error.s_FromHexError>>(() => FromHex2("0af"));
     }
@@ -45,9 +45,9 @@ public class SmallCratesTest
     public void UrlParse(string input, string? expected)
     {
         if (expected == null)
-            Assert.Throws<RustError<crt_Url.mod_Parser.s_ParseError>>(() => System.Uri.m_Parse(Str(input)));
+            Assert.Throws<RustError<crt_Url.mod_Parser.s_ParseError>>(() => System.Uri.m_Parse(input));
         else
-            Assert.Equal(expected, System.Uri.m_Parse(Str(input)).m_AsStr().ToString());
+            Assert.Equal(expected, System.Uri.m_Parse(input).AbsoluteUri);
     }
 
     [Fact]

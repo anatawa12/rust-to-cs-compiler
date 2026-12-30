@@ -17,8 +17,9 @@ pub mod traits {
     }
 
     impl PartialEq for str {
-        fn eq(&self, other: &str) -> bool {
-            str_eq(self, other)
+        #[cfg_attr(r2cs, r2cs_cs = "{self} == {_other}")]
+        fn eq(&self, _other: &str) -> bool {
+            unimplemented!()
         }
     }
 
@@ -43,13 +44,8 @@ pub mod traits {
         }
     }
 
-    #[cfg_attr(r2cs, r2cs_native)]
-    fn str_eq(_a: &str, _b: &str) -> bool {
-        unimplemented!()
-    }
-
-    /// The order of the bytes: negative, zero or positive.
-    #[cfg_attr(r2cs, r2cs_native)]
+    /// The order of UTF-16 in C#: only the chars from U+10000 are at another place (before U+E000)
+    #[cfg_attr(r2cs, r2cs_cs = "string.CompareOrdinal({_a}, {_b})")]
     fn str_cmp(_a: &str, _b: &str) -> i32 {
         unimplemented!()
     }
@@ -74,7 +70,7 @@ pub mod converts {
     }
 
     // `unsafe` in the real core: the caller has checked the bytes
-    #[cfg_attr(r2cs, r2cs_native)]
+    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Utf8({_v})")]
     pub fn from_utf8_unchecked(_v: &[u8]) -> &str {
         unimplemented!()
     }
@@ -210,273 +206,122 @@ mod validations {
     }
 }
 
-/// The inherent methods of `str` (`r2cs_inherent`), one trait for each type of pattern, as the
-/// C# overloads (`m_Split(Rune)`, `m_Split(RustStr)`). The patterns of arrays of chars and of
-/// closures are hand-written (`Core/RustStr.cs`).
+/// The inherent methods of `str` (`r2cs_inherent`), a C# `string`, one trait for each type of
+/// pattern, as the C# overloads (`m_Split(Rune)`, `m_Split(string)`). They do not run in Rust.
+///
+/// An array of chars as a pattern is a `Rune[]`, converted to `Slice<Rune>`.
 pub mod methods {
-    use super::converts::from_utf8_unchecked;
-    use crate::option::Option::{self, None, Some};
+    use crate::option::Option;
 
-    /// The UTF-8 of a char, in the first `len` bytes.
-    pub struct Utf8Char {
-        bytes: [u8; 4],
-        len: usize,
+    /// The strings of the chars, for `string.Split`
+    #[cfg_attr(r2cs, r2cs_cs = "System.Array.ConvertAll({_chars}.ToArray(), c => c.ToString())")]
+    fn strings(_chars: &[char]) -> [&str; 0] {
+        unimplemented!()
     }
 
-    impl Utf8Char {
-        pub fn new(c: char) -> Utf8Char {
-            let c = c as u32;
-            if c < 0x80 {
-                Utf8Char { bytes: [c as u8, 0, 0, 0], len: 1 }
-            } else if c < 0x800 {
-                Utf8Char { bytes: [(0xC0 | (c >> 6)) as u8, (0x80 | (c & 0x3F)) as u8, 0, 0], len: 2 }
-            } else if c < 0x10000 {
-                Utf8Char {
-                    bytes: [
-                        (0xE0 | (c >> 12)) as u8,
-                        (0x80 | ((c >> 6) & 0x3F)) as u8,
-                        (0x80 | (c & 0x3F)) as u8,
-                        0,
-                    ],
-                    len: 3,
-                }
-            } else {
-                Utf8Char {
-                    bytes: [
-                        (0xF0 | (c >> 18)) as u8,
-                        (0x80 | ((c >> 12) & 0x3F)) as u8,
-                        (0x80 | ((c >> 6) & 0x3F)) as u8,
-                        (0x80 | (c & 0x3F)) as u8,
-                    ],
-                    len: 4,
-                }
+    #[cfg_attr(r2cs, r2cs_cs = "{_c}.ToString()")]
+    fn string(_c: char) -> &'static str {
+        unimplemented!()
+    }
+
+    /// `string.Split` returns all the parts at once.
+    #[cfg_attr(
+        r2cs,
+        r2cs_cs = "((Slice<string>){_s}.Split({_separators}, System.StringSplitOptions.None)).m_Iter()"
+    )]
+    fn split_any<'a>(_s: &'a str, _separators: [&str; 0]) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+        unimplemented!()
+    }
+
+    #[cfg_attr(
+        r2cs,
+        r2cs_cs = "((Slice<string>){_s}.Split(new[] {{ {_separator} }}, System.StringSplitOptions.None)).m_Iter()"
+    )]
+    fn split_str<'a>(_s: &'a str, _separator: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+        unimplemented!()
+    }
+
+    /// The parts of `s` before `at` and from `at + len`, or `None` for a negative `at`.
+    #[cfg_attr(
+        r2cs,
+        r2cs_cs = "{_at} < 0 ? crt_Core.mod_Option.s_Option<(string, string)>.v_None.instance : crt_Core.mod_Option.s_Option<(string, string)>.v_Some.ctor(({_s}.Substring(0, {_at}), {_s}.Substring({_at} + {_len})))"
+    )]
+    fn split_once_at(_s: &str, _at: i32, _len: i32) -> Option<(&str, &str)> {
+        unimplemented!()
+    }
+
+    #[cfg_attr(r2cs, r2cs_cs = "{_s}.IndexOf({_pattern}, System.StringComparison.Ordinal)")]
+    fn index_of(_s: &str, _pattern: &str) -> i32 {
+        unimplemented!()
+    }
+
+    /// The first of any of the chars.
+    fn index_of_any(s: &str, patterns: &[char]) -> i32 {
+        let mut first = -1;
+        for &c in patterns {
+            let index = index_of(s, string(c));
+            if index >= 0 && (first < 0 || index < first) {
+                first = index;
             }
         }
-
-        pub fn as_bytes(&self) -> &[u8] {
-            &self.bytes[..self.len]
-        }
+        first
     }
 
-    fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
-        if a.len() != b.len() {
-            return false;
-        }
-        let mut i = 0;
-        while i < a.len() {
-            if a[i] != b[i] {
-                return false;
-            }
-            i += 1;
-        }
-        true
+    #[cfg_attr(r2cs, r2cs_cs = "{_s}.Length")]
+    fn length(_s: &str) -> i32 {
+        unimplemented!()
     }
 
-    /// The first index of `needle` in `hay` from `from`.
-    fn find_bytes(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-        if needle.len() > hay.len() {
-            return None;
-        }
-        let mut i = from;
-        while i + needle.len() <= hay.len() {
-            if bytes_eq(&hay[i..i + needle.len()], needle) {
-                return Some(i);
-            }
-            i += 1;
-        }
-        None
+    /// The length of the char at the index.
+    #[cfg_attr(r2cs, r2cs_cs = "char.IsHighSurrogate({_s}, {_index}) ? 2 : 1")]
+    fn char_length(_s: &str, _index: i32) -> i32 {
+        unimplemented!()
     }
 
-    /// The last index of `needle` in `hay`.
-    fn rfind_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
-        if needle.len() > hay.len() {
-            return None;
-        }
-        let mut i = hay.len() - needle.len() + 1;
-        while i > 0 {
-            i -= 1;
-            if bytes_eq(&hay[i..i + needle.len()], needle) {
-                return Some(i);
-            }
-        }
-        None
-    }
-
-    fn sub(s: &str, start: usize, end: usize) -> &str {
-        from_utf8_unchecked(&s.as_bytes()[start..end])
-    }
-
-    fn split_once_bytes<'a>(s: &'a str, sep: &[u8]) -> Option<(&'a str, &'a str)> {
-        match find_bytes(s.as_bytes(), sep, 0) {
-            Some(index) => Some((sub(s, 0, index), sub(s, index + sep.len(), s.len()))),
-            None => None,
-        }
-    }
-
-    /// The length of the whitespace (`char::is_whitespace`) at the start of the bytes, or 0.
-    fn whitespace_at_start(b: &[u8]) -> usize {
-        let n = b.len();
-        if n >= 1 && (b[0] == 0x20 || (0x09 <= b[0] && b[0] <= 0x0D)) {
-            1 // U+0020, U+0009-000D
-        } else if n >= 2 && b[0] == 0xC2 && (b[1] == 0x85 || b[1] == 0xA0) {
-            2 // U+0085, U+00A0
-        } else if n >= 3 && is_whitespace3(b[0], b[1], b[2]) {
-            3
-        } else {
-            0
-        }
-    }
-
-    /// The length of the whitespace at the end of the bytes, or 0.
-    fn whitespace_at_end(b: &[u8]) -> usize {
-        let n = b.len();
-        if n >= 1 && (b[n - 1] == 0x20 || (0x09 <= b[n - 1] && b[n - 1] <= 0x0D)) {
-            1
-        } else if n >= 2 && b[n - 2] == 0xC2 && (b[n - 1] == 0x85 || b[n - 1] == 0xA0) {
-            2
-        } else if n >= 3 && is_whitespace3(b[n - 3], b[n - 2], b[n - 1]) {
-            3
-        } else {
-            0
-        }
-    }
-
-    /// Whether the three bytes are the UTF-8 of a whitespace: U+1680, U+2000-200A, U+2028,
-    /// U+2029, U+202F, U+205F, U+3000.
-    fn is_whitespace3(a: u8, b: u8, c: u8) -> bool {
-        (a == 0xE1 && b == 0x9A && c == 0x80)
-            || (a == 0xE2 && b == 0x80 && ((0x80 <= c && c <= 0x8A) || c == 0xA8 || c == 0xA9 || c == 0xAF))
-            || (a == 0xE2 && b == 0x81 && c == 0x9F)
-            || (a == 0xE3 && b == 0x80 && c == 0x80)
-    }
-
-    /// `str::split`: the parts between the separators.
-    pub struct Split<'a> {
-        rest: Option<&'a str>,
-        separator: Utf8Char,
-        separator_str: Option<&'a str>,
-    }
-
-    // the real `Iterator` (and `Option`): excore has no `Iterator` trait
-    impl<'a> core::iter::Iterator for Split<'a> {
-        type Item = &'a str;
-
-        fn next(&mut self) -> core::option::Option<&'a str> {
-            match self.next_part() {
-                Some(part) => core::option::Option::Some(part),
-                None => core::option::Option::None,
-            }
-        }
-    }
-
-    impl<'a> Split<'a> {
-        fn next_part(&mut self) -> Option<&'a str> {
-            let rest = match self.rest {
-                Some(rest) => rest,
-                None => return None,
-            };
-            let separator = match self.separator_str {
-                Some(separator) => separator.as_bytes(),
-                None => self.separator.as_bytes(),
-            };
-            match find_bytes(rest.as_bytes(), separator, 0) {
-                Some(index) => {
-                    self.rest = Some(sub(rest, index + separator.len(), rest.len()));
-                    Some(sub(rest, 0, index))
-                }
-                None => {
-                    self.rest = None;
-                    Some(rest)
-                }
-            }
-        }
-    }
-
-    /// `str::lines`: split at `\n` or `\r\n`, without a last empty line.
-    pub struct Lines<'a> {
-        rest: &'a str,
-    }
-
-    impl<'a> core::iter::Iterator for Lines<'a> {
-        type Item = &'a str;
-
-        fn next(&mut self) -> core::option::Option<&'a str> {
-            match self.next_line() {
-                Some(line) => core::option::Option::Some(line),
-                None => core::option::Option::None,
-            }
-        }
-    }
-
-    impl<'a> Lines<'a> {
-        fn next_line(&mut self) -> Option<&'a str> {
-            let rest = self.rest;
-            if rest.is_empty() {
-                return None;
-            }
-            let bytes = rest.as_bytes();
-            let (mut end, next) = match find_bytes(bytes, b"\n", 0) {
-                Some(index) => (index, index + 1),
-                None => (rest.len(), rest.len()),
-            };
-            // `\r\n` only: a last `\r` without `\n` stays
-            if end < rest.len() && end > 0 && bytes[end - 1] == b'\r' {
-                end -= 1;
-            }
-            self.rest = sub(rest, next, rest.len());
-            Some(sub(rest, 0, end))
-        }
+    #[cfg_attr(r2cs, r2cs_cs = "crt_Core.mod_Option.s_Option<string>.v_Some.ctor({_s}.Substring({_start}))")]
+    fn some_from(_s: &str, _start: i32) -> Option<&str> {
+        unimplemented!()
     }
 
     /// The methods without a pattern.
     #[cfg_attr(r2cs, r2cs_inherent)]
     pub trait Str {
+        fn is_empty(&self) -> bool;
+        fn as_bytes(&self) -> &[u8];
         fn trim(&self) -> &str;
         fn trim_start(&self) -> &str;
-        fn lines(&self) -> Lines<'_>;
-        fn is_char_boundary(&self, index: usize) -> bool;
+        fn lines<'a>(&'a self) -> Box<dyn Iterator<Item = &'a str> + 'a>;
     }
 
     impl Str for str {
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.Length == 0")]
+        fn is_empty(&self) -> bool {
+            unimplemented!()
+        }
+
+        #[cfg_attr(r2cs, r2cs_cs = "System.Text.Encoding.UTF8.GetBytes({self})")]
+        fn as_bytes(&self) -> &[u8] {
+            unimplemented!()
+        }
+
+        // the same whitespaces as Rust's
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.Trim()")]
         fn trim(&self) -> &str {
-            let mut start = 0;
-            loop {
-                let len = whitespace_at_start(&self.as_bytes()[start..]);
-                if len == 0 {
-                    break;
-                }
-                start += len;
-            }
-            let mut end = self.len();
-            loop {
-                let len = whitespace_at_end(&self.as_bytes()[start..end]);
-                if len == 0 {
-                    break;
-                }
-                end -= len;
-            }
-            sub(self, start, end)
+            unimplemented!()
         }
 
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.TrimStart()")]
         fn trim_start(&self) -> &str {
-            let mut start = 0;
-            loop {
-                let len = whitespace_at_start(&self.as_bytes()[start..]);
-                if len == 0 {
-                    break;
-                }
-                start += len;
-            }
-            sub(self, start, self.len())
+            unimplemented!()
         }
 
-        fn lines(&self) -> Lines<'_> {
-            Lines { rest: self }
-        }
-
-        fn is_char_boundary(&self, index: usize) -> bool {
-            // not a continuation byte (0b10xx_xxxx)
-            index == 0 || index == self.len() || (index < self.len() && (self.as_bytes()[index] as i8) >= -64)
+        // split at `\n` or `\r\n`, without a last empty line. A last `\r` without `\n` stays.
+        #[cfg_attr(
+            r2cs,
+            r2cs_cs = "{{ var lines = {self}.Replace(\"\\r\\n\", \"\\n\").Split('\\n'); if (lines[lines.Length - 1].Length == 0) System.Array.Resize(ref lines, lines.Length - 1); return ((Slice<string>)lines).m_Iter(); }}"
+        )]
+        fn lines<'a>(&'a self) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+            unimplemented!()
         }
     }
 
@@ -487,38 +332,39 @@ pub mod methods {
         fn starts_with(&self, prefix: &str) -> bool;
         fn ends_with(&self, suffix: &str) -> bool;
         fn split_once<'a>(&'a self, separator: &str) -> Option<(&'a str, &'a str)>;
-        fn split<'a>(&'a self, separator: &'a str) -> Split<'a>;
-        fn rfind(&self, pattern: &str) -> Option<usize>;
+        fn split<'a>(&'a self, separator: &'a str) -> Box<dyn Iterator<Item = &'a str> + 'a>;
+        fn contains(&self, pattern: &str) -> bool;
     }
 
     impl StrPatternStr for str {
         fn strip_prefix<'a>(&'a self, prefix: &str) -> Option<&'a str> {
-            if self.len() >= prefix.len() && bytes_eq(&self.as_bytes()[..prefix.len()], prefix.as_bytes()) {
-                Some(sub(self, prefix.len(), self.len()))
+            if StrPatternStr::starts_with(self, prefix) {
+                some_from(self, length(prefix))
             } else {
-                None
+                Option::None
             }
         }
 
-        fn starts_with(&self, prefix: &str) -> bool {
-            self.len() >= prefix.len() && bytes_eq(&self.as_bytes()[..prefix.len()], prefix.as_bytes())
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.StartsWith({_prefix}, System.StringComparison.Ordinal)")]
+        fn starts_with(&self, _prefix: &str) -> bool {
+            unimplemented!()
         }
 
-        fn ends_with(&self, suffix: &str) -> bool {
-            self.len() >= suffix.len()
-                && bytes_eq(&self.as_bytes()[self.len() - suffix.len()..], suffix.as_bytes())
+        #[cfg_attr(r2cs, r2cs_cs = "{self}.EndsWith({_suffix}, System.StringComparison.Ordinal)")]
+        fn ends_with(&self, _suffix: &str) -> bool {
+            unimplemented!()
         }
 
         fn split_once<'a>(&'a self, separator: &str) -> Option<(&'a str, &'a str)> {
-            split_once_bytes(self, separator.as_bytes())
+            split_once_at(self, index_of(self, separator), length(separator))
         }
 
-        fn split<'a>(&'a self, separator: &'a str) -> Split<'a> {
-            Split { rest: Some(self), separator: Utf8Char::new('\0'), separator_str: Some(separator) }
+        fn split<'a>(&'a self, separator: &'a str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+            split_str(self, separator)
         }
 
-        fn rfind(&self, pattern: &str) -> Option<usize> {
-            rfind_bytes(self.as_bytes(), pattern.as_bytes())
+        fn contains(&self, pattern: &str) -> bool {
+            index_of(self, pattern) >= 0
         }
     }
 
@@ -528,39 +374,61 @@ pub mod methods {
         fn starts_with(&self, prefix: char) -> bool;
         fn ends_with(&self, suffix: char) -> bool;
         fn split_once(&self, separator: char) -> Option<(&str, &str)>;
-        fn split(&self, separator: char) -> Split<'_>;
-        fn find(&self, pattern: char) -> Option<usize>;
-        fn rfind(&self, pattern: char) -> Option<usize>;
+        fn split<'a>(&'a self, separator: char) -> Box<dyn Iterator<Item = &'a str> + 'a>;
         fn contains(&self, pattern: char) -> bool;
     }
 
     impl StrPatternChar for str {
         fn starts_with(&self, prefix: char) -> bool {
-            StrPatternStr::starts_with(self, from_utf8_unchecked(Utf8Char::new(prefix).as_bytes()))
+            StrPatternStr::starts_with(self, string(prefix))
         }
 
         fn ends_with(&self, suffix: char) -> bool {
-            StrPatternStr::ends_with(self, from_utf8_unchecked(Utf8Char::new(suffix).as_bytes()))
+            StrPatternStr::ends_with(self, string(suffix))
         }
 
         fn split_once(&self, separator: char) -> Option<(&str, &str)> {
-            split_once_bytes(self, Utf8Char::new(separator).as_bytes())
+            StrPatternStr::split_once(self, string(separator))
         }
 
-        fn split(&self, separator: char) -> Split<'_> {
-            Split { rest: Some(self), separator: Utf8Char::new(separator), separator_str: None }
-        }
-
-        fn find(&self, pattern: char) -> Option<usize> {
-            find_bytes(self.as_bytes(), Utf8Char::new(pattern).as_bytes(), 0)
-        }
-
-        fn rfind(&self, pattern: char) -> Option<usize> {
-            rfind_bytes(self.as_bytes(), Utf8Char::new(pattern).as_bytes())
+        fn split<'a>(&'a self, separator: char) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+            StrPatternStr::split(self, string(separator))
         }
 
         fn contains(&self, pattern: char) -> bool {
-            find_bytes(self.as_bytes(), Utf8Char::new(pattern).as_bytes(), 0).is_some()
+            StrPatternStr::contains(self, string(pattern))
+        }
+    }
+
+    /// The methods with an array of chars as the pattern: any of them.
+    #[cfg_attr(r2cs, r2cs_inherent)]
+    pub trait StrPatternChars {
+        fn strip_prefix(&self, prefixes: &[char]) -> Option<&str>;
+        fn split_once(&self, separators: &[char]) -> Option<(&str, &str)>;
+        fn split<'a>(&'a self, separators: &[char]) -> Box<dyn Iterator<Item = &'a str> + 'a>;
+        fn contains(&self, patterns: &[char]) -> bool;
+    }
+
+    impl StrPatternChars for str {
+        fn strip_prefix(&self, prefixes: &[char]) -> Option<&str> {
+            if index_of_any(self, prefixes) == 0 {
+                some_from(self, char_length(self, 0))
+            } else {
+                Option::None
+            }
+        }
+
+        fn split_once(&self, separators: &[char]) -> Option<(&str, &str)> {
+            let index = index_of_any(self, separators);
+            split_once_at(self, index, if index < 0 { 0 } else { char_length(self, index) })
+        }
+
+        fn split<'a>(&'a self, separators: &[char]) -> Box<dyn Iterator<Item = &'a str> + 'a> {
+            split_any(self, strings(separators))
+        }
+
+        fn contains(&self, patterns: &[char]) -> bool {
+            index_of_any(self, patterns) >= 0
         }
     }
 }

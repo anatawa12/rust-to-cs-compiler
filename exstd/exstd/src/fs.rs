@@ -182,12 +182,12 @@ mod net {
     use super::File;
     use excore::io;
 
-    #[cfg_attr(r2cs, r2cs_cs = "System.IO.File.Exists({path}.ToString())")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.IO.File.Exists({path})")]
     pub fn is_file(path: &str) -> bool {
         std::path::Path::new(path).is_file()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "System.IO.Directory.Exists({path}.ToString())")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.IO.Directory.Exists({path})")]
     pub fn is_dir(path: &str) -> bool {
         std::path::Path::new(path).is_dir()
     }
@@ -198,7 +198,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "new System.IO.FileStream({path}.ToString(), (System.IO.FileMode){mode}, (System.IO.FileAccess){access}, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, bufferSize: 1, useAsync: true)"
+        r2cs_cs = "new System.IO.FileStream({path}, (System.IO.FileMode){mode}, (System.IO.FileAccess){access}, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, bufferSize: 1, useAsync: true)"
     )]
     // No buffering in FileStream: the transpiled code does not always dispose a file when it is
     // dropped, so a buffer could be left unwritten.
@@ -209,7 +209,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.Directory.CreateDirectory({path}.ToString())"
+        r2cs_cs = "System.IO.Directory.CreateDirectory({path})"
     )]
     pub fn create_dir_all(path: &str) -> io::Result<()> {
         let _ = path;
@@ -218,14 +218,14 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.File.WriteAllBytes({path}.ToString(), {contents}.ToArray())"
+        r2cs_cs = "System.IO.File.WriteAllBytes({path}, {contents}.ToArray())"
     )]
     pub fn write(path: &str, contents: &[u8]) -> io::Result<()> {
         let _ = (path, contents);
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "System.IO.File.Delete({path}.ToString())")]
+    #[cfg_attr(r2cs, r2cs_cs = "System.IO.File.Delete({path})")]
     pub fn delete_file(path: &str) -> io::Result<()> {
         let _ = path;
         unimplemented!()
@@ -233,7 +233,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.Directory.Delete({path}.ToString(), {recursive})"
+        r2cs_cs = "System.IO.Directory.Delete({path}, {recursive})"
     )]
     pub fn delete_dir(path: &str, recursive: bool) -> io::Result<()> {
         let _ = (path, recursive);
@@ -242,7 +242,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.Directory.Move({from}.ToString(), {to}.ToString())"
+        r2cs_cs = "System.IO.Directory.Move({from}, {to})"
     )]
     pub fn move_dir(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);
@@ -251,7 +251,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.File.Move({from}.ToString(), {to}.ToString())"
+        r2cs_cs = "System.IO.File.Move({from}, {to})"
     )]
     pub fn move_file(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);
@@ -260,7 +260,7 @@ mod net {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "System.IO.File.Replace({from}.ToString(), {to}.ToString(), null)"
+        r2cs_cs = "System.IO.File.Replace({from}, {to}, null)"
     )]
     pub fn replace_file(from: &str, to: &str) -> io::Result<()> {
         let _ = (from, to);

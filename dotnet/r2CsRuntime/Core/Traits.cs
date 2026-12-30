@@ -75,6 +75,6 @@ internal static class OrderingHelper
 /// `format!` arguments are interpolated directly and do not come here.
 public static class BuiltinDisplayExt
 {
-    public static void DisplayFmt(this ulong self, crt_Core.mod_Fmt.s_Formatter f) =>
-        f.m_WriteStr(Helpers.Str(self.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    public static void DisplayFmt(this ulong self, System.Text.StringBuilder f) =>
+        f.m_WriteStr(self.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }

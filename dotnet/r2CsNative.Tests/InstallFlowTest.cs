@@ -303,7 +303,7 @@ public sealed class InstallFlowTest : IDisposable
         var changes = AddRequest(project, collection, Find(collection, "com.example.tool"));
         var conflicts = changes.m_Conflicts();
         Assert.Equal(1, (int)conflicts.m_Len());
-        var conflict = conflicts.m_Get<RustStr, StrEq, StrHash, StrBorrowStr, StrHash, StrEq>(S("com.example.b")).Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_ConflictInfo>.v_Some some
+        var conflict = conflicts.m_Get<string, StrEq, StrHash, StrBorrowStr, StrHash, StrEq>("com.example.b").Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_ConflictInfo>.v_Some some
             ? some.f_0
             : throw new Exception("no conflict for com.example.b");
         Assert.Equal(["com.example.a"], conflict.m_ConflictingPackages().ToArray().Select(x => x.ToString()));
@@ -328,7 +328,7 @@ public sealed class InstallFlowTest : IDisposable
 
     private Environment.s_PendingRemoteRepo DownloadPending() =>
         Run(() => Environment.m_DownloadRemoteRepo<IHttpClient, HttpClientWitness>(_server.Url("vpm.json"),
-            crt_Core.mod_Option.s_Option<RustStr>.v_None.instance, H(), _flow.Http));
+            crt_Core.mod_Option.s_Option<string>.v_None.instance, H(), _flow.Http));
 
     // VPAI: a repository is used before the user confirms, and saved only after that
     [Fact]
@@ -375,8 +375,8 @@ public sealed class InstallFlowTest : IDisposable
 
     private void InstallWithExact(string name, string version, params string[] exact)
     {
-        var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<RustStr>.m_New();
-        foreach (var package in exact) exactPackages.m_Insert<StrEq, StrHash>(S(package));
+        var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<string>.m_New();
+        foreach (var package in exact) exactPackages.m_Insert<StrEq, StrHash>(package);
         var collection = _flow.LoadCollection();
         var project = _flow.LoadProject();
         var operation = new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });

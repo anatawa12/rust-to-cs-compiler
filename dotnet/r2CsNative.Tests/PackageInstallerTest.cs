@@ -29,8 +29,7 @@ public sealed class PackageInstallerTest : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private static s_Path P(string path) => s_Path.Of(((crt_Alloc.mod_String.s_String)path).m_AsStr());
-    private static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
+    private static s_Path P(string path) => s_Path.Of(path);
     private string Full(string path) => Path.Combine(_root, path);
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
@@ -96,10 +95,10 @@ public sealed class PackageInstallerTest : IDisposable
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
-    private static crt_Core.mod_Option.s_Option<RustStr> Some(string text) => crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(text));
-    private static crt_Core.mod_Option.s_Option<RustStr> None => crt_Core.mod_Option.s_Option<RustStr>.v_None.instance;
+    private static crt_Core.mod_Option.s_Option<string> Some(string text) => crt_Core.mod_Option.s_Option<string>.v_Some.ctor(text);
+    private static crt_Core.mod_Option.s_Option<string> None => crt_Core.mod_Option.s_Option<string>.v_None.instance;
 
-    private s_File? LoadCache(crt_Core.mod_Option.s_Option<RustStr> repoHash) =>
+    private s_File? LoadCache(crt_Core.mod_Option.s_Option<string> repoHash) =>
         Run(() => PackageInstaller.m_TryLoadPackageCache(_envIo, P("pkg.zip"), P("pkg.zip.sha256"), repoHash)).Value is
             crt_Core.mod_Option.s_Option<s_File>.v_Some { f_0: var file } ? file : null;
 
@@ -132,7 +131,7 @@ public sealed class PackageInstallerTest : IDisposable
     {
         public readonly List<(Uri, string)> Requests = new();
 
-        public RustTask<NetworkBody> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers)
+        public RustTask<NetworkBody> m_Get(Uri url, crt_Indexmap.mod_Map.s_IndexMap<string, string> headers)
         {
             var pairs = new List<string>();
             for (var iter = headers.m_Iter(); iter.MoveNext();) pairs.Add($"{iter.Current.Item1}={iter.Current.Item2}");
@@ -140,8 +139,8 @@ public sealed class PackageInstallerTest : IDisposable
             return crt_Core.mod_Future.mod_Ready.m_Ready(new NetworkBody(new MemoryStream(content)));
         }
 
-        public RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>> m_GetWithEtag(
-            Uri url, crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr> headers, crt_Core.mod_Option.s_Option<RustStr> etag) => throw new NotSupportedException();
+        public RustTask<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>> m_GetWithEtag(
+            Uri url, crt_Indexmap.mod_Map.s_IndexMap<string, string> headers, crt_Core.mod_Option.s_Option<string> etag) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -150,12 +149,12 @@ public sealed class PackageInstallerTest : IDisposable
         var content = new byte[300000];
         new Random(1).NextBytes(content);
         var http = new FakeHttp(content);
-        var headers = crt_Indexmap.mod_Map.s_IndexMap<RustStr, RustStr>.m_New();
-        headers.m_Insert<StrHash, StrEq>(S("Authorization"), S("token"));
+        var headers = crt_Indexmap.mod_Map.s_IndexMap<string, string>.m_New();
+        headers.m_Insert<StrHash, StrEq>("Authorization", "token");
         var url = new Uri("https://example.com/pkg.zip");
 
         var (file, hash) = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
         Assert.Equal([(url, "Authorization=token")], http.Requests);
         Assert.Equal(SHA256.HashData(content), hash);
         Assert.Equal(0, file.AsStream().Position);
@@ -164,10 +163,10 @@ public sealed class PackageInstallerTest : IDisposable
         Assert.Equal($"{Hex(hash)} pkg.zip\n", File.ReadAllText(Full("pkg.zip.sha256")));
 
         // the downloaded file is then a valid cache
-        LoadCache(crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(Hex(hash))))!.Dispose();
+        LoadCache(crt_Core.mod_Option.s_Option<string>.v_Some.ctor(Hex(hash)))!.Dispose();
 
         var offline = NetHttpClientTest.Thrown(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), S("pkg.zip"), url));
+            crt_Core.mod_Option.s_Option<IHttpClient>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
         Assert.True(IoError.Kind(offline) == s_ErrorKind.v_NotFound.instance);
     }
 }

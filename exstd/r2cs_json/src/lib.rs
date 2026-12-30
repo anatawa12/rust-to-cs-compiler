@@ -25,11 +25,11 @@ pub mod ser;
 type Object = serde_json::Map<String, Value>;
 
 /// A C# `string`: a name that the transpiler writes as a C# literal, or the text of a JSON string.
-#[cfg_attr(r2cs, r2cs_cs_type = "string", r2cs_cs = "{0}.ToString()")]
+#[cfg_attr(r2cs, r2cs_cs_type = "string", r2cs_cs = "{0}")]
 pub struct Name(pub &'static str);
 
 impl Name {
-    #[cfg_attr(r2cs, r2cs_cs = "(crt_Alloc.mod_String.s_String){self}")]
+    #[cfg_attr(r2cs, r2cs_cs = "{self}")]
     fn into_string(self) -> String {
         self.0.to_string()
     }
@@ -225,7 +225,7 @@ impl Deserializer {
     }
 
     /// In Rust (the tests), the string is leaked.
-    #[cfg_attr(r2cs, r2cs_cs = "r2CsRuntime.Helpers.Str((string){self}.f_value)")]
+    #[cfg_attr(r2cs, r2cs_cs = "(string){self}.f_value")]
     pub fn take_str(self) -> &'static str {
         Name::of(self.value).0
     }
@@ -455,7 +455,7 @@ pub fn parse(input: &[u8]) -> Result<Value, Error> {
 
 #[cfg_attr(
     r2cs,
-    r2cs_cs = "Anatawa12.SimpleJson.JsonParser.Parse({input}.ToString())"
+    r2cs_cs = "Anatawa12.SimpleJson.JsonParser.Parse({input})"
 )]
 fn parse_str(input: &str) -> Result<Value, Error> {
     serde_json::from_str(input)

@@ -6,7 +6,6 @@ namespace VrcGetVpm;
 public static partial class RustExt
 {
     public static bool m_IsEmpty<T>(this T[] self) => self.Length == 0;
-    public static bool m_IsEmpty(this string self) => self.Length == 0;
 
     public static crt_Core.mod_Cmp.s_Ordering m_Cmp<C>(this C self, C other) where C : IComparable<C> =>
         self.CompareTo(other) switch

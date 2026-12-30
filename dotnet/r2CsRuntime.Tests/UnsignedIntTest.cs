@@ -6,7 +6,7 @@ public class UnsignedIntTest
 {
     private static T FromStr<T, W>(string text)
         where W : struct, crt_Core.mod_Str.mod_Traits.t_FromStr<T, crt_Core.mod_Num.mod_Error.s_ParseIntError> =>
-        default(W).m_FromStr(Helpers.Str(text));
+        default(W).m_FromStr(text);
 
     [Theory]
     [InlineData("0", 0)]

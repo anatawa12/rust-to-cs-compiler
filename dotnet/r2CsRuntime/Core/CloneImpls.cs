@@ -70,11 +70,11 @@ public static partial class crt_Alloc
         }
 
         // `impl Clone for Box<str>`: immutable in C#
-        public struct Impl_Core_Clone_Clone_for_Box_str : crt_Core.mod_Clone.t_Clone<RustStr>
+        public struct Impl_Core_Clone_Clone_for_Box_str : crt_Core.mod_Clone.t_Clone<string>
         {
-            public RustStr m_Clone(RustStr self) => self;
-            public void m_CloneFrom(RustStr self, RustStr source) =>
-                crt_Core.mod_Clone.t_Clone<RustStr>.Defaults<Impl_Core_Clone_Clone_for_Box_str>.m_CloneFrom(self, source);
+            public string m_Clone(string self) => self;
+            public void m_CloneFrom(string self, string source) =>
+                crt_Core.mod_Clone.t_Clone<string>.Defaults<Impl_Core_Clone_Clone_for_Box_str>.m_CloneFrom(self, source);
         }
     }
 }

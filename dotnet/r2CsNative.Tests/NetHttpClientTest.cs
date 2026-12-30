@@ -3,7 +3,7 @@ using r2CsRuntime;
 using r2CsRuntime.Tests;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
-using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<VrcGetVpm.RustStr, VrcGetVpm.RustStr>;
+using Headers = VrcGetVpm.crt_Indexmap.mod_Map.s_IndexMap<string, string>;
 
 namespace r2CsNative.Tests;
 
@@ -23,18 +23,16 @@ public sealed class NetHttpClientTest : IDisposable
 
     private static T Run<T>(Func<RustTask<T>> body) => TestTasks.Run(body);
 
-    internal static RustStr S(string text) => ((crt_Alloc.mod_String.s_String)text).m_AsStr();
-
     internal static Headers H(params (string name, string value)[] pairs)
     {
         var headers = Headers.m_New();
-        foreach (var (name, value) in pairs) headers.m_Insert<StrHash, StrEq>(S(name), S(value));
+        foreach (var (name, value) in pairs) headers.m_Insert<StrHash, StrEq>(name, value);
         return headers;
     }
 
-    private static crt_Core.mod_Option.s_Option<RustStr> Etag(string? etag) => etag == null
-        ? crt_Core.mod_Option.s_Option<RustStr>.v_None.instance
-        : crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(S(etag));
+    private static crt_Core.mod_Option.s_Option<string> Etag(string? etag) => etag == null
+        ? crt_Core.mod_Option.s_Option<string>.v_None.instance
+        : crt_Core.mod_Option.s_Option<string>.v_Some.ctor(etag);
 
     // the io error that the task throws
     internal static Exception Thrown<T>(Func<RustTask<T>> body)
@@ -111,20 +109,20 @@ public sealed class NetHttpClientTest : IDisposable
 
         // no cached etag: the content and the new etag
         var first = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag(null)));
-        var (body, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(first.Value).f_0;
+        var (body, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(first.Value).f_0;
         Assert.Equal("{}", ReadAll(body));
-        Assert.Equal("\"v1\"", Assert.IsType<crt_Core.mod_Option.s_Option<RustStr>.v_Some>(etag.Value).f_0.ToString());
+        Assert.Equal("\"v1\"", Assert.IsType<crt_Core.mod_Option.s_Option<string>.v_Some>(etag.Value).f_0);
         Assert.Null(_server.Requests[0].Headers["If-None-Match"]);
 
         // the cached etag matches: 304, None
         var second = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag("\"v1\"")));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_None>(second.Value);
+        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_None>(second.Value);
         Assert.Equal("\"v1\"", _server.Requests[1].Headers["If-None-Match"]);
         Assert.Equal("token", _server.Requests[1].Headers["Authorization"]);
 
         // an old etag: the content
         var third = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag("\"v0\"")));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(third.Value);
+        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(third.Value);
     }
 
     [Fact]
@@ -132,8 +130,8 @@ public sealed class NetHttpClientTest : IDisposable
     {
         _server.Route("/vpm.json", LocalHttpServer.Response.Ok("{}"));
         var result = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag(null)));
-        var (_, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<RustStr>)>.v_Some>(result.Value).f_0;
-        Assert.IsType<crt_Core.mod_Option.s_Option<RustStr>.v_None>(etag.Value);
+        var (_, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(result.Value).f_0;
+        Assert.IsType<crt_Core.mod_Option.s_Option<string>.v_None>(etag.Value);
     }
 
     [Fact]

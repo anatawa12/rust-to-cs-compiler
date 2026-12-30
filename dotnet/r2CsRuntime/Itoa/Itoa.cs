@@ -14,9 +14,9 @@ public static partial class crt_Itoa
     {
         public static s_Buffer m_New() => new s_Buffer();
 
-        public RustStr m_Format<P_I, A_I_Buffer, W_I_Integer>(P_I i)
+        public string m_Format<P_I, A_I_Buffer, W_I_Integer>(P_I i)
             where W_I_Integer : struct, t_Integer<P_I>, mod_Private.t_Sealed<P_I, A_I_Buffer> =>
-            new RustStr(Encoding.UTF8.GetBytes(string.Format(CultureInfo.InvariantCulture, "{0}", i)));
+            string.Format(CultureInfo.InvariantCulture, "{0}", i);
     }
 
     public partial interface t_Integer<P_Self> { }

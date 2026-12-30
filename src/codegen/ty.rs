@@ -333,7 +333,7 @@ impl<'db> CodeGenerator<'db> {
         match name.as_str() {
             "bool" => "bool",
             "char" => "Rune",
-            "str" => "RustStr",
+            "str" => "string",
             "i8" => "sbyte",
             "i16" => "short",
             "i32" => "int",
@@ -358,6 +358,12 @@ impl<'db> CodeGenerator<'db> {
             }
         }
         .to_string()
+    }
+
+    /// `String` of alloc, or that of the ex crate.
+    pub(crate) fn is_string_adt(&self, adt: Adt) -> bool {
+        Some(adt) == self.lang_items.String().map(Into::into)
+            || self.adt_name_cs(adt) == "crt_Alloc.mod_String.s_String"
     }
 
     /// Whether the ADT is `hybrid_array::Array` (see `rust_type_to_cs_options`).
@@ -392,7 +398,7 @@ impl<'db> CodeGenerator<'db> {
             Some(cs_type)
         } else if Some(adt) == self.lang_items.FmtArguments().map(Into::into) {
             // `format_args!` is emitted as a formatted string
-            Some("crt_Alloc.mod_String.s_String".to_string())
+            Some("string".to_string())
         } else {
             None
         }

@@ -1,7 +1,8 @@
 //! Errors for Rust code whose meaning C# cannot keep, because a C# value differs in how it is
 //! shared from the Rust value.
 //!
-//! - A `&mut` to a value of a C# value type (primitives, unit and tuples) is a copy of the value
+//! - A `&mut` to a value of a C# value type (primitives, unit, tuples, and `String`, which is the
+//!   immutable `string`; its methods that change it are assignments, see `strings`) is a copy of the value
 //!   in C# (`&mut x` is emitted as `x`), so a write through it does not reach the place.
 //!   `mem::replace` / `take` / `swap` are fine: their places are passed by C# `ref`.
 //! - A `Copy` struct or enum is a C# class, so a copy of it shares the object with the original,
@@ -47,10 +48,11 @@ impl Violation {
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
-    /// Primitives (but `str`), unit and tuples. They are copied on every C# assignment, so a
-    /// Rust reference to them cannot be represented by the value.
+    /// Primitives (but `str`), unit, tuples and `String` (the C# `string`, which is immutable).
+    /// A variable of them is changed only by an assignment to it, so a Rust `&mut` to them cannot
+    /// be represented by the value.
     pub(super) fn is_cs_value_type(&self, ty: &Type<'db>) -> bool {
-        ty.as_builtin().is_some_and(|b| !b.is_str()) || ty.is_unit() || ty.is_tuple()
+        self.is_string(ty) || ty.as_builtin().is_some_and(|b| !b.is_str()) || ty.is_unit() || ty.is_tuple()
     }
 
     /// A `Copy` struct or enum: a C# class, shared by its copies.
@@ -85,6 +87,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             self.eir_sem.location(node),
         );
         code!(violation.marker(), "(", code, ")")
+    }
+
+    /// A method that changes a `String` that is not a variable or a field (`strings`).
+    pub(super) fn report_string_mutation(&self, node: &eir::Expr, code: Code) -> Code {
+        self.report(Violation::WriteThroughValueTypeRef, node, code)
     }
 
     /// `&mut place` of a C# value type (A1). `ref_expr` is the `&mut` expression.

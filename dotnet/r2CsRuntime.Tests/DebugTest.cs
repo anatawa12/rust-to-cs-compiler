@@ -30,31 +30,31 @@ public class DebugTest
     [Fact]
     public void Strings()
     {
-        Assert.Equal("\"a\\tb\\n\\\"c\\\" \\\\ \\u{1b} é\"", Debug<RustStr, StrDebug>(Str("a\tb\n\"c\" \\ \u001b é")));
-        Assert.Equal("\"it's\"", Debug<RustStr, StrDebug>(Str("it's")));
+        Assert.Equal("\"a\\tb\\n\\\"c\\\" \\\\ \\u{1b} é\"", Debug<string, StrDebug>("a\tb\n\"c\" \\ \u001b é"));
+        Assert.Equal("\"it's\"", Debug<string, StrDebug>("it's"));
     }
 
     [Fact]
     public void Tuples()
     {
         Assert.Equal("()", Debug<ValueTuple, UnitDebug>(default));
-        Assert.Equal("(1, \"a\")", Debug<(int, RustStr), crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_U_T<int, RustStr, I32Debug, StrDebug>>((1, Str("a"))));
+        Assert.Equal("(1, \"a\")", Debug<(int, string), crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_U_T<int, string, I32Debug, StrDebug>>((1, "a")));
         Assert.Equal("(1,)", Debug<ValueTuple<int>, crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_T<int, I32Debug>>(ValueTuple.Create(1)));
     }
 
     [Fact]
     public void Collections()
     {
-        var vec = NewVec((Str("a"), (ushort)1), (Str("b"), (ushort)2));
-        Assert.Equal("[(\"a\", 1), (\"b\", 2)]", Debug<crt_Alloc.mod_Vec.s_Vec<(RustStr, ushort)>,
-            crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<(RustStr, ushort), crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_U_T<RustStr, ushort, StrDebug, U16Debug>>>(vec));
+        var vec = NewVec(("a", (ushort)1), ("b", (ushort)2));
+        Assert.Equal("[(\"a\", 1), (\"b\", 2)]", Debug<crt_Alloc.mod_Vec.s_Vec<(string, ushort)>,
+            crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<(string, ushort), crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_U_T<string, ushort, StrDebug, U16Debug>>>(vec));
         Assert.Equal("[]", Debug<crt_Alloc.mod_Vec.s_Vec<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>(NewVec<int>()));
 
-        var map = crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>.m_New();
-        map.m_Insert<StrHash, StrEq>(Str("x"), 1);
-        map.m_Insert<StrHash, StrEq>(Str("y"), 2);
-        Assert.Equal("{\"x\": 1, \"y\": 2}", Debug<crt_Indexmap.mod_Map.s_IndexMap<RustStr, int>,
-            crt_Indexmap.mod_Map.Impl_Core_Fmt_Debug_for_IndexMap_K_V<RustStr, int, StrDebug, I32Debug>>(map));
+        var map = crt_Indexmap.mod_Map.s_IndexMap<string, int>.m_New();
+        map.m_Insert<StrHash, StrEq>("x", 1);
+        map.m_Insert<StrHash, StrEq>("y", 2);
+        Assert.Equal("{\"x\": 1, \"y\": 2}", Debug<crt_Indexmap.mod_Map.s_IndexMap<string, int>,
+            crt_Indexmap.mod_Map.Impl_Core_Fmt_Debug_for_IndexMap_K_V<string, int, StrDebug, I32Debug>>(map));
 
         var set = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>.m_New();
         set.m_Insert<U32Eq, U32Hash>(3);
@@ -71,7 +71,7 @@ public class DebugTest
     [Fact]
     public void Path()
     {
-        Assert.Equal("\"dir/a b\"", Debug<crt_Std.mod_Path.s_Path, crt_Std.mod_Path.Impl_Core_Fmt_Debug_for_Path>(crt_Std.mod_Path.s_Path.Of(Str("dir/a b"))));
+        Assert.Equal("\"dir/a b\"", Debug<crt_Std.mod_Path.s_Path, crt_Std.mod_Path.Impl_Core_Fmt_Debug_for_Path>(crt_Std.mod_Path.s_Path.Of("dir/a b")));
     }
 
     [Fact]
