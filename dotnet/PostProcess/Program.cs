@@ -6,6 +6,8 @@ using PostProcess;
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
 //
+// The last, CheckReferences, always runs: it fails if the assembly refers to a definition a pass removed.
+//
 // --keep-public <namespace>: Internalize. See Internalize.cs.
 // --strip-attributes: StripAttributes. See StripAttributes.cs.
 // --stub-set-state-machine: StubSetStateMachine. See StubSetStateMachine.cs.
@@ -44,6 +46,7 @@ if (options.MergeLocals) passes.Add(new MergeLocals());
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
 if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));
 if (options.StripConstraints) passes.Add(new StripConstraints());
+passes.Add(new CheckReferences());
 
 // the assemblies outside: the ones next to it (Unity's stubs), and those of this runtime, whose netstandard
 // facade forwards to them (TreeShake looks the methods of the base types and interfaces outside up)

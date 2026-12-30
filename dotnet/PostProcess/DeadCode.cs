@@ -89,6 +89,7 @@ sealed class DeadCode(StubUnreached reachability, IReadOnlyCollection<string> ke
                 FoldCompletedAwaits.RemoveUnreachable(method);
                 RemoveUnusedLoads(method);
                 FoldCompletedAwaits.RemoveNops(method);
+                RemoveUnusedVariables(method);
             }
             body.OptimizeMacros();
             count += done;
@@ -163,5 +164,15 @@ sealed class DeadCode(StubUnreached reachability, IReadOnlyCollection<string> ke
                 instruction.Operand = null;
             }
         }
+    }
+
+    // the local variables of the removed code
+    static void RemoveUnusedVariables(MethodDefinition method)
+    {
+        var body = method.Body;
+        var used = body.Instructions.Select(i => i.Operand).OfType<VariableDefinition>().ToHashSet();
+        var unused = body.Variables.Where(v => !used.Contains(v)).ToList();
+        if (method.DebugInformation.Scope is { } scope) StaticWitnesses.DropScope(scope, unused);
+        foreach (var variable in unused) body.Variables.Remove(variable);
     }
 }

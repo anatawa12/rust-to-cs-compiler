@@ -117,13 +117,20 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
         {
             var body = method.Body;
             var self = candidates.Contains(method.DeclaringType) ? method.DeclaringType : null;
+            // the witnesses this method touches (also by a local variable that no instruction uses)
+            var touched = new HashSet<TypeDefinition>();
             foreach (var variable in body.Variables)
-                if (Candidate(variable.VariableType) == null) Mention(variable.VariableType);
-                else Arguments(variable.VariableType);
+            {
+                if (Candidate(variable.VariableType) is not { } local)
+                {
+                    Mention(variable.VariableType);
+                    continue;
+                }
+                Arguments(variable.VariableType);
+                touched.Add(local);
+            }
             foreach (var handler in body.ExceptionHandlers) Mention(handler.CatchType);
 
-            // the witnesses this method touches
-            var touched = new HashSet<TypeDefinition>();
             if (self != null) touched.Add(self);
             foreach (var instruction in body.Instructions)
             {
@@ -373,7 +380,7 @@ sealed class StaticWitnesses(IReadOnlyCollection<string> keepPublic) : IPass
         return false;
     }
 
-    static void DropScope(ScopeDebugInformation scope, List<VariableDefinition> locals)
+    internal static void DropScope(ScopeDebugInformation scope, List<VariableDefinition> locals)
     {
         for (var i = scope.Variables.Count - 1; i >= 0; i--)
             if (locals.Any(l => l.Index == scope.Variables[i].Index)) scope.Variables.RemoveAt(i);
