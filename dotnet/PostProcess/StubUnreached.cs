@@ -63,6 +63,7 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
     internal readonly Dictionary<TypeDefinition, Dictionary<string, IList<TypeReference>>> TypeInstances = [];
     internal readonly Dictionary<MethodDefinition, Dictionary<string, IList<TypeReference>>> MethodInstances = [];
     internal bool Complete => !_tooDeep && _module != null;
+    internal int ReachedCount => _reached.Count;
     internal bool Reached(MethodDefinition method) => _reached.Contains(method);
 
     void Mention(TypeReference? type)
@@ -91,8 +92,26 @@ sealed class StubUnreached(IReadOnlyCollection<string> rootNamespaces) : IPass
 
     static readonly IList<TypeReference> None = [];
 
+    // Run again after code was removed (DeadCode) finds the reached methods anew
+    void Reset()
+    {
+        _instantiations.Clear();
+        _queue.Clear();
+        _reached.Clear();
+        _created.Clear();
+        _createdNames.Clear();
+        _slots.Clear();
+        _slotNames.Clear();
+        _externalCalls.Clear();
+        _equalityTypes.Clear();
+        _tooDeep = false;
+        TypeInstances.Clear();
+        MethodInstances.Clear();
+    }
+
     public string Run(ModuleDefinition module)
     {
+        Reset();
         _module = module;
         _external = new ExternalSlots(module);
         foreach (var type in module.GetTypes())

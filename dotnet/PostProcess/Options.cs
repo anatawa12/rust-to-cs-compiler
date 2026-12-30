@@ -16,6 +16,8 @@ sealed class Options
 
     public bool StubUnreached { get; private set; }
 
+    public bool DeadCode { get; private set; }
+
     public bool DropWitnessInit { get; private set; }
     public bool UnitVariants { get; private set; }
 
@@ -56,6 +58,9 @@ sealed class Options
                     break;
                 case "--stub-unreached":
                     options.StubUnreached = true;
+                    break;
+                case "--dead-code":
+                    options.DeadCode = true;
                     break;
                 case "--fold-completed-awaits":
                     options.FoldCompletedAwaits = true;

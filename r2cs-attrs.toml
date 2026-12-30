@@ -281,6 +281,15 @@
 # the fix of vpm-manifest.json written by an old vrc-get ("3.2-3.8"), which VPAI leaves to vrc-get
 "unity_project::{impl UnityProject}::load::fix_for_previous_vrc_get_bug" = ['r2cs_cs = "r2CsRuntime.RustTask.Ready(default(System.ValueTuple))"']
 "unity_project::migrate_vpm" = ["r2cs_skip"]
+# Unity's Packages/manifest.json, which VPAI neither uses nor changes (loading a project would read
+# and check it): an empty value, and what uses the contents is skipped
+"unity_project::upm_manifest::UpmManifest" = ['r2cs_cs_type = "System.ValueTuple"']
+"unity_project::upm_manifest::{impl UpmManifest}::load" = ['r2cs_cs = "r2CsRuntime.RustTask.Ready(default(System.ValueTuple))"']
+"unity_project::upm_manifest::{impl UpmManifest}::save" = ['r2cs_cs = "r2CsRuntime.RustTask.Ready(default(System.ValueTuple))"']
+"unity_project::upm_manifest::{impl Debug for UpmManifest}::fmt" = ['r2cs_cs = "{f}.Append(\"UpmManifest\")"']
+"unity_project::upm_manifest::*" = ["r2cs_skip"]
+"unity_project::{impl UnityProject}::has_upm_package" = ["r2cs_skip"]
+"unity_project::project_type" = ["r2cs_skip"]
 "environment::settings::{impl Settings}::export_repositories" = ["r2cs_skip"]
 "version::version::StrictEqVersion" = ["r2cs_skip"]
 "version::version::{impl PartialEq<StrictEqVersion<V2>> for StrictEqVersion<V1>}" = ["r2cs_skip"]
