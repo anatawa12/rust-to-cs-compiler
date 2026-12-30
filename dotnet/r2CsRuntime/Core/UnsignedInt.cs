@@ -43,18 +43,18 @@ public static partial class crt_Core
 
         public static partial crt_Core.mod_Option.s_Option<I128> m_ParseI128(string l__src_0) =>
             ParseWide(l__src_0, true, I128.Min, I128.Max) is { } value
-                ? crt_Core.mod_Option.s_Option<I128>.v_Some.ctor(new I128(value))
-                : crt_Core.mod_Option.s_Option<I128>.v_None.instance;
+                ? crt_Core.mod_Option.s_Option<I128>.Some(new I128(value))
+                : crt_Core.mod_Option.s_Option<I128>.None;
 
         public static partial crt_Core.mod_Option.s_Option<U128> m_ParseU128(string l__src_0) =>
             ParseWide(l__src_0, false, System.Numerics.BigInteger.Zero, U128.Max) is { } value
-                ? crt_Core.mod_Option.s_Option<U128>.v_Some.ctor(new U128(value))
-                : crt_Core.mod_Option.s_Option<U128>.v_None.instance;
+                ? crt_Core.mod_Option.s_Option<U128>.Some(new U128(value))
+                : crt_Core.mod_Option.s_Option<U128>.None;
 
         // an optional leading `+` followed by one or more ASCII digits, up to `max`
         public static partial crt_Core.mod_Option.s_Option<ulong> m_ParseUnsigned(string l_src_0, ulong l_max_0)
         {
-            var none = crt_Core.mod_Option.s_Option<ulong>.v_None.instance;
+            var none = crt_Core.mod_Option.s_Option<ulong>.None;
             var text = l_src_0;
             ulong value = 0;
             var i = text.Length > 0 && text[0] == '+' ? 1 : 0;
@@ -67,7 +67,7 @@ public static partial class crt_Core
                 if (value > (l_max_0 - digit) / 10) return none;
                 value = value * 10 + digit;
             }
-            return crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor(value);
+            return crt_Core.mod_Option.s_Option<ulong>.Some(value);
         }
     }
 }

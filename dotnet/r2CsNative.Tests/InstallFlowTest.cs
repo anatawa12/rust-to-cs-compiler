@@ -303,7 +303,7 @@ public sealed class InstallFlowTest : IDisposable
         var changes = AddRequest(project, collection, Find(collection, "com.example.tool"));
         var conflicts = changes.m_Conflicts();
         Assert.Equal(1, (int)conflicts.m_Len());
-        var conflict = conflicts.m_Get<string, StrEq, StrHash, StrBorrowStr, StrHash, StrEq>("com.example.b").Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_UnityProject.mod_PendingProjectChanges.s_ConflictInfo>.v_Some some
+        var conflict = conflicts.m_Get<string, StrEq, StrHash, StrBorrowStr, StrHash, StrEq>("com.example.b") is { has: true } some
             ? some.f_0
             : throw new Exception("no conflict for com.example.b");
         Assert.Equal(["com.example.a"], conflict.m_ConflictingPackages().ToArray().Select(x => x.ToString()));
@@ -328,7 +328,7 @@ public sealed class InstallFlowTest : IDisposable
 
     private Environment.s_PendingRemoteRepo DownloadPending() =>
         Run(() => Environment.m_DownloadRemoteRepo<IHttpClient, HttpClientWitness>(_server.Url("vpm.json"),
-            crt_Core.mod_Option.s_Option<string>.v_None.instance, H(), _flow.Http));
+            crt_Core.mod_Option.s_Option<string>.None, H(), _flow.Http));
 
     // VPAI: a repository is used before the user confirms, and saved only after that
     [Fact]
@@ -340,7 +340,7 @@ public sealed class InstallFlowTest : IDisposable
         Assert.True(settings.m_CanAddRemoteRepo(pending.m_Url(), pending.m_Repo().m_Repo()));
 
         var collection = Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, _flow.EnvIo,
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(_flow.Http)));
+            crt_Core.mod_Option.s_Option<IHttpClient>.Some(_flow.Http)));
         collection.m_AddPendingRepo(pending);
         var project = _flow.LoadProject();
         var changes = AddRequest(project, collection, Find(collection, "com.example.a"));

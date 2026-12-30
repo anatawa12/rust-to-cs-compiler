@@ -1,4 +1,5 @@
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[cfg_attr(r2cs, r2cs_flat_option)]
 pub enum Option<T> {
     Some(T),
     None,

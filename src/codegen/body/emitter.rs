@@ -1250,18 +1250,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     match def.kind(self.db) {
                         StructKind::Unit => {
                             let ty_args = expr_type.expect_adt_of(def.adt(self.db));
-                            fcode!(
-                                "{}.instance",
-                                self.constructable_name_cs(&Constructable::new(def, ty_args))
-                            )
+                            fcode!("{}", self.cg.unit_value_cs(&Constructable::new(def, ty_args)))
                         }
                         StructKind::Tuple => {
                             let ret_ty = expr_type.as_callable(self.db).unwrap().return_type(self.db);
                             let ty_args = ret_ty.expect_adt_of(def.adt(self.db));
-                            fcode!(
-                                "{}.ctor",
-                                self.constructable_name_cs(&Constructable::new(def, ty_args))
-                            )
+                            fcode!("{}", self.cg.constructor_cs(&Constructable::new(def, ty_args)))
                         }
                         kind => self.unsupported(
                             "r2cs_unsupported_path",
@@ -1279,18 +1273,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     match def.kind(self.db) {
                         StructKind::Unit => {
                             let ty_args = expr_type.expect_adt_of(def.adt(self.db));
-                            fcode!(
-                                "{}.instance",
-                                self.constructable_name_cs(&Constructable::new(def, ty_args))
-                            )
+                            fcode!("{}", self.cg.unit_value_cs(&Constructable::new(def, ty_args)))
                         }
                         StructKind::Tuple => {
                             let ret_ty = expr_type.as_callable(self.db).unwrap().return_type(self.db);
                             let ty_args = ret_ty.expect_adt_of(def.adt(self.db));
-                            fcode!(
-                                "{}.ctor",
-                                self.constructable_name_cs(&Constructable::new(def, ty_args))
-                            )
+                            fcode!("{}", self.cg.constructor_cs(&Constructable::new(def, ty_args)))
                         }
                         kind => self.unsupported(
                             "r2cs_unsupported_path",
@@ -1467,9 +1455,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             }
                             let expr_type = self.eir_sem.type_of_expr(expr).original;
                             let generic_args = expr_type.expect_adt_of(def.adt(self.db));
-                            let callee_type =
-                                self.constructable_name_cs(&Constructable::new(def, generic_args));
-                            return code!(callee_type, ".ctor(", join(args_codes, ", "), ")");
+                            let constructor =
+                                self.cg.constructor_cs(&Constructable::new(def, generic_args));
+                            return code!(constructor, "(", join(args_codes, ", "), ")");
                         }
                         // a hole of a format string
                         _ if let eir::Path::BuiltinItem(
@@ -3260,9 +3248,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(constructable.adt(self.db));
 
-                        fcode!(
-                            "{}",
-                            self.constructable_name_cs(&Constructable::new(constructable, ty_args))
+                        self.cg.constructable_pattern_cs(
+                            &Constructable::new(constructable, ty_args),
+                            vec![],
+                            false,
                         )
                     }
                     _ => self.unsupported(
@@ -3305,7 +3294,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     };
                 }
 
-                let (cs_type_name, field_count) = match self.eir_sem.resolve_pattern_path(path) {
+                let (constructable, field_count) = match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
@@ -3318,9 +3307,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 (def, ty_args)
                             }
                         };
-                        let cs_variant =
-                            self.constructable_name_cs(&Constructable::new(def, ty_args));
-                        (cs_variant, field_count)
+                        (Constructable::new(def, ty_args), field_count)
                     }
                     resolved => {
                         return self.unsupported(
@@ -3339,8 +3326,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let pattern_codes = pattern_codes
                     .iter()
                     .enumerate()
-                    .map(|(indeex, pat_code)| code!(format("f_{indeex}: "), pat_code));
-                code!(cs_type_name, "{", join(pattern_codes, ","), "}")
+                    .map(|(indeex, pat_code)| code!(format("f_{indeex}: "), pat_code))
+                    .collect();
+                self.cg.constructable_pattern_cs(&constructable, pattern_codes, true)
             }
             eir::Pat::PathPat(path) => {
                 let path = path.path();
@@ -3368,7 +3356,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         }
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(def.adt(self.db));
-                        code!(self.constructable_name_cs(&Constructable::new(def, ty_args)))
+                        self.cg.constructable_pattern_cs(
+                            &Constructable::new(def, ty_args),
+                            vec![],
+                            false,
+                        )
                     }
                     resolved => self.unsupported(
                         "r2cs_unsupported_pattern",
@@ -3379,7 +3371,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             }
             eir::Pat::RecordPat(record_pat) => {
                 let path = record_pat.path();
-                let (cs_type_name, _field_count) = match self.eir_sem.resolve_pattern_path(path) {
+                let (constructable, _field_count) = match self.eir_sem.resolve_pattern_path(path) {
                     Some(PathResolution::Def(module_def))
                         if let Some(def) = ConstructableDef::from_module_def(module_def) =>
                     {
@@ -3389,9 +3381,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let ty_args = (self.eir_sem.type_of_pat(pat).unwrap().original)
                             .expect_adt_of(def.adt(self.db));
                         let field_count = def.fields(self.db).len();
-                        let cs_variant =
-                            self.constructable_name_cs(&Constructable::new(def, ty_args));
-                        (cs_variant, field_count)
+                        (Constructable::new(def, ty_args), field_count)
                     }
                     resolved => {
                         return self.unsupported(
@@ -3405,7 +3395,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let fields = record_pat.record_pat_field_list();
                 let fields = fields.fields().collect::<Vec<_>>();
                 if matches!(fields.as_slice(), []) {
-                    code!(cs_type_name, "{", "}")
+                    self.cg.constructable_pattern_cs(&constructable, vec![], true)
                 } else {
                     let pattern_codes = fields.iter().map(|field| {
                         let field_name = field.field_name().syntax_text().to_string();
@@ -3424,7 +3414,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             code!(format("{field_name_cs}: "), id)
                         }
                     });
-                    code!(cs_type_name, "{", join(pattern_codes, ","), "}")
+                    self.cg.constructable_pattern_cs(&constructable, pattern_codes.collect(), true)
                 }
             }
             eir::Pat::LiteralPat(literal_pat) => match literal_pat.literal().kind() {
@@ -3610,30 +3600,27 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     fn emit_const_constructable(&self, v: ConstVariantValue<'db, hir::Variant>) -> Code {
         let db = self.db;
-        let cs_variant = self.constructable_name_cs(&Constructable::new(
+        let constructable = Constructable::new(
             match v.def {
                 hir::Variant::Struct(s) => s.into(),
                 hir::Variant::Union(_) => panic!(),
                 hir::Variant::EnumVariant(v) => v.into(),
             },
             generic_args_types(v.args, hir::GenericDef::from(v.def.adt(db))),
-        ));
-        code!(
-            cs_variant,
-            "{",
-            join(
-                v.fields(db).iter().map(|&field| {
+        );
+        let fields = v
+            .fields(db)
+            .iter()
+            .map(|&field| {
                     let field_value = v.get_field(field);
                     let field_name_cs = names::field_name(field.name(db).as_str());
                     code!(
                         format("{field_name_cs}: "),
                         self.emit_const_pat(field_value)
                     )
-                }),
-                ","
-            ),
-            "}"
-        )
+            })
+            .collect();
+        self.cg.constructable_pattern_cs(&constructable, fields, true)
     }
 
     /// Collect all binding IDs in a pattern.

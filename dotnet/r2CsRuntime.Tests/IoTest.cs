@@ -39,7 +39,7 @@ public class IoTest
         private int _index;
 
         public RustTask<crt_Core.mod_Option.s_Option<T>> m_Next() => crt_Core.mod_Future.mod_Ready.m_Ready(
-            _index < items.Length ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(items[_index++]) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
+            _index < items.Length ? crt_Core.mod_Option.s_Option<T>.Some(items[_index++]) : crt_Core.mod_Option.s_Option<T>.None);
     }
 
     // the kind of the io error that the task throws
@@ -175,7 +175,7 @@ public class IoTest
         {
             using var lines = reader.m_Lines();
             var result = new List<string>();
-            while ((await lines.m_TryNext()).Value is crt_Core.mod_Option.s_Option<string>.v_Some { f_0: var line })
+            while ((await lines.m_TryNext()) is { has: true, f_0: var line })
                 result.Add(line.ToString());
             return result;
         });
@@ -187,9 +187,9 @@ public class IoTest
         var stream = new ListStream<crt_Core.mod_Result.s_Result<int, Exception>>(
             crt_Core.mod_Result.s_Result<int, Exception>.v_Ok.ctor(1),
             crt_Core.mod_Result.s_Result<int, Exception>.v_Err.ctor(error));
-        Assert.True(TestTasks.Run(() => stream.m_TryNext()).Value is crt_Core.mod_Option.s_Option<int>.v_Some { f_0: 1 });
+        Assert.True(TestTasks.Run(() => stream.m_TryNext()) is { has: true, f_0: 1 });
         Assert.Same(error, Assert.Throws<IoErrorException>(() => TestTasks.Run(() => stream.m_TryNext())));
-        Assert.True(TestTasks.Run(() => stream.m_TryNext()).Value is crt_Core.mod_Option.s_Option<int>.v_None);
+        Assert.True(TestTasks.Run(() => stream.m_TryNext()) is { has: false });
     }
 
     [Fact]

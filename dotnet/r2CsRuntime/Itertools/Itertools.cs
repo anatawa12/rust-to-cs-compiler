@@ -27,7 +27,7 @@ public static class ItertoolsExt
             {
                 switch (inner.Current)
                 {
-                    case crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok { f_0: crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var value } }:
+                    case crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Ok { f_0: { has: true, f_0: var value } }:
                         yield return crt_Core.mod_Result.s_Result<T, E>.v_Ok.ctor(value);
                         break;
                     case crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<T>, E>.v_Err { f_0: var error }:

@@ -20,7 +20,7 @@ public class IndexMapTest
         string.Join(",", map.Select(x => x.Item1.ToString()));
 
     private static T? Unwrap<T>(crt_Core.mod_Option.s_Option<T> option) where T : struct =>
-        option.Value is crt_Core.mod_Option.s_Option<T>.v_Some some ? some.f_0 : null;
+        option is { has: true } some ? some.f_0 : null;
 
     [Fact]
     public void InsertGetKeepsOrder()

@@ -62,9 +62,9 @@ public partial class crt_VrcGetVpm
 
                 public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>> m_Next() =>
                     Ready(_index < _entries.Length
-                        ? crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.v_Some.ctor(
+                        ? crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.Some(
                             crt_Core.mod_Result.s_Result<s_DirEntry, Exception>.v_Ok.ctor(new s_DirEntry(_entries[_index++])))
-                        : crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.v_None.instance);
+                        : crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<s_DirEntry, Exception>>.None);
             }
 
             public partial class s_DirEntry

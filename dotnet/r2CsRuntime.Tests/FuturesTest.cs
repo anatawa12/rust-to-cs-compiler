@@ -46,7 +46,7 @@ public class FuturesTest
     private static string ThrownMessage<T>(Func<RustTask<T>> task) =>
         Assert.Throws<IoErrorException>(() => TestTasks.Run(task)).Message;
 
-    private static crt_Core.mod_Option.s_Option<nuint> NoLimit => crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+    private static crt_Core.mod_Option.s_Option<nuint> NoLimit => crt_Core.mod_Option.s_Option<nuint>.None;
 
     private sealed class ListStream<T>(params T[] items) : crt_FuturesCore.mod_Stream.t_Stream<T>
     {
@@ -54,13 +54,13 @@ public class FuturesTest
         public int Taken => _index;
 
         public RustTask<crt_Core.mod_Option.s_Option<T>> m_Next() => crt_Core.mod_Future.mod_Ready.m_Ready(
-            _index < items.Length ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(items[_index++]) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
+            _index < items.Length ? crt_Core.mod_Option.s_Option<T>.Some(items[_index++]) : crt_Core.mod_Option.s_Option<T>.None);
     }
 
     private static List<T> Collect<T>(crt_FuturesCore.mod_Stream.t_Stream<T> stream) => TestTasks.Run(async () =>
     {
         var result = new List<T>();
-        while ((await stream.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item }) result.Add(item);
+        while ((await stream.m_Next()) is { has: true, f_0: var item }) result.Add(item);
         return result;
     });
 
@@ -168,13 +168,13 @@ public class FuturesTest
     public void FilterMapAndMapOk()
     {
         var evens = new ListStream<int>(1, 2, 3, 4).m_FilterMap(x => crt_Core.mod_Future.mod_Ready.m_Ready(
-            x % 2 == 0 ? crt_Core.mod_Option.s_Option<int>.v_Some.ctor(x * 10) : crt_Core.mod_Option.s_Option<int>.v_None.instance));
+            x % 2 == 0 ? crt_Core.mod_Option.s_Option<int>.Some(x * 10) : crt_Core.mod_Option.s_Option<int>.None));
         Assert.Equal([20, 40], Collect(evens));
 
         var results = new ListStream<IoResult>(Ok(1), Err("e"), Ok(2), Ok(3))
             .m_TryFilterMap(x => crt_Core.mod_Future.mod_Ready.m_Ready(x == 3
-                ? crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_None.instance)
-                : crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.v_Some.ctor(x))))
+                ? crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.None)
+                : crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<int>, Exception>.v_Ok.ctor(crt_Core.mod_Option.s_Option<int>.Some(x))))
             .m_MapOk(x => x + 100);
         Assert.Equal(["101", "e", "102"], Collect(results).Select(r => ErrorMessage(r) ?? ((IoResult.v_Ok)r.Value).f_0.ToString()));
     }
@@ -189,7 +189,7 @@ public class FuturesTest
         var done = new List<int>();
         var stream = new ListStream<IoResult>(Ok(1), Ok(2), Ok(3), Ok(4), Ok(5));
         TestTasks.Run(() => stream.m_TryForEachConcurrent<int, Exception, OptUsize, OptUsizeInto>(
-            crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)limit),
+            crt_Core.mod_Option.s_Option<nuint>.Some((nuint)limit),
             x => RustTask.New(async () =>
             {
                 maxRunning = Math.Max(maxRunning, ++running);

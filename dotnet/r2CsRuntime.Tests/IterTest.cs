@@ -11,8 +11,8 @@ namespace r2CsRuntime.Tests;
 public class IterTest
 {
     private static IEnumerator<int> Range(int count) => Enumerable.Range(0, count).GetEnumerator();
-    private static Opt.s_Option<T> Some<T>(T value) => Opt.s_Option<T>.v_Some.ctor(value);
-    private static Opt.s_Option<T> None<T>() => Opt.s_Option<T>.v_None.instance;
+    private static Opt.s_Option<T> Some<T>(T value) => Opt.s_Option<T>.Some(value);
+    private static Opt.s_Option<T> None<T>() => Opt.s_Option<T>.None;
     private static Res.s_Result<T, string> Ok<T>(T value) => Res.s_Result<T, string>.v_Ok.ctor(value);
     private static Res.s_Result<T, string> Err<T>(string error) => Res.s_Result<T, string>.v_Err.ctor(error);
 
@@ -38,12 +38,12 @@ public class IterTest
     public void ConsumersLeaveIteratorAdvanced()
     {
         var iter = Range(10);
-        Assert.Equal(3, Assert.IsType<Opt.s_Option<int>.v_Some>(iter.m_Find(x => x == 3).Value).f_0);
-        Assert.Equal(4, Assert.IsType<Opt.s_Option<int>.v_Some>(iter.m_Next().Value).f_0);
+        Assert.Equal(3, iter.m_Find(x => x == 3).m_Unwrap());
+        Assert.Equal(4, iter.m_Next().m_Unwrap());
         Assert.True(iter.m_Any(x => x == 6));
-        Assert.Equal(0u, Assert.IsType<Opt.s_Option<nuint>.v_Some>(iter.m_Position(x => x == 7).Value).f_0);
+        Assert.Equal(0u, iter.m_Position(x => x == 7).m_Unwrap());
         Assert.False(iter.m_All(x => x < 9));
-        Assert.IsType<Opt.s_Option<int>.v_None>(iter.m_Next().Value);
+        Assert.False(iter.m_Next().has);
     }
 
     [Fact]
@@ -61,8 +61,8 @@ public class IterTest
     public void MaxByKeyReturnsLastMax()
     {
         var items = new List<(int key, string name)> { (1, "a"), (3, "b"), (2, "c"), (3, "d") }.m_Iter();
-        Assert.Equal("d", Assert.IsType<Opt.s_Option<(int, string)>.v_Some>(items.m_MaxByKey<(int key, string name), int, I32Ord>(x => x.key).Value).f_0.Item2);
-        Assert.IsType<Opt.s_Option<int>.v_None>(Range(0).m_MaxByKey<int, int, I32Ord>(x => x).Value);
+        Assert.Equal("d", items.m_MaxByKey<(int key, string name), int, I32Ord>(x => x.key).m_Unwrap().Item2);
+        Assert.False(Range(0).m_MaxByKey<int, int, I32Ord>(x => x).has);
     }
 
     [Fact]
@@ -83,9 +83,9 @@ public class IterTest
     public void CollectOption()
     {
         var some = default(CollectOptionVec).m_FromIter(Range(2).m_Map(Some));
-        Assert.Equal(2u, (uint)Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_Some>(some.Value).f_0.m_Len());
+        Assert.Equal(2u, (uint)some.m_Unwrap().m_Len());
         var none = default(CollectOptionVec).m_FromIter(Range(3).m_Map(x => x == 1 ? None<int>() : Some(x)));
-        Assert.IsType<Opt.s_Option<Vec.s_Vec<int>>.v_None>(none.Value);
+        Assert.False(none.has);
     }
 
     [Fact]

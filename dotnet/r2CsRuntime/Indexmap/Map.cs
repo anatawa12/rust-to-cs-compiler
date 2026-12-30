@@ -37,8 +37,8 @@ public static partial class crt_Indexmap
 
             public partial crt_Core.mod_Option.s_Option<nuint> m_Find<P_Q>(P_Q key) =>
                 _table != null && _table.TryGetValue((P_K)(object)key!, out var index)
-                    ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)index)
-                    : crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+                    ? crt_Core.mod_Option.s_Option<nuint>.Some((nuint)index)
+                    : crt_Core.mod_Option.s_Option<nuint>.None;
 
             public partial void m_Insert(P_K key, nuint index) => _table![key] = (int)index;
             public partial void m_Erase(P_K key) => _table!.Remove(key);

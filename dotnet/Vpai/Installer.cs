@@ -73,8 +73,8 @@ namespace Anatawa12.VpmPackageAutoInstaller
         public async RustTask<bool> Install(VpaiConfig config, string? editorUnityVersion)
         {
             var editor = editorUnityVersion == null
-                ? crt_Core.mod_Option.s_Option<string>.v_None.instance
-                : crt_Core.mod_Option.s_Option<string>.v_Some.ctor(editorUnityVersion);
+                ? crt_Core.mod_Option.s_Option<string>.None
+                : crt_Core.mod_Option.s_Option<string>.Some(editorUnityVersion);
             return await crt_Vpai.m_Install<IHttpClient, IInstallerUi, HttpClientWitness, InstallerUiWitness>(
                 config, editor, _envIo, _http, _projectDir, _ui);
         }

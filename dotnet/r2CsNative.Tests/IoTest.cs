@@ -112,7 +112,7 @@ public sealed class IoTest : IDisposable
         {
             var readDir = await default(IoWitness).m_ReadDir(_io, P("dir"));
             var result = new List<(string, bool, bool, bool)>();
-            while ((await readDir.m_TryNext()).Value is crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Io.mod_Tokio.s_DirEntry>.v_Some { f_0: var entry })
+            while ((await readDir.m_TryNext()) is { has: true, f_0: var entry })
             {
                 var fileType = await entry.m_FileType();
                 result.Add((entry.m_FileName(), fileType.m_IsFile(), fileType.m_IsDir(), (await entry.m_Metadata()).m_IsDir()));

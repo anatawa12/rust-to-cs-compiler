@@ -19,8 +19,8 @@ public class DeriveTest
         where W : struct, crt_Core.mod_Cmp.t_PartialEq<T, T> =>
         default(Option.Impl_Core_Cmp_PartialEq_for_Option_T<T, W>).m_Eq(a, b);
 
-    private static Option.s_Option<T> Some<T>(T value) => Option.s_Option<T>.v_Some.ctor(value);
-    private static Option.s_Option<T> None<T>() => Option.s_Option<T>.v_None.instance;
+    private static Option.s_Option<T> Some<T>(T value) => Option.s_Option<T>.Some(value);
+    private static Option.s_Option<T> None<T>() => Option.s_Option<T>.None;
 
     private static ulong HashOf<T, W>(T value) where W : struct, crt_Core.mod_Hash.t_Hash<T>
     {
@@ -63,7 +63,7 @@ public class DeriveTest
         Assert.True(OptEq<Vec.s_Vec<Vec.s_Vec<uint>>,
             Vec.mod_PartialEq.Impl_Core_Cmp_PartialEq_Vec_U_for_Vec_T<Vec.s_Vec<uint>, Vec.s_Vec<uint>,
                 Vec.mod_PartialEq.Impl_Core_Cmp_PartialEq_Vec_U_for_Vec_T<uint, uint, EqU32>>>(cloned, original));
-        var clonedInner = Assert.IsType<Option.s_Option<Vec.s_Vec<Vec.s_Vec<uint>>>.v_Some>(cloned.Value).f_0;
+        var clonedInner = cloned.m_Unwrap();
         Assert.NotSame(inner, clonedInner);
         Assert.NotSame(inner.m_AsSlice()[0], clonedInner.m_AsSlice()[0]);
     }

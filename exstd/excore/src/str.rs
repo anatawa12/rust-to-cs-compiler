@@ -244,7 +244,7 @@ pub mod methods {
     /// The parts of `s` before `at` and from `at + len`, or `None` for a negative `at`.
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "{_at} < 0 ? crt_Core.mod_Option.s_Option<(string, string)>.v_None.instance : crt_Core.mod_Option.s_Option<(string, string)>.v_Some.ctor(({_s}.Substring(0, {_at}), {_s}.Substring({_at} + {_len})))"
+        r2cs_cs = "{_at} < 0 ? crt_Core.mod_Option.s_Option<(string, string)>.None : crt_Core.mod_Option.s_Option<(string, string)>.Some(({_s}.Substring(0, {_at}), {_s}.Substring({_at} + {_len})))"
     )]
     fn split_once_at(_s: &str, _at: i32, _len: i32) -> Option<(&str, &str)> {
         unimplemented!()
@@ -278,7 +278,7 @@ pub mod methods {
         unimplemented!()
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "crt_Core.mod_Option.s_Option<string>.v_Some.ctor({_s}.Substring({_start}))")]
+    #[cfg_attr(r2cs, r2cs_cs = "crt_Core.mod_Option.s_Option<string>.Some({_s}.Substring({_start}))")]
     fn some_from(_s: &str, _start: i32) -> Option<&str> {
         unimplemented!()
     }

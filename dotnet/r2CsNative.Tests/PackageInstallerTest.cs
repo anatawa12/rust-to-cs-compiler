@@ -94,12 +94,12 @@ public sealed class PackageInstallerTest : IDisposable
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
-    private static crt_Core.mod_Option.s_Option<string> Some(string text) => crt_Core.mod_Option.s_Option<string>.v_Some.ctor(text);
-    private static crt_Core.mod_Option.s_Option<string> None => crt_Core.mod_Option.s_Option<string>.v_None.instance;
+    private static crt_Core.mod_Option.s_Option<string> Some(string text) => crt_Core.mod_Option.s_Option<string>.Some(text);
+    private static crt_Core.mod_Option.s_Option<string> None => crt_Core.mod_Option.s_Option<string>.None;
 
     private s_File? LoadCache(crt_Core.mod_Option.s_Option<string> repoHash) =>
-        Run(() => PackageInstaller.m_TryLoadPackageCache(_envIo, P("pkg.zip"), P("pkg.zip.sha256"), repoHash)).Value is
-            crt_Core.mod_Option.s_Option<s_File>.v_Some { f_0: var file } ? file : null;
+        Run(() => PackageInstaller.m_TryLoadPackageCache(_envIo, P("pkg.zip"), P("pkg.zip.sha256"), repoHash)) is
+            { has: true, f_0: var file } ? file : null;
 
     [Fact]
     public void TryLoadPackageCache()
@@ -153,7 +153,7 @@ public sealed class PackageInstallerTest : IDisposable
         var url = new Uri("https://example.com/pkg.zip");
 
         var (file, hash) = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
+            crt_Core.mod_Option.s_Option<IHttpClient>.Some(http), _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
         Assert.Equal([(url, "Authorization=token")], http.Requests);
         Assert.Equal(SHA256.HashData(content), hash);
         Assert.Equal(0, file.AsStream().Position);
@@ -162,10 +162,10 @@ public sealed class PackageInstallerTest : IDisposable
         Assert.Equal($"{Hex(hash)} pkg.zip\n", File.ReadAllText(Full("pkg.zip.sha256")));
 
         // the downloaded file is then a valid cache
-        LoadCache(crt_Core.mod_Option.s_Option<string>.v_Some.ctor(Hex(hash)))!.Dispose();
+        LoadCache(crt_Core.mod_Option.s_Option<string>.Some(Hex(hash)))!.Dispose();
 
         var offline = NetHttpClientTest.Thrown(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_None.instance, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
+            crt_Core.mod_Option.s_Option<IHttpClient>.None, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
         Assert.True(IoError.Kind(offline) == s_ErrorKind.v_NotFound.instance);
     }
 }

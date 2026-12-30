@@ -9,7 +9,7 @@ namespace r2CsRuntime.Tests;
 public class HashMapTest
 {
     private static T? Unwrap<T>(crt_Core.mod_Option.s_Option<T> option) where T : struct =>
-        option.Value is crt_Core.mod_Option.s_Option<T>.v_Some some ? some.f_0 : null;
+        option is { has: true } some ? some.f_0 : null;
 
     private static List<T> Enumerate<T>(IEnumerator<T> e)
     {

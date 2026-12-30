@@ -32,14 +32,14 @@ public static partial class crt_Std
                     // in original code m_Take takes &mut self
                     if (_initialized)
                     {
-                        var result = crt_Core.mod_Option.s_Option<T>.v_Some.ctor(_value!);
+                        var result = crt_Core.mod_Option.s_Option<T>.Some(_value!);
                         _initialized = false;
                         _value = default;
                         return result;
                     }
                     else
                     {
-                        return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+                        return crt_Core.mod_Option.s_Option<T>.None;
                     }
                     // ReSharper restore InconsistentlySynchronizedField
                 }

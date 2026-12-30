@@ -31,8 +31,8 @@ public sealed class NetHttpClientTest : IDisposable
     }
 
     private static crt_Core.mod_Option.s_Option<string> Etag(string? etag) => etag == null
-        ? crt_Core.mod_Option.s_Option<string>.v_None.instance
-        : crt_Core.mod_Option.s_Option<string>.v_Some.ctor(etag);
+        ? crt_Core.mod_Option.s_Option<string>.None
+        : crt_Core.mod_Option.s_Option<string>.Some(etag);
 
     // the io error that the task throws
     internal static Exception Thrown<T>(Func<RustTask<T>> body)
@@ -109,20 +109,20 @@ public sealed class NetHttpClientTest : IDisposable
 
         // no cached etag: the content and the new etag
         var first = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag(null)));
-        var (body, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(first.Value).f_0;
+        var (body, etag) = first.m_Unwrap();
         Assert.Equal("{}", ReadAll(body));
-        Assert.Equal("\"v1\"", Assert.IsType<crt_Core.mod_Option.s_Option<string>.v_Some>(etag.Value).f_0);
+        Assert.Equal("\"v1\"", etag.m_Unwrap());
         Assert.Null(_server.Requests[0].Headers["If-None-Match"]);
 
         // the cached etag matches: 304, None
         var second = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(("Authorization", "token")), Etag("\"v1\"")));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_None>(second.Value);
+        Assert.False(second.has);
         Assert.Equal("\"v1\"", _server.Requests[1].Headers["If-None-Match"]);
         Assert.Equal("token", _server.Requests[1].Headers["Authorization"]);
 
         // an old etag: the content
         var third = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag("\"v0\"")));
-        Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(third.Value);
+        Assert.True(third.has);
     }
 
     [Fact]
@@ -130,8 +130,8 @@ public sealed class NetHttpClientTest : IDisposable
     {
         _server.Route("/vpm.json", LocalHttpServer.Response.Ok("{}"));
         var result = Run(() => _http.m_GetWithEtag(_server.Url("vpm.json"), H(), Etag(null)));
-        var (_, etag) = Assert.IsType<crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_Some>(result.Value).f_0;
-        Assert.IsType<crt_Core.mod_Option.s_Option<string>.v_None>(etag.Value);
+        var (_, etag) = result.m_Unwrap();
+        Assert.False(etag.has);
     }
 
     [Fact]

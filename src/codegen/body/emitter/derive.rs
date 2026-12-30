@@ -111,7 +111,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let binds = fields.iter().enumerate().map(|(fi, (field, ..))| {
                         format!("{}: var d_{prefix}{vi}_{fi}", self.field_name(field))
                     });
-                    format!("{cs_name}{{{}}}", binds.collect::<Vec<_>>().join(", "))
+                    let constructable = Constructable::new(def, ty_args.clone());
+                    let binds = binds.map(Code::from).collect();
+                    self.cg.constructable_pattern_cs(&constructable, binds, true).finish()
                 };
                 VariantFields {
                     def,
@@ -168,7 +170,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             }
                         })
                         .collect::<Vec<_>>();
-                    let construct = self.construct_code(v, values);
+                    let construct = self.construct_code(v, &ty_args, values);
                     match &v.self_pat {
                         Some(pat) => {
                             out.wln(code!("if (", this, " is ", pat, ") return ", construct, ";"))
@@ -270,13 +272,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             panic!("partial_cmp returns non-enum")
                         };
                         let some = self.variant_by_name(option, "Some");
-                        let some = self.constructable_name_cs(&Constructable::new(
+                        let some = self.cg.constructor_cs(&Constructable::new(
                             some.into(),
                             vec![ordering_ty.clone()],
                         ));
                         (
                             ordering_ty,
-                            Box::new(move |c| code!(some.as_str(), ".ctor(", c, ")")),
+                            Box::new(move |c| code!(some.as_str(), "(", c, ")")),
                         )
                     } else {
                         (ret_ty, Box::new(|c| c))
@@ -286,10 +288,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 };
                 let ordering_value = |name: &str| {
                     let v = self.variant_by_name(ordering, name);
-                    fcode!(
-                        "{}.instance",
-                        self.constructable_name_cs(&Constructable::new(v.into(), vec![]))
-                    )
+                    fcode!("{}", self.cg.unit_value_cs(&Constructable::new(v.into(), vec![])))
                 };
                 let is_equal: &str = if kind == DeriveKind::PartialOrd {
                     "d_c.m_IsSomeAnd(d_x => d_x.m_IsEq())"
@@ -301,7 +300,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let index_of = |target: &str| {
                         let mut code = String::new();
                         for (vi, v) in variants.iter().enumerate().take(variants.len() - 1) {
-                            code += &format!("{target} is {}{{}} ? {vi} : ", v.cs_name);
+                            let constructable = Constructable::new(v.def, ty_args.clone());
+                            let pat = self.cg.constructable_pattern_cs(&constructable, vec![], true).finish();
+                            code += &format!("{target} is {pat} ? {vi} : ");
                         }
                         code += &format!("{}", variants.len() - 1);
                         code
@@ -365,7 +366,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     .iter()
                     .map(|(_, ty, _, _)| call(ty, vec![]))
                     .collect::<Vec<_>>();
-                out.wln(code!("return ", self.construct_code(variant, values), ";"));
+                out.wln(code!("return ", self.construct_code(variant, &ty_args, values), ";"));
             }
             DeriveKind::Debug => {
                 let f = param_name(0);
@@ -438,11 +439,19 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         true
     }
 
-    fn construct_code(&self, v: &VariantFields<'db>, values: Vec<Code>) -> Code {
+    fn construct_code(
+        &self,
+        v: &VariantFields<'db>,
+        ty_args: &[Type<'db>],
+        values: Vec<Code>,
+    ) -> Code {
         let name = v.cs_name.as_str();
+        let constructable = || Constructable::new(v.def, ty_args.to_vec());
         match v.def.kind(self.db) {
-            StructKind::Unit => code!(name, ".instance"),
-            StructKind::Tuple => code!(name, ".ctor(", join(values, ", "), ")"),
+            StructKind::Unit => code!(self.cg.unit_value_cs(&constructable())),
+            StructKind::Tuple => {
+                code!(self.cg.constructor_cs(&constructable()), "(", join(values, ", "), ")")
+            }
             StructKind::Record => {
                 let inits =
                     v.fields.iter().zip(values).map(|((field, ..), value)| {

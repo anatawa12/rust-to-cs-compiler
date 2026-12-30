@@ -103,7 +103,7 @@ public static partial class crt_Alloc
                 public struct ErrorWitness : crt_Core.mod_Error.t_Error<string>
                 {
                     public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Source(string self) =>
-                        crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.v_None.instance;
+                        crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.None;
                     public string m_Description(string self) => "description() is deprecated; use Display";
                     public crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error> m_Cause(string self) => m_Source(self);
                 }

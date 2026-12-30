@@ -230,10 +230,10 @@ public static partial class crt_Alloc
             
             public crt_Core.mod_Option.s_Option<P_T> m_Pop()
             {
-                if (m_IsEmpty()) return crt_Core.mod_Option.s_Option<P_T>.v_None.instance;
+                if (m_IsEmpty()) return crt_Core.mod_Option.s_Option<P_T>.None;
                 var value = body[length - 1];
                 length -= 1;
-                return crt_Core.mod_Option.s_Option<P_T>.v_Some.ctor(value);
+                return crt_Core.mod_Option.s_Option<P_T>.Some(value);
             }
 
             // slice functions

@@ -208,7 +208,7 @@ public static partial class crt_FuturesUtil
                     {
                         var line = _stream.ReadLine();
                         if (line.Length == 0)
-                            return RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.v_None.instance);
+                            return RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.None);
                         return Some(crt_Core.mod_Result.s_Result<string, Exception>.v_Ok.ctor(
                             WithoutNewline(FuturesIoExt.Utf8OrInvalidData(line))));
                     }
@@ -220,7 +220,7 @@ public static partial class crt_FuturesUtil
 
                 private static RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>> Some(
                     crt_Core.mod_Result.s_Result<string, Exception> line) =>
-                    RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.v_Some.ctor(line));
+                    RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<string, Exception>>.Some(line));
 
                 private static string WithoutNewline(string line) =>
                     line.EndsWith("\r\n", StringComparison.Ordinal) ? line.Substring(0, line.Length - 2)

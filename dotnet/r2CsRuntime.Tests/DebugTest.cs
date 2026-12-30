@@ -63,9 +63,9 @@ public class DebugTest
 
         Assert.Equal("Some([1])", Debug<crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>,
             crt_Core.mod_Option.Impl_Core_Fmt_Debug_for_Option_T<crt_Alloc.mod_Vec.s_Vec<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>>(
-            crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>.v_Some.ctor(NewVec(1))));
+            crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>.Some(NewVec(1))));
         Assert.Equal("None", Debug<crt_Core.mod_Option.s_Option<int>, crt_Core.mod_Option.Impl_Core_Fmt_Debug_for_Option_T<int, I32Debug>>(
-            crt_Core.mod_Option.s_Option<int>.v_None.instance));
+            crt_Core.mod_Option.s_Option<int>.None));
     }
 
     [Fact]

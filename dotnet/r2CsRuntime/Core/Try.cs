@@ -56,7 +56,7 @@ public static class TryHelper
 
     public static bool Unwrap<T>(crt_Core.mod_Option.s_Option<T> option, out T val)
     {
-        if (option is crt_Core.mod_Option.s_Option<T>.v_Some some)
+        if (option is { has: true } some)
         {
             val = some.f_0;
             return true;

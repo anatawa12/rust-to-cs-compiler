@@ -78,7 +78,7 @@ public sealed class VpmFlow : IDisposable
     {
         var settings = Run(() => Settings.m_Load(EnvIo));
         Run(() => Environment.m_AddRemoteRepo<IHttpClient, HttpClientWitness>(settings, url,
-            crt_Core.mod_Option.s_Option<string>.v_None.instance, H(headers), EnvIo, Http));
+            crt_Core.mod_Option.s_Option<string>.None, H(headers), EnvIo, Http));
         Run(() => settings.m_Save(EnvIo));
     }
 
@@ -87,7 +87,7 @@ public sealed class VpmFlow : IDisposable
     {
         var settings = Run(() => Settings.m_Load(EnvIo));
         var collection = Run(() => PackageCollection.m_Load<IHttpClient, HttpClientWitness>(settings, EnvIo,
-            crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http)));
+            crt_Core.mod_Option.s_Option<IHttpClient>.Some(Http)));
         settings.m_UpdateId(collection);
         var removed = settings.m_RemoveIdDuplication();
         Run(() => collection.m_RemoveRepositories(removed.m_AsSlice(), EnvIo));
@@ -98,14 +98,14 @@ public sealed class VpmFlow : IDisposable
     public UnityProject LoadProject() => Run(() => UnityProject.m_Load(DefaultProjectIo.m_New(P(Project))));
 
     public PackageInstaller Installer() =>
-        PackageInstaller.m_New<HttpClientWitness>(EnvIo, crt_Core.mod_Option.s_Option<IHttpClient>.v_Some.ctor(Http));
+        PackageInstaller.m_New<HttpClientWitness>(EnvIo, crt_Core.mod_Option.s_Option<IHttpClient>.Some(Http));
 
     public static PackageInfo Find(PackageCollection collection, string name, string? version = null)
     {
         var selector = version == null
-            ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.v_None.instance, false)
+            ? VersionSelector.m_LatestFor(crt_Core.mod_Option.s_Option<crt_VrcGetVpm.mod_Version.mod_UnityVersion.s_UnityVersion>.None, false)
             : VersionSelector.m_SpecificVersion(default(crt_VrcGetVpm.mod_Version.mod_Version_.Impl_Core_Str_Traits_FromStr_for_Version).m_FromStr(version));
-        return default(CollectionWitness).m_FindPackageByName(collection, name, selector).Value is crt_Core.mod_Option.s_Option<PackageInfo>.v_Some some
+        return default(CollectionWitness).m_FindPackageByName(collection, name, selector) is { has: true } some
             ? some.f_0
             : throw new Exception($"package not found: {name}");
     }
@@ -175,8 +175,8 @@ public sealed class RecordingHttpClient(IHttpClient inner) : IHttpClient
         Uri url, Headers headers, crt_Core.mod_Option.s_Option<string> etag)
     {
         var result = await inner.m_GetWithEtag(url, headers, etag);
-        var notModified = result.Value is crt_Core.mod_Option.s_Option<(NetworkBody, crt_Core.mod_Option.s_Option<string>)>.v_None;
-        Record(new Request(url, etag.Value is crt_Core.mod_Option.s_Option<string>.v_Some some ? some.f_0 : null, notModified));
+        var notModified = result is { has: false };
+        Record(new Request(url, etag is { has: true } some ? some.f_0 : null, notModified));
         return result;
     }
 }

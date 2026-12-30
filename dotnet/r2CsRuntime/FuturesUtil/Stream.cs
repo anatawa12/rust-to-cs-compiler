@@ -14,11 +14,11 @@ public static partial class StreamExt
 
         public crt_FuturesCore.mod_Stream.t_Stream<T> m_Filter(Func<T, RustTask<bool>> f) =>
             new FilterMapStream<T, T>(self, async item =>
-                await f(item) ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(item) : crt_Core.mod_Option.s_Option<T>.v_None.instance);
+                await f(item) ? crt_Core.mod_Option.s_Option<T>.Some(item) : crt_Core.mod_Option.s_Option<T>.None);
 
         public crt_FuturesCore.mod_Stream.t_Stream<U> m_Map<U>(Func<T, U> f) =>
             new FilterMapStream<T, U>(self, item =>
-                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<U>.v_Some.ctor(f(item))));
+                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<U>.Some(f(item))));
     }
 
     // `fn collect<C: Default + Extend<Self::Item>>(self) -> Collect<Self, C>`
@@ -27,7 +27,7 @@ public static partial class StreamExt
         where W_C_Extend : struct, crt_Core.mod_Iter.mod_Traits.mod_Collect.t_Extend<C, T>
     {
         var collection = default(W_C_Default).m_Default();
-        while ((await self.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item })
+        while ((await self.m_Next()) is { has: true, f_0: var item })
             default(W_C_Extend).m_Extend(collection, Enumerable.Repeat(item, 1).GetEnumerator());
         return collection;
     }
@@ -36,8 +36,8 @@ public static partial class StreamExt
     {
         public async RustTask<crt_Core.mod_Option.s_Option<T>> m_TryNext() =>
             TryHelper.Unwrap(await self.m_Next(), out var item)
-                ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(TryHelper.OrThrow(item))
-                : crt_Core.mod_Option.s_Option<T>.v_None.instance;
+                ? crt_Core.mod_Option.s_Option<T>.Some(TryHelper.OrThrow(item))
+                : crt_Core.mod_Option.s_Option<T>.None;
 
         // errors pass through
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_TryFilterMap<U>(
@@ -46,24 +46,24 @@ public static partial class StreamExt
             {
                 crt_Core.mod_Result.s_Result<T, E>.v_Ok { f_0: var value } => (await f(value)).Value switch
                 {
-                    crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>.v_Ok { f_0: var mapped } => mapped.Value switch
+                    crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>.v_Ok { f_0: var mapped } => mapped switch
                     {
-                        crt_Core.mod_Option.s_Option<U>.v_Some { f_0: var u } =>
-                            crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Ok.ctor(u)),
-                        _ => crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_None.instance,
+                        { has: true, f_0: var u } =>
+                            crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.Some(crt_Core.mod_Result.s_Result<U, E>.v_Ok.ctor(u)),
+                        _ => crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.None,
                     },
                     crt_Core.mod_Result.s_Result<crt_Core.mod_Option.s_Option<U>, E>.v_Err { f_0: var error } =>
-                        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
+                        crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.Some(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
                     _ => throw new InvalidOperationException(),
                 },
                 crt_Core.mod_Result.s_Result<T, E>.v_Err { f_0: var error } =>
-                    crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
+                    crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.Some(crt_Core.mod_Result.s_Result<U, E>.v_Err.ctor(error)),
                 _ => throw new InvalidOperationException(),
             });
 
         public crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<U, E>> m_MapOk<U>(Func<T, U> f) =>
             new FilterMapStream<crt_Core.mod_Result.s_Result<T, E>, crt_Core.mod_Result.s_Result<U, E>>(self, item =>
-                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.v_Some.ctor(item.m_Map(f))));
+                crt_Core.mod_Future.mod_Ready.m_Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<U, E>>.Some(item.m_Map(f))));
     }
 
     // Runs f for the items concurrently, at most limit at once (None or 0: no limit), while reading
@@ -75,7 +75,7 @@ public static partial class StreamExt
         where W_Limit_Into : struct, crt_Core.mod_Convert.t_Into<P_Limit, crt_Core.mod_Option.s_Option<nuint>>
     {
         var limit = default(W_Limit_Into).m_Into(l_limit_0);
-        var max = limit.Value is crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
+        var max = limit is { has: true, f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
         var set = new TaskSet();
         RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<T, E>>>? next = null;
         var exhausted = false;
@@ -122,12 +122,12 @@ public static partial class StreamExt
     {
         public async RustTask<crt_Core.mod_Option.s_Option<U>> m_Next()
         {
-            while ((await inner.m_Next()).Value is crt_Core.mod_Option.s_Option<T>.v_Some { f_0: var item })
+            while ((await inner.m_Next()) is { has: true, f_0: var item })
             {
                 var mapped = await f(item);
-                if (mapped.Value is crt_Core.mod_Option.s_Option<U>.v_Some) return mapped;
+                if (mapped is { has: true }) return mapped;
             }
-            return crt_Core.mod_Option.s_Option<U>.v_None.instance;
+            return crt_Core.mod_Option.s_Option<U>.None;
         }
     }
 }
@@ -173,8 +173,8 @@ public static partial class crt_FuturesUtil
                 {
                     foreach (var future in _pushed) _set.Add(future);
                     _pushed.Clear();
-                    if (await _set.NextCompleted() is not { } completed) return crt_Core.mod_Option.s_Option<P_T>.v_None.instance;
-                    return crt_Core.mod_Option.s_Option<P_T>.v_Some.ctor(await (P_Fut)completed);
+                    if (await _set.NextCompleted() is not { } completed) return crt_Core.mod_Option.s_Option<P_T>.None;
+                    return crt_Core.mod_Option.s_Option<P_T>.Some(await (P_Fut)completed);
                 }
             }
         }

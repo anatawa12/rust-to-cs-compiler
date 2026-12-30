@@ -41,11 +41,11 @@ public static class IteratorExt
             : throw new NotSupportedException($"len of {self.GetType()}");
 
         public (nuint, crt_Core.mod_Option.s_Option<nuint>) m_SizeHint() =>
-            (0, crt_Core.mod_Option.s_Option<nuint>.v_None.instance);
+            (0, crt_Core.mod_Option.s_Option<nuint>.None);
 
         public crt_Core.mod_Option.s_Option<T> m_Next() => self.MoveNext()
-            ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(self.Current)
-            : crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            ? crt_Core.mod_Option.s_Option<T>.Some(self.Current)
+            : crt_Core.mod_Option.s_Option<T>.None;
 
         // the iterator itself, as an `IEnumerator` is a reference, but not disposed by the adapters
         // and loops that consume it
@@ -120,12 +120,12 @@ public static class IteratorExt
             var acc = init;
             while (self.MoveNext())
             {
-                if (f(acc, self.Current) is crt_Core.mod_Option.s_Option<B>.v_Some { f_0: var next })
+                if (f(acc, self.Current) is { has: true, f_0: var next })
                     acc = next;
                 else
-                    return crt_Core.mod_Option.s_Option<B>.v_None.instance;
+                    return crt_Core.mod_Option.s_Option<B>.None;
             }
-            return crt_Core.mod_Option.s_Option<B>.v_Some.ctor(acc);
+            return crt_Core.mod_Option.s_Option<B>.Some(acc);
         }
 
         public crt_Core.mod_Result.s_Result<B, E> m_TryFold<B, E>(B init, Func<B, T, crt_Core.mod_Result.s_Result<B, E>> f)
@@ -169,18 +169,18 @@ public static class IteratorExt
         public crt_Core.mod_Option.s_Option<R> m_FindMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> f)
         {
             while (self.MoveNext())
-                if (f(self.Current) is crt_Core.mod_Option.s_Option<R>.v_Some some) return some;
-            return crt_Core.mod_Option.s_Option<R>.v_None.instance;
+                if (f(self.Current) is { has: true } some) return some;
+            return crt_Core.mod_Option.s_Option<R>.None;
         }
 
         // the last of the greatest, as Rust's `max_by`
         public crt_Core.mod_Option.s_Option<T> m_MaxBy(Func<T, T, crt_Core.mod_Cmp.s_Ordering> compare)
         {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.None;
             var max = self.Current;
             while (self.MoveNext())
                 if (compare(max, self.Current) is not crt_Core.mod_Cmp.s_Ordering.v_Greater) max = self.Current;
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(max);
+            return crt_Core.mod_Option.s_Option<T>.Some(max);
         }
 
         public IEnumerator<T> m_Filter(Func<T, bool> filter) =>
@@ -211,8 +211,8 @@ public static class IteratorExt
         {
             while (self.MoveNext())
                 if (predicate(self.Current))
-                    return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(self.Current);
-            return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+                    return crt_Core.mod_Option.s_Option<T>.Some(self.Current);
+            return crt_Core.mod_Option.s_Option<T>.None;
         }
 
         public crt_Core.mod_Option.s_Option<nuint> m_Position(Func<T, bool> predicate)
@@ -221,10 +221,10 @@ public static class IteratorExt
             while (self.MoveNext())
             {
                 if (predicate(self.Current))
-                    return crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(index);
+                    return crt_Core.mod_Option.s_Option<nuint>.Some(index);
                 index++;
             }
-            return crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+            return crt_Core.mod_Option.s_Option<nuint>.None;
         }
 
         public bool m_Any(Func<T, bool> predicate)
@@ -245,19 +245,19 @@ public static class IteratorExt
 
         public crt_Core.mod_Option.s_Option<T> m_Last()
         {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.None;
             var value = self.Current;
             while (self.MoveNext()) value = self.Current;
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(value);
+            return crt_Core.mod_Option.s_Option<T>.Some(value);
         }
 
         public crt_Core.mod_Option.s_Option<T> m_Reduce(Func<T, T, T> reducer)
         {
-            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.None;
             var cursor = self.Current;
             while (self.MoveNext())
                 cursor = reducer(cursor, self.Current);
-            return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(cursor);
+            return crt_Core.mod_Option.s_Option<T>.Some(cursor);
         }
     }
 
@@ -298,7 +298,7 @@ public static class IteratorWitnessExt
         this IEnumerator<T> self, Func<T, B> keySelector)
         where W_B_Ord : struct, crt_Core.mod_Cmp.t_Ord<B>, crt_Core.mod_Cmp.t_Eq<B>, crt_Core.mod_Cmp.t_PartialOrd<B, B>, crt_Core.mod_Cmp.t_PartialEq<B, B>
     {
-        if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.v_None.instance;
+        if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.None;
         var best = self.Current;
         var bestKey = keySelector(best);
         while (self.MoveNext())
@@ -310,7 +310,7 @@ public static class IteratorWitnessExt
                 bestKey = key;
             }
         }
-        return crt_Core.mod_Option.s_Option<T>.v_Some.ctor(best);
+        return crt_Core.mod_Option.s_Option<T>.Some(best);
     }
 }
 
@@ -548,8 +548,8 @@ public sealed class SliceIter<T> : IEnumerator<T>
     }
 
     public crt_Core.mod_Option.s_Option<T> NextBack() => _front < _back
-        ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(_array[--_back])
-        : crt_Core.mod_Option.s_Option<T>.v_None.instance;
+        ? crt_Core.mod_Option.s_Option<T>.Some(_array[--_back])
+        : crt_Core.mod_Option.s_Option<T>.None;
 
     public T Current => _current;
     object? System.Collections.IEnumerator.Current => _current;
@@ -595,12 +595,12 @@ public static class IterHelper
     {
         crt_Core.mod_Option.s_Option<A>? last = null;
         var collected = fromIter(Enumerable
-            .TakeWhile(new Once<crt_Core.mod_Option.s_Option<A>>(iterator), x => (last = x) is crt_Core.mod_Option.s_Option<A>.v_Some)
-            .Select(x => ((crt_Core.mod_Option.s_Option<A>.v_Some)x.Value!).f_0)
+            .TakeWhile(new Once<crt_Core.mod_Option.s_Option<A>>(iterator), x => (last = x) is { has: true })
+            .Select(x => x.f_0)
             .GetEnumerator());
-        return last is crt_Core.mod_Option.s_Option<A>.v_None
-            ? crt_Core.mod_Option.s_Option<C>.v_None.instance
-            : crt_Core.mod_Option.s_Option<C>.v_Some.ctor(collected);
+        return last is { has: false }
+            ? crt_Core.mod_Option.s_Option<C>.None
+            : crt_Core.mod_Option.s_Option<C>.Some(collected);
     }
 }
 

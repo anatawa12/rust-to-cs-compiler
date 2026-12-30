@@ -10,7 +10,7 @@ public class MemTest
     private class Holder
     {
         public Vec f_vec = Vec.m_New();
-        public Option f_opt = Option.v_None.instance;
+        public Option f_opt = Option.None;
     }
 
     [Fact]
@@ -42,20 +42,20 @@ public class MemTest
     {
         // `*r = v` is `r.set(v)`: it must not change other places holding None
         var holder = new Holder();
-        var other = Option.v_None.instance;
-        holder.f_opt.set(Option.v_Some.ctor(3));
+        var other = Option.None;
+        holder.f_opt.set(Option.Some(3));
         Assert.True(holder.f_opt.m_IsSome());
         Assert.True(other.m_IsNone());
-        Assert.True(Option.v_None.instance.m_IsNone());
+        Assert.True(Option.None.m_IsNone());
     }
 
     [Fact]
     public void OptionTake()
     {
-        var opt = Option.v_Some.ctor(5);
+        var opt = Option.Some(5);
         var taken = opt.m_Take();
         Assert.True(opt.m_IsNone());
-        Assert.True(taken.Value is Option.v_Some { f_0: 5 });
+        Assert.True(taken is { has: true, f_0: 5 });
         Assert.True(opt.m_Take().m_IsNone());
     }
 }

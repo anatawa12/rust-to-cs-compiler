@@ -21,7 +21,7 @@ public static class SbyteArithExt
     public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedAdd(this sbyte a, sbyte b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some(r);
     }
     public static sbyte m_SaturatingAdd(this sbyte a, sbyte b)
     {
@@ -37,7 +37,7 @@ public static class SbyteArithExt
     public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedSub(this sbyte a, sbyte b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some(r);
     }
     public static sbyte m_SaturatingSub(this sbyte a, sbyte b)
     {
@@ -53,7 +53,7 @@ public static class SbyteArithExt
     public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedMul(this sbyte a, sbyte b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some(r);
     }
     public static sbyte m_SaturatingMul(this sbyte a, sbyte b)
     {
@@ -62,11 +62,11 @@ public static class SbyteArithExt
     }
     public static sbyte m_WrappingNeg(this sbyte a) => unchecked((sbyte)(0 - a));
     public static sbyte m_WrappingAbs(this sbyte a) => a < 0 ? a.m_WrappingNeg() : a;
-    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedNeg(this sbyte a) => a == sbyte.MinValue ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor((sbyte)(0 - a));
+    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedNeg(this sbyte a) => a == sbyte.MinValue ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some((sbyte)(0 - a));
     public static sbyte m_WrappingDiv(this sbyte a, sbyte b) => b == -1 ? a.m_WrappingNeg() : (sbyte)(a / b);
-    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedDiv(this sbyte a, sbyte b) => b == 0 || (b == -1 && a == sbyte.MinValue) ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor((sbyte)(a / b));
+    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedDiv(this sbyte a, sbyte b) => b == 0 || (b == -1 && a == sbyte.MinValue) ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some((sbyte)(a / b));
     public static sbyte m_WrappingRem(this sbyte a, sbyte b) => b == -1 ? (sbyte)0 : (sbyte)(a % b);
-    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedRem(this sbyte a, sbyte b) => b == 0 || (b == -1 && a == sbyte.MinValue) ? crt_Core.mod_Option.s_Option<sbyte>.v_None.instance : crt_Core.mod_Option.s_Option<sbyte>.v_Some.ctor((sbyte)(a % b));
+    public static crt_Core.mod_Option.s_Option<sbyte> m_CheckedRem(this sbyte a, sbyte b) => b == 0 || (b == -1 && a == sbyte.MinValue) ? crt_Core.mod_Option.s_Option<sbyte>.None : crt_Core.mod_Option.s_Option<sbyte>.Some((sbyte)(a % b));
 
     extension(sbyte)
     {
@@ -86,7 +86,7 @@ public static class ByteArithExt
     public static crt_Core.mod_Option.s_Option<byte> m_CheckedAdd(this byte a, byte b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<byte>.v_None.instance : crt_Core.mod_Option.s_Option<byte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<byte>.None : crt_Core.mod_Option.s_Option<byte>.Some(r);
     }
     public static byte m_SaturatingAdd(this byte a, byte b)
     {
@@ -102,7 +102,7 @@ public static class ByteArithExt
     public static crt_Core.mod_Option.s_Option<byte> m_CheckedSub(this byte a, byte b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<byte>.v_None.instance : crt_Core.mod_Option.s_Option<byte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<byte>.None : crt_Core.mod_Option.s_Option<byte>.Some(r);
     }
     public static byte m_SaturatingSub(this byte a, byte b)
     {
@@ -118,7 +118,7 @@ public static class ByteArithExt
     public static crt_Core.mod_Option.s_Option<byte> m_CheckedMul(this byte a, byte b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<byte>.v_None.instance : crt_Core.mod_Option.s_Option<byte>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<byte>.None : crt_Core.mod_Option.s_Option<byte>.Some(r);
     }
     public static byte m_SaturatingMul(this byte a, byte b)
     {
@@ -126,11 +126,11 @@ public static class ByteArithExt
         return o ? byte.MaxValue : r;
     }
     public static byte m_WrappingNeg(this byte a) => unchecked((byte)((byte)0 - a));
-    public static crt_Core.mod_Option.s_Option<byte> m_CheckedNeg(this byte a) => a == 0 ? crt_Core.mod_Option.s_Option<byte>.v_Some.ctor(a) : crt_Core.mod_Option.s_Option<byte>.v_None.instance;
+    public static crt_Core.mod_Option.s_Option<byte> m_CheckedNeg(this byte a) => a == 0 ? crt_Core.mod_Option.s_Option<byte>.Some(a) : crt_Core.mod_Option.s_Option<byte>.None;
     public static byte m_WrappingDiv(this byte a, byte b) => (byte)(a / b);
-    public static crt_Core.mod_Option.s_Option<byte> m_CheckedDiv(this byte a, byte b) => b == 0 ? crt_Core.mod_Option.s_Option<byte>.v_None.instance : crt_Core.mod_Option.s_Option<byte>.v_Some.ctor((byte)(a / b));
+    public static crt_Core.mod_Option.s_Option<byte> m_CheckedDiv(this byte a, byte b) => b == 0 ? crt_Core.mod_Option.s_Option<byte>.None : crt_Core.mod_Option.s_Option<byte>.Some((byte)(a / b));
     public static byte m_WrappingRem(this byte a, byte b) => (byte)(a % b);
-    public static crt_Core.mod_Option.s_Option<byte> m_CheckedRem(this byte a, byte b) => b == 0 ? crt_Core.mod_Option.s_Option<byte>.v_None.instance : crt_Core.mod_Option.s_Option<byte>.v_Some.ctor((byte)(a % b));
+    public static crt_Core.mod_Option.s_Option<byte> m_CheckedRem(this byte a, byte b) => b == 0 ? crt_Core.mod_Option.s_Option<byte>.None : crt_Core.mod_Option.s_Option<byte>.Some((byte)(a % b));
 
     extension(byte)
     {
@@ -150,7 +150,7 @@ public static class ShortArithExt
     public static crt_Core.mod_Option.s_Option<short> m_CheckedAdd(this short a, short b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some(r);
     }
     public static short m_SaturatingAdd(this short a, short b)
     {
@@ -166,7 +166,7 @@ public static class ShortArithExt
     public static crt_Core.mod_Option.s_Option<short> m_CheckedSub(this short a, short b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some(r);
     }
     public static short m_SaturatingSub(this short a, short b)
     {
@@ -182,7 +182,7 @@ public static class ShortArithExt
     public static crt_Core.mod_Option.s_Option<short> m_CheckedMul(this short a, short b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some(r);
     }
     public static short m_SaturatingMul(this short a, short b)
     {
@@ -191,11 +191,11 @@ public static class ShortArithExt
     }
     public static short m_WrappingNeg(this short a) => unchecked((short)(0 - a));
     public static short m_WrappingAbs(this short a) => a < 0 ? a.m_WrappingNeg() : a;
-    public static crt_Core.mod_Option.s_Option<short> m_CheckedNeg(this short a) => a == short.MinValue ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor((short)(0 - a));
+    public static crt_Core.mod_Option.s_Option<short> m_CheckedNeg(this short a) => a == short.MinValue ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some((short)(0 - a));
     public static short m_WrappingDiv(this short a, short b) => b == -1 ? a.m_WrappingNeg() : (short)(a / b);
-    public static crt_Core.mod_Option.s_Option<short> m_CheckedDiv(this short a, short b) => b == 0 || (b == -1 && a == short.MinValue) ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor((short)(a / b));
+    public static crt_Core.mod_Option.s_Option<short> m_CheckedDiv(this short a, short b) => b == 0 || (b == -1 && a == short.MinValue) ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some((short)(a / b));
     public static short m_WrappingRem(this short a, short b) => b == -1 ? (short)0 : (short)(a % b);
-    public static crt_Core.mod_Option.s_Option<short> m_CheckedRem(this short a, short b) => b == 0 || (b == -1 && a == short.MinValue) ? crt_Core.mod_Option.s_Option<short>.v_None.instance : crt_Core.mod_Option.s_Option<short>.v_Some.ctor((short)(a % b));
+    public static crt_Core.mod_Option.s_Option<short> m_CheckedRem(this short a, short b) => b == 0 || (b == -1 && a == short.MinValue) ? crt_Core.mod_Option.s_Option<short>.None : crt_Core.mod_Option.s_Option<short>.Some((short)(a % b));
 
     extension(short)
     {
@@ -215,7 +215,7 @@ public static class UshortArithExt
     public static crt_Core.mod_Option.s_Option<ushort> m_CheckedAdd(this ushort a, ushort b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<ushort>.v_None.instance : crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ushort>.None : crt_Core.mod_Option.s_Option<ushort>.Some(r);
     }
     public static ushort m_SaturatingAdd(this ushort a, ushort b)
     {
@@ -231,7 +231,7 @@ public static class UshortArithExt
     public static crt_Core.mod_Option.s_Option<ushort> m_CheckedSub(this ushort a, ushort b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<ushort>.v_None.instance : crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ushort>.None : crt_Core.mod_Option.s_Option<ushort>.Some(r);
     }
     public static ushort m_SaturatingSub(this ushort a, ushort b)
     {
@@ -247,7 +247,7 @@ public static class UshortArithExt
     public static crt_Core.mod_Option.s_Option<ushort> m_CheckedMul(this ushort a, ushort b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<ushort>.v_None.instance : crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ushort>.None : crt_Core.mod_Option.s_Option<ushort>.Some(r);
     }
     public static ushort m_SaturatingMul(this ushort a, ushort b)
     {
@@ -255,11 +255,11 @@ public static class UshortArithExt
         return o ? ushort.MaxValue : r;
     }
     public static ushort m_WrappingNeg(this ushort a) => unchecked((ushort)((ushort)0 - a));
-    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedNeg(this ushort a) => a == 0 ? crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor(a) : crt_Core.mod_Option.s_Option<ushort>.v_None.instance;
+    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedNeg(this ushort a) => a == 0 ? crt_Core.mod_Option.s_Option<ushort>.Some(a) : crt_Core.mod_Option.s_Option<ushort>.None;
     public static ushort m_WrappingDiv(this ushort a, ushort b) => (ushort)(a / b);
-    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedDiv(this ushort a, ushort b) => b == 0 ? crt_Core.mod_Option.s_Option<ushort>.v_None.instance : crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor((ushort)(a / b));
+    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedDiv(this ushort a, ushort b) => b == 0 ? crt_Core.mod_Option.s_Option<ushort>.None : crt_Core.mod_Option.s_Option<ushort>.Some((ushort)(a / b));
     public static ushort m_WrappingRem(this ushort a, ushort b) => (ushort)(a % b);
-    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedRem(this ushort a, ushort b) => b == 0 ? crt_Core.mod_Option.s_Option<ushort>.v_None.instance : crt_Core.mod_Option.s_Option<ushort>.v_Some.ctor((ushort)(a % b));
+    public static crt_Core.mod_Option.s_Option<ushort> m_CheckedRem(this ushort a, ushort b) => b == 0 ? crt_Core.mod_Option.s_Option<ushort>.None : crt_Core.mod_Option.s_Option<ushort>.Some((ushort)(a % b));
 
     extension(ushort)
     {
@@ -279,7 +279,7 @@ public static class IntArithExt
     public static crt_Core.mod_Option.s_Option<int> m_CheckedAdd(this int a, int b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
     }
     public static int m_SaturatingAdd(this int a, int b)
     {
@@ -295,7 +295,7 @@ public static class IntArithExt
     public static crt_Core.mod_Option.s_Option<int> m_CheckedSub(this int a, int b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
     }
     public static int m_SaturatingSub(this int a, int b)
     {
@@ -311,7 +311,7 @@ public static class IntArithExt
     public static crt_Core.mod_Option.s_Option<int> m_CheckedMul(this int a, int b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
     }
     public static int m_SaturatingMul(this int a, int b)
     {
@@ -320,11 +320,11 @@ public static class IntArithExt
     }
     public static int m_WrappingNeg(this int a) => unchecked((int)(0 - a));
     public static int m_WrappingAbs(this int a) => a < 0 ? a.m_WrappingNeg() : a;
-    public static crt_Core.mod_Option.s_Option<int> m_CheckedNeg(this int a) => a == int.MinValue ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor((int)(0 - a));
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedNeg(this int a) => a == int.MinValue ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some((int)(0 - a));
     public static int m_WrappingDiv(this int a, int b) => b == -1 ? a.m_WrappingNeg() : (int)(a / b);
-    public static crt_Core.mod_Option.s_Option<int> m_CheckedDiv(this int a, int b) => b == 0 || (b == -1 && a == int.MinValue) ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor((int)(a / b));
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedDiv(this int a, int b) => b == 0 || (b == -1 && a == int.MinValue) ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some((int)(a / b));
     public static int m_WrappingRem(this int a, int b) => b == -1 ? (int)0 : (int)(a % b);
-    public static crt_Core.mod_Option.s_Option<int> m_CheckedRem(this int a, int b) => b == 0 || (b == -1 && a == int.MinValue) ? crt_Core.mod_Option.s_Option<int>.v_None.instance : crt_Core.mod_Option.s_Option<int>.v_Some.ctor((int)(a % b));
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedRem(this int a, int b) => b == 0 || (b == -1 && a == int.MinValue) ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some((int)(a % b));
 
     extension(int)
     {
@@ -344,7 +344,7 @@ public static class UintArithExt
     public static crt_Core.mod_Option.s_Option<uint> m_CheckedAdd(this uint a, uint b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<uint>.v_None.instance : crt_Core.mod_Option.s_Option<uint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<uint>.None : crt_Core.mod_Option.s_Option<uint>.Some(r);
     }
     public static uint m_SaturatingAdd(this uint a, uint b)
     {
@@ -360,7 +360,7 @@ public static class UintArithExt
     public static crt_Core.mod_Option.s_Option<uint> m_CheckedSub(this uint a, uint b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<uint>.v_None.instance : crt_Core.mod_Option.s_Option<uint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<uint>.None : crt_Core.mod_Option.s_Option<uint>.Some(r);
     }
     public static uint m_SaturatingSub(this uint a, uint b)
     {
@@ -376,7 +376,7 @@ public static class UintArithExt
     public static crt_Core.mod_Option.s_Option<uint> m_CheckedMul(this uint a, uint b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<uint>.v_None.instance : crt_Core.mod_Option.s_Option<uint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<uint>.None : crt_Core.mod_Option.s_Option<uint>.Some(r);
     }
     public static uint m_SaturatingMul(this uint a, uint b)
     {
@@ -384,11 +384,11 @@ public static class UintArithExt
         return o ? uint.MaxValue : r;
     }
     public static uint m_WrappingNeg(this uint a) => unchecked((uint)((uint)0 - a));
-    public static crt_Core.mod_Option.s_Option<uint> m_CheckedNeg(this uint a) => a == 0 ? crt_Core.mod_Option.s_Option<uint>.v_Some.ctor(a) : crt_Core.mod_Option.s_Option<uint>.v_None.instance;
+    public static crt_Core.mod_Option.s_Option<uint> m_CheckedNeg(this uint a) => a == 0 ? crt_Core.mod_Option.s_Option<uint>.Some(a) : crt_Core.mod_Option.s_Option<uint>.None;
     public static uint m_WrappingDiv(this uint a, uint b) => (uint)(a / b);
-    public static crt_Core.mod_Option.s_Option<uint> m_CheckedDiv(this uint a, uint b) => b == 0 ? crt_Core.mod_Option.s_Option<uint>.v_None.instance : crt_Core.mod_Option.s_Option<uint>.v_Some.ctor((uint)(a / b));
+    public static crt_Core.mod_Option.s_Option<uint> m_CheckedDiv(this uint a, uint b) => b == 0 ? crt_Core.mod_Option.s_Option<uint>.None : crt_Core.mod_Option.s_Option<uint>.Some((uint)(a / b));
     public static uint m_WrappingRem(this uint a, uint b) => (uint)(a % b);
-    public static crt_Core.mod_Option.s_Option<uint> m_CheckedRem(this uint a, uint b) => b == 0 ? crt_Core.mod_Option.s_Option<uint>.v_None.instance : crt_Core.mod_Option.s_Option<uint>.v_Some.ctor((uint)(a % b));
+    public static crt_Core.mod_Option.s_Option<uint> m_CheckedRem(this uint a, uint b) => b == 0 ? crt_Core.mod_Option.s_Option<uint>.None : crt_Core.mod_Option.s_Option<uint>.Some((uint)(a % b));
 
     extension(uint)
     {
@@ -410,7 +410,7 @@ public static class LongArithExt
     public static crt_Core.mod_Option.s_Option<long> m_CheckedAdd(this long a, long b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some(r);
     }
     public static long m_SaturatingAdd(this long a, long b)
     {
@@ -428,7 +428,7 @@ public static class LongArithExt
     public static crt_Core.mod_Option.s_Option<long> m_CheckedSub(this long a, long b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some(r);
     }
     public static long m_SaturatingSub(this long a, long b)
     {
@@ -446,7 +446,7 @@ public static class LongArithExt
     public static crt_Core.mod_Option.s_Option<long> m_CheckedMul(this long a, long b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some(r);
     }
     public static long m_SaturatingMul(this long a, long b)
     {
@@ -455,11 +455,11 @@ public static class LongArithExt
     }
     public static long m_WrappingNeg(this long a) => unchecked((long)(0 - a));
     public static long m_WrappingAbs(this long a) => a < 0 ? a.m_WrappingNeg() : a;
-    public static crt_Core.mod_Option.s_Option<long> m_CheckedNeg(this long a) => a == long.MinValue ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor((long)(0 - a));
+    public static crt_Core.mod_Option.s_Option<long> m_CheckedNeg(this long a) => a == long.MinValue ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some((long)(0 - a));
     public static long m_WrappingDiv(this long a, long b) => b == -1 ? a.m_WrappingNeg() : (long)(a / b);
-    public static crt_Core.mod_Option.s_Option<long> m_CheckedDiv(this long a, long b) => b == 0 || (b == -1 && a == long.MinValue) ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor((long)(a / b));
+    public static crt_Core.mod_Option.s_Option<long> m_CheckedDiv(this long a, long b) => b == 0 || (b == -1 && a == long.MinValue) ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some((long)(a / b));
     public static long m_WrappingRem(this long a, long b) => b == -1 ? (long)0 : (long)(a % b);
-    public static crt_Core.mod_Option.s_Option<long> m_CheckedRem(this long a, long b) => b == 0 || (b == -1 && a == long.MinValue) ? crt_Core.mod_Option.s_Option<long>.v_None.instance : crt_Core.mod_Option.s_Option<long>.v_Some.ctor((long)(a % b));
+    public static crt_Core.mod_Option.s_Option<long> m_CheckedRem(this long a, long b) => b == 0 || (b == -1 && a == long.MinValue) ? crt_Core.mod_Option.s_Option<long>.None : crt_Core.mod_Option.s_Option<long>.Some((long)(a % b));
 
     extension(long)
     {
@@ -481,7 +481,7 @@ public static class UlongArithExt
     public static crt_Core.mod_Option.s_Option<ulong> m_CheckedAdd(this ulong a, ulong b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<ulong>.v_None.instance : crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ulong>.None : crt_Core.mod_Option.s_Option<ulong>.Some(r);
     }
     public static ulong m_SaturatingAdd(this ulong a, ulong b)
     {
@@ -499,7 +499,7 @@ public static class UlongArithExt
     public static crt_Core.mod_Option.s_Option<ulong> m_CheckedSub(this ulong a, ulong b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<ulong>.v_None.instance : crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ulong>.None : crt_Core.mod_Option.s_Option<ulong>.Some(r);
     }
     public static ulong m_SaturatingSub(this ulong a, ulong b)
     {
@@ -517,7 +517,7 @@ public static class UlongArithExt
     public static crt_Core.mod_Option.s_Option<ulong> m_CheckedMul(this ulong a, ulong b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<ulong>.v_None.instance : crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<ulong>.None : crt_Core.mod_Option.s_Option<ulong>.Some(r);
     }
     public static ulong m_SaturatingMul(this ulong a, ulong b)
     {
@@ -525,11 +525,11 @@ public static class UlongArithExt
         return o ? ulong.MaxValue : r;
     }
     public static ulong m_WrappingNeg(this ulong a) => unchecked((ulong)((ulong)0 - a));
-    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedNeg(this ulong a) => a == 0 ? crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor(a) : crt_Core.mod_Option.s_Option<ulong>.v_None.instance;
+    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedNeg(this ulong a) => a == 0 ? crt_Core.mod_Option.s_Option<ulong>.Some(a) : crt_Core.mod_Option.s_Option<ulong>.None;
     public static ulong m_WrappingDiv(this ulong a, ulong b) => (ulong)(a / b);
-    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedDiv(this ulong a, ulong b) => b == 0 ? crt_Core.mod_Option.s_Option<ulong>.v_None.instance : crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor((ulong)(a / b));
+    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedDiv(this ulong a, ulong b) => b == 0 ? crt_Core.mod_Option.s_Option<ulong>.None : crt_Core.mod_Option.s_Option<ulong>.Some((ulong)(a / b));
     public static ulong m_WrappingRem(this ulong a, ulong b) => (ulong)(a % b);
-    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedRem(this ulong a, ulong b) => b == 0 ? crt_Core.mod_Option.s_Option<ulong>.v_None.instance : crt_Core.mod_Option.s_Option<ulong>.v_Some.ctor((ulong)(a % b));
+    public static crt_Core.mod_Option.s_Option<ulong> m_CheckedRem(this ulong a, ulong b) => b == 0 ? crt_Core.mod_Option.s_Option<ulong>.None : crt_Core.mod_Option.s_Option<ulong>.Some((ulong)(a % b));
 
     extension(ulong)
     {
@@ -552,7 +552,7 @@ public static class NintArithExt
     public static crt_Core.mod_Option.s_Option<nint> m_CheckedAdd(this nint a, nint b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some(r);
     }
     public static nint m_SaturatingAdd(this nint a, nint b)
     {
@@ -571,7 +571,7 @@ public static class NintArithExt
     public static crt_Core.mod_Option.s_Option<nint> m_CheckedSub(this nint a, nint b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some(r);
     }
     public static nint m_SaturatingSub(this nint a, nint b)
     {
@@ -590,7 +590,7 @@ public static class NintArithExt
     public static crt_Core.mod_Option.s_Option<nint> m_CheckedMul(this nint a, nint b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some(r);
     }
     public static nint m_SaturatingMul(this nint a, nint b)
     {
@@ -599,11 +599,11 @@ public static class NintArithExt
     }
     public static nint m_WrappingNeg(this nint a) => unchecked((nint)(0 - a));
     public static nint m_WrappingAbs(this nint a) => a < 0 ? a.m_WrappingNeg() : a;
-    public static crt_Core.mod_Option.s_Option<nint> m_CheckedNeg(this nint a) => a == NativeIntRange.NintMin ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor((nint)(0 - a));
+    public static crt_Core.mod_Option.s_Option<nint> m_CheckedNeg(this nint a) => a == NativeIntRange.NintMin ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some((nint)(0 - a));
     public static nint m_WrappingDiv(this nint a, nint b) => b == -1 ? a.m_WrappingNeg() : (nint)(a / b);
-    public static crt_Core.mod_Option.s_Option<nint> m_CheckedDiv(this nint a, nint b) => b == 0 || (b == -1 && a == NativeIntRange.NintMin) ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor((nint)(a / b));
+    public static crt_Core.mod_Option.s_Option<nint> m_CheckedDiv(this nint a, nint b) => b == 0 || (b == -1 && a == NativeIntRange.NintMin) ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some((nint)(a / b));
     public static nint m_WrappingRem(this nint a, nint b) => b == -1 ? (nint)0 : (nint)(a % b);
-    public static crt_Core.mod_Option.s_Option<nint> m_CheckedRem(this nint a, nint b) => b == 0 || (b == -1 && a == NativeIntRange.NintMin) ? crt_Core.mod_Option.s_Option<nint>.v_None.instance : crt_Core.mod_Option.s_Option<nint>.v_Some.ctor((nint)(a % b));
+    public static crt_Core.mod_Option.s_Option<nint> m_CheckedRem(this nint a, nint b) => b == 0 || (b == -1 && a == NativeIntRange.NintMin) ? crt_Core.mod_Option.s_Option<nint>.None : crt_Core.mod_Option.s_Option<nint>.Some((nint)(a % b));
 
     extension(nint)
     {
@@ -626,7 +626,7 @@ public static class NuintArithExt
     public static crt_Core.mod_Option.s_Option<nuint> m_CheckedAdd(this nuint a, nuint b)
     {
         var (r, o) = a.m_OverflowingAdd(b);
-        return o ? crt_Core.mod_Option.s_Option<nuint>.v_None.instance : crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nuint>.None : crt_Core.mod_Option.s_Option<nuint>.Some(r);
     }
     public static nuint m_SaturatingAdd(this nuint a, nuint b)
     {
@@ -645,7 +645,7 @@ public static class NuintArithExt
     public static crt_Core.mod_Option.s_Option<nuint> m_CheckedSub(this nuint a, nuint b)
     {
         var (r, o) = a.m_OverflowingSub(b);
-        return o ? crt_Core.mod_Option.s_Option<nuint>.v_None.instance : crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nuint>.None : crt_Core.mod_Option.s_Option<nuint>.Some(r);
     }
     public static nuint m_SaturatingSub(this nuint a, nuint b)
     {
@@ -664,7 +664,7 @@ public static class NuintArithExt
     public static crt_Core.mod_Option.s_Option<nuint> m_CheckedMul(this nuint a, nuint b)
     {
         var (r, o) = a.m_OverflowingMul(b);
-        return o ? crt_Core.mod_Option.s_Option<nuint>.v_None.instance : crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(r);
+        return o ? crt_Core.mod_Option.s_Option<nuint>.None : crt_Core.mod_Option.s_Option<nuint>.Some(r);
     }
     public static nuint m_SaturatingMul(this nuint a, nuint b)
     {
@@ -672,11 +672,11 @@ public static class NuintArithExt
         return o ? NativeIntRange.NuintMax : r;
     }
     public static nuint m_WrappingNeg(this nuint a) => unchecked((nuint)((nuint)0 - a));
-    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedNeg(this nuint a) => a == 0 ? crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor(a) : crt_Core.mod_Option.s_Option<nuint>.v_None.instance;
+    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedNeg(this nuint a) => a == 0 ? crt_Core.mod_Option.s_Option<nuint>.Some(a) : crt_Core.mod_Option.s_Option<nuint>.None;
     public static nuint m_WrappingDiv(this nuint a, nuint b) => (nuint)(a / b);
-    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedDiv(this nuint a, nuint b) => b == 0 ? crt_Core.mod_Option.s_Option<nuint>.v_None.instance : crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)(a / b));
+    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedDiv(this nuint a, nuint b) => b == 0 ? crt_Core.mod_Option.s_Option<nuint>.None : crt_Core.mod_Option.s_Option<nuint>.Some((nuint)(a / b));
     public static nuint m_WrappingRem(this nuint a, nuint b) => (nuint)(a % b);
-    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedRem(this nuint a, nuint b) => b == 0 ? crt_Core.mod_Option.s_Option<nuint>.v_None.instance : crt_Core.mod_Option.s_Option<nuint>.v_Some.ctor((nuint)(a % b));
+    public static crt_Core.mod_Option.s_Option<nuint> m_CheckedRem(this nuint a, nuint b) => b == 0 ? crt_Core.mod_Option.s_Option<nuint>.None : crt_Core.mod_Option.s_Option<nuint>.Some((nuint)(a % b));
 
     extension(nuint)
     {

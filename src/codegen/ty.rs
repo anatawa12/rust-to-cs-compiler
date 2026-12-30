@@ -4,6 +4,7 @@ pub mod trait_assoc_types;
 use super::{CodeGenerator, generic_args, item_exclusion, names};
 use crate::codegen::constructable::{Constructable, ConstructableDef};
 use crate::codegen::names::const_name;
+use crate::codegen::output::Code;
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::generic_params::resolve_cs_type_param_source;
 /// Converts Rust HIR types to C# type strings.
@@ -1002,6 +1003,62 @@ impl<'db> CodeGenerator<'db> {
         path.push('.');
         path.push_str(&names::variant_name(v.name(self.db).as_str()));
         path
+    }
+
+    /// For a variant of `Option`, whether it is `Some`. `Option` is one class with `has` and `f_0`
+    /// in C# (`r2cs_flat_option`), not a class per variant: it is one of the most used types.
+    fn flat_option_some(&self, def: ConstructableDef) -> Option<bool> {
+        let ConstructableDef::EnumVariant(v) = def else { return None };
+        let e = v.parent_enum(self.db);
+        let is_option = self.lang_items.Option() == Some(e)
+            || item_exclusion::has_attr(Adt::Enum(e), "r2cs_flat_option", self.db);
+        is_option.then(|| v.name(self.db).as_str() == "Some")
+    }
+
+    fn flat_option_cs(&self, c: &Constructable<'db>) -> String {
+        let ConstructableDef::EnumVariant(v) = c.def else { unreachable!() };
+        self.rust_type_to_cs_options(
+            &Adt::Enum(v.parent_enum(self.db)).ty(self.db).instantiate(self.db, c.args.clone()),
+            CsTypeOption::constructing(),
+        )
+    }
+
+    /// The C# function that makes a tuple struct or tuple variant.
+    pub fn constructor_cs(&self, c: &Constructable<'db>) -> String {
+        match self.flat_option_some(c.def) {
+            Some(_) => format!("{}.Some", self.flat_option_cs(c)),
+            None => format!("{}.ctor", self.constructable_name_cs(c)),
+        }
+    }
+
+    /// The C# value of a unit struct or unit variant.
+    pub fn unit_value_cs(&self, c: &Constructable<'db>) -> String {
+        match self.flat_option_some(c.def) {
+            Some(_) => format!("{}.None", self.flat_option_cs(c)),
+            None => format!("{}.instance", self.constructable_name_cs(c)),
+        }
+    }
+
+    /// The C# pattern of a struct or variant with the given field patterns (`f_0: ..`). `braces`
+    /// writes `{}` when there are no fields.
+    pub fn constructable_pattern_cs(
+        &self,
+        c: &Constructable<'db>,
+        mut fields: Vec<Code>,
+        braces: bool,
+    ) -> Code {
+        let head = match self.flat_option_some(c.def) {
+            Some(some) => {
+                fields.insert(0, if some { "has: true" } else { "has: false" }.into());
+                String::new()
+            }
+            None => self.constructable_name_cs(c),
+        };
+        if fields.is_empty() && !braces {
+            code!(head)
+        } else {
+            code!(head, "{", join(fields, ", "), "}")
+        }
     }
 
     pub fn constructable_name_cs(&self, c: &Constructable<'db>) -> String {

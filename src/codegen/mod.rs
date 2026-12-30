@@ -782,6 +782,41 @@ impl<'db> CodeGenerator<'db> {
                 out.close_brace();
                 out.blank_line();
             }
+            Adt::Enum(e) if item_exclusion::has_attr(adt, "r2cs_flat_option", db) => {
+                let this = format!("{cs_name}{generics}");
+                out.wln(format!("public sealed partial class {this}{interfaces_part}"));
+                out.indent();
+                for constraint in constraints {
+                    out.w("where ").wln(constraint);
+                }
+                out.dedent();
+                out.open_brace();
+                // `Some` is `has` and `f_0` (see `CodeGenerator::flat_option_some`)
+                let some = e.variants(db).into_iter().find(|v| v.name(db).as_str() == "Some");
+                let value = self.rust_type_to_cs(&some.expect("Option::Some").fields(db)[0].ty(db));
+                out.wln("public bool has;");
+                out.wln(format!("public {value} f_0 = default!;"));
+                out.wln(format!(
+                    "public static {this} Some({value} f_0) => new() {{ has = true, f_0 = f_0 }};"
+                ));
+                out.wln(format!("public static {this} None => new();"));
+                out.wln(format!("public void set({this} o) {{ has = o.has; f_0 = o.f_0; }}"));
+                out.wln(format!(
+                    "public {this} replace({this} o) {{ var old = ({this})MemberwiseClone(); set(o); return old; }}"
+                ));
+                out.blank_line();
+
+                for &impl_ in impls {
+                    self.emit_impl_items(out, &cs_name, &generics, impl_);
+                }
+                self.emit_cmp_operators(out, cmp_impls);
+                if needs_dispose {
+                    self.emit_dispose(out, adt, impls);
+                }
+
+                out.close_brace();
+                out.blank_line();
+            }
             Adt::Enum(e) => {
                 // an enum without variants (`enum Void {}`) has no values: a C# union needs a
                 // case
@@ -1243,7 +1278,6 @@ impl<'db> CodeGenerator<'db> {
         }
 
         let this = self.bridge_receiver(impl_);
-        let option_cs = self.rust_type_to_cs(&next.ret_ty(db));
         let item_cs = (next.ret_ty(db).type_arguments().next())
             .map(|item| self.rust_type_to_cs(&item))
             .expect("Iterator::next must return Option<Item>");
@@ -1251,7 +1285,7 @@ impl<'db> CodeGenerator<'db> {
         out.wln("public bool MoveNext()");
         out.wln("{");
         out.wln(fcode!(
-            "    if ({this}.m_Next() is {option_cs}.v_Some {{ f_0: var r2cs_value }}) {{ this.r2cs_current = r2cs_value; return true; }}"
+            "    if ({this}.m_Next() is {{ has: true, f_0: var r2cs_value }}) {{ this.r2cs_current = r2cs_value; return true; }}"
         ));
         out.wln("    return false;");
         out.wln("}");

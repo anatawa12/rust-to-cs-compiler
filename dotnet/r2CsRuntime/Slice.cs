@@ -65,13 +65,13 @@ public partial struct Slice<T> : IEnumerable<T>
 
     public crt_Core.mod_Option.s_Option<Slice<T>> m_StripPrefix<W_T_PartialEq>(Slice<T> prefix) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
         prefix.Length <= Length && EqualAt<W_T_PartialEq>(0, prefix)
-            ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeFrom((nuint)prefix.Length)))
-            : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
+            ? crt_Core.mod_Option.s_Option<Slice<T>>.Some(Index(Range<nuint>.NewRangeFrom((nuint)prefix.Length)))
+            : crt_Core.mod_Option.s_Option<Slice<T>>.None;
 
     public crt_Core.mod_Option.s_Option<Slice<T>> m_StripSuffix<W_T_PartialEq>(Slice<T> suffix) where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T> =>
         suffix.Length <= Length && EqualAt<W_T_PartialEq>(Length - suffix.Length, suffix)
-            ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeTo((nuint)(Length - suffix.Length))))
-            : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
+            ? crt_Core.mod_Option.s_Option<Slice<T>>.Some(Index(Range<nuint>.NewRangeTo((nuint)(Length - suffix.Length))))
+            : crt_Core.mod_Option.s_Option<Slice<T>>.None;
 
     // `split(|x| ..)`: the parts between the elements that match
     public IEnumerator<Slice<T>> m_Split(Func<T, bool> pred)
@@ -94,23 +94,23 @@ public partial struct Slice<T> : IEnumerable<T>
     public crt_Core.mod_Option.s_Option<T> m_First() => this.m_Iter().m_Next();
 
     public crt_Core.mod_Option.s_Option<T> m_Last() => m_IsEmpty()
-        ? crt_Core.mod_Option.s_Option<T>.v_None.instance
-        : crt_Core.mod_Option.s_Option<T>.v_Some.ctor(this.Index(this.m_Len() - 1));
+        ? crt_Core.mod_Option.s_Option<T>.None
+        : crt_Core.mod_Option.s_Option<T>.Some(this.Index(this.m_Len() - 1));
 
     public crt_Core.mod_Option.s_Option<T> m_Get(nuint index) =>
         index < (nuint)_len
-            ? crt_Core.mod_Option.s_Option<T>.v_Some.ctor(Array[_offset + (int)index])
-            : crt_Core.mod_Option.s_Option<T>.v_None.instance;
+            ? crt_Core.mod_Option.s_Option<T>.Some(Array[_offset + (int)index])
+            : crt_Core.mod_Option.s_Option<T>.None;
 
     public crt_Core.mod_Option.s_Option<T> m_GetMut(nuint index) => m_Get(index);
 
     public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitFirst() => _len == 0
-        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_None.instance
-        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_Some.ctor((Array[_offset], new Slice<T>(_base, _offset + 1, _len - 1)));
+        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.None
+        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.Some((Array[_offset], new Slice<T>(_base, _offset + 1, _len - 1)));
 
     public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitLast() => _len == 0
-        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_None.instance
-        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.v_Some.ctor((Array[_offset + _len - 1], new Slice<T>(_base, _offset, _len - 1)));
+        ? crt_Core.mod_Option.s_Option<(T, Slice<T>)>.None
+        : crt_Core.mod_Option.s_Option<(T, Slice<T>)>.Some((Array[_offset + _len - 1], new Slice<T>(_base, _offset, _len - 1)));
 
     public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitFirstMut() => m_SplitFirst();
     public crt_Core.mod_Option.s_Option<(T, Slice<T>)> m_SplitLastMut() => m_SplitLast();
@@ -193,13 +193,13 @@ public partial struct Slice<T> : IEnumerable<T>
     public crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)> m_SubsliceRange(Slice<T> subslice)
     {
         if (subslice._base != this._base)
-            return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.v_None.instance;
+            return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.None;
         // return None if the subslice is larger than me
-        if (subslice._offset < this._offset) return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.v_None.instance;
+        if (subslice._offset < this._offset) return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.None;
         var subsliceEnd = subslice._offset + subslice._len;
         var thisEnd = this._offset + this._len;
-        if (thisEnd < subsliceEnd) return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.v_None.instance;
-        return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.v_Some.ctor((
+        if (thisEnd < subsliceEnd) return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.None;
+        return crt_Core.mod_Option.s_Option<(nuint f_start, nuint f_end)>.Some((
             (nuint)(subslice._offset - this._offset), (nuint)(subsliceEnd - this._offset)));
     }
 

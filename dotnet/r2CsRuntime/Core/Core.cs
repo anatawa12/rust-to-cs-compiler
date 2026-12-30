@@ -27,7 +27,7 @@ public static partial class crt_Core
         public sealed partial class s_Option<P_T> : IEnumerable<P_T>
         {
             public IEnumerator<P_T> GetEnumerator() =>
-                ((IEnumerable<P_T>)(this is v_Some some ? new[] { some.f_0 } : Array.Empty<P_T>())).GetEnumerator();
+                ((IEnumerable<P_T>)(has ? new[] { f_0 } : Array.Empty<P_T>())).GetEnumerator();
 
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
