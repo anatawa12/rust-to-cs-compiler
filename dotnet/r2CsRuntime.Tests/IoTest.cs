@@ -166,38 +166,31 @@ public class IoTest
     [InlineData(1)]
     [InlineData(3)]
     [InlineData(100000)]
-    public void ReadLine(int chunk)
+    public void Lines(int chunk)
     {
         var longLine = new string('x', 20000) + "\n";
         var text = "a\nbc\r\n\n" + longLine + "last";
         var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream>.m_New(new ChunkedStream(Encoding.UTF8.GetBytes(text), chunk));
-        var lines = TestTasks.Run(async () =>
-        {
-            var result = new List<(nuint, string)>();
-            while (true)
-            {
-                var buf = crt_Alloc.mod_String.s_String.m_New();
-                var read = await reader.m_ReadLine(buf);
-                result.Add((read, buf.ToString()));
-                if (read == 0) return result;
-            }
-        });
-        Assert.Equal([(2, "a\n"), (4, "bc\r\n"), (1, "\n"), ((nuint)longLine.Length, longLine), (4, "last"), (0, "")], lines);
+        Assert.Equal(["a", "bc", "", longLine.TrimEnd('\n'), "last"], ReadLines(reader));
     }
 
     [Fact]
-    public void ReadLineAppends()
+    public void LinesOfInvalidUtf8()
     {
-        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream>.m_New(new ChunkedStream("b\nc"u8.ToArray()));
-        var buf = (crt_Alloc.mod_String.s_String)"a";
+        var reader = crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream>.m_New(new ChunkedStream([(byte)'a', (byte)'\n', 0xff, (byte)'\n']));
+        var error = Assert.Throws<IoErrorException>(() => ReadLines(reader));
+        Assert.Equal("stream did not contain valid UTF-8", error.Message);
+    }
+
+    private static List<string> ReadLines(crt_FuturesUtil.mod_Io.mod_BufReader.s_BufReader<ChunkedStream> reader) =>
         TestTasks.Run(async () =>
         {
-            await reader.m_ReadLine(buf);
-            await reader.m_ReadLine(buf);
-            return 0;
+            using var lines = reader.m_Lines();
+            var result = new List<string>();
+            while ((await lines.m_TryNext()).Value is crt_Core.mod_Option.s_Option<crt_Alloc.mod_String.s_String>.v_Some { f_0: var line })
+                result.Add(line.ToString());
+            return result;
         });
-        Assert.Equal("ab\nc", buf.ToString());
-    }
 
     [Fact]
     public void TryNext()

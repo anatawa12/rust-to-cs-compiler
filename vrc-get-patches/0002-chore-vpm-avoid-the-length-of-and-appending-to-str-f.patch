@@ -1,0 +1,189 @@
+From 0c700b207a31991f91b00d911829d8940da7da78 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 07:32:05 +0000
+Subject: [PATCH 2/2] chore(vpm): avoid the length of and appending to str for
+ r2cs
+
+The offsets and the lengths in str, and reading into &mut String, are hard to
+transpile to the strings of C#, which are UTF-16 and immutable.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EVgVRGoB8jtSYZk8C5JHsH
+---
+ vrc-get-vpm/src/environment.rs                |  2 +-
+ vrc-get-vpm/src/io/tokio.rs                   |  4 +--
+ vrc-get-vpm/src/unity_project.rs              | 29 +++++++------------
+ vrc-get-vpm/src/unity_project/project_type.rs |  7 ++---
+ vrc-get-vpm/src/utils/mod.rs                  | 11 ++++++-
+ vrc-get-vpm/src/utils/traverse_assets.rs      |  8 ++---
+ 6 files changed, 28 insertions(+), 33 deletions(-)
+
+diff --git a/vrc-get-vpm/src/environment.rs b/vrc-get-vpm/src/environment.rs
+index a490ce49..24b9511f 100644
+--- a/vrc-get-vpm/src/environment.rs
++++ b/vrc-get-vpm/src/environment.rs
+@@ -188,7 +188,7 @@ pub async fn cleanup_repos_folder(
+             && !uesr_repo_file_names.contains(&file_name)
+             && entry.metadata().await.map(|x| x.is_file()).unwrap_or(false)
+         {
+-            let mut path = OsString::with_capacity(REPO_CACHE_FOLDER.len() + 1 + file_name.len());
++            let mut path = OsString::new();
+             path.push(REPO_CACHE_FOLDER);
+             path.push(OsStr::new("/"));
+             path.push(file_name);
+diff --git a/vrc-get-vpm/src/io/tokio.rs b/vrc-get-vpm/src/io/tokio.rs
+index 5571dc41..8d295f9a 100644
+--- a/vrc-get-vpm/src/io/tokio.rs
++++ b/vrc-get-vpm/src/io/tokio.rs
+@@ -220,9 +220,7 @@ impl<T: TokioIoTraitImpl + Sync> IoTrait for T {
+             };
+             let file_name = path.file_name().unwrap();
+             for i in 0u32.. {
+-                let int_len = (i.checked_ilog10().unwrap_or(0) + 1) as usize;
+-                let mut name_buf =
+-                    OsString::with_capacity(file_name.len() + suffix.len() + int_len);
++                let mut name_buf = OsString::new();
+                 name_buf.push(file_name);
+                 name_buf.push(suffix);
+                 name_buf.push(format!("{i}"));
+diff --git a/vrc-get-vpm/src/unity_project.rs b/vrc-get-vpm/src/unity_project.rs
+index 2d7454cd..bfdaa004 100644
+--- a/vrc-get-vpm/src/unity_project.rs
++++ b/vrc-get-vpm/src/unity_project.rs
+@@ -22,7 +22,7 @@ mod vpm_manifest;
+ 
+ use crate::unity_project::upm_manifest::UpmManifest;
+ use crate::unity_project::vpm_manifest::VpmManifest;
+-use crate::utils::{PathBufExt, try_load_json};
++use crate::utils::{PathBufExt, read_to_string, try_load_json};
+ use crate::version::{DependencyRange, UnityVersion, Version, VersionRange};
+ use crate::{PackageManifest, io};
+ use futures::future::try_join;
+@@ -158,24 +158,21 @@ impl UnityProject {
+     async fn read_unity_version(
+         io: &DefaultProjectIo,
+     ) -> io::Result<(UnityVersion, Option<String>)> {
+-        let mut buffer = String::new();
+-
+-        io.open("ProjectSettings/ProjectVersion.txt".as_ref())
++        let file = io
++            .open("ProjectSettings/ProjectVersion.txt".as_ref())
+             .await
+             .map_err(|e| {
+                 io::Error::new(
+                     io::ErrorKind::NotFound,
+                     format!("Error opening ProjectVersion.txt: {e}"),
+                 )
+-            })?
+-            .read_to_string(&mut buffer)
+-            .await
+-            .map_err(|e| {
+-                io::Error::new(
+-                    io::ErrorKind::NotFound,
+-                    format!("Error reading ProjectVersion.txt: {e}"),
+-                )
+             })?;
++        let buffer = read_to_string(file).await.map_err(|e| {
++            io::Error::new(
++                io::ErrorKind::NotFound,
++                format!("Error reading ProjectVersion.txt: {e}"),
++            )
++        })?;
+ 
+         let Some(unity_version) = Self::find_attribute(buffer.as_str(), "m_EditorVersion:") else {
+             return Err(io::Error::new(
+@@ -207,12 +204,8 @@ impl UnityProject {
+ 
+     fn find_attribute<'a>(buffer: &'a str, attribute: &str) -> Option<&'a str> {
+         let (_, version_info) = buffer.split_once(attribute)?;
+-        let version_info_end = version_info
+-            .find(['\r', '\n'])
+-            .unwrap_or(version_info.len());
+-        let version_info = &version_info[..version_info_end];
+-        let version_info = version_info.trim();
+-        Some(version_info)
++        let version_info = version_info.split(['\r', '\n']).next()?;
++        Some(version_info.trim())
+     }
+ 
+     fn parse_version_with_revision(version_info: &str) -> Option<&str> {
+diff --git a/vrc-get-vpm/src/unity_project/project_type.rs b/vrc-get-vpm/src/unity_project/project_type.rs
+index 73818dea..eb236df2 100644
+--- a/vrc-get-vpm/src/unity_project/project_type.rs
++++ b/vrc-get-vpm/src/unity_project/project_type.rs
+@@ -8,6 +8,7 @@
+  */
+ 
+ use crate::io::IoTrait;
++use crate::utils::read_to_string;
+ use crate::{ProjectType, UnityProject};
+ use std::path::Path;
+ 
+@@ -66,10 +67,8 @@ impl UnityProject {
+             return None;
+         }
+ 
+-        let mut file = self.io.open(project_name_file.as_ref()).await.ok()?;
+-        let mut content = String::new();
+-        use futures::AsyncReadExt;
+-        file.read_to_string(&mut content).await.ok()?;
++        let file = self.io.open(project_name_file.as_ref()).await.ok()?;
++        let content = read_to_string(file).await.ok()?;
+ 
+         content.lines().next().map(|x| x.to_owned())
+     }
+diff --git a/vrc-get-vpm/src/utils/mod.rs b/vrc-get-vpm/src/utils/mod.rs
+index 14cf0a66..2a5881f2 100644
+--- a/vrc-get-vpm/src/utils/mod.rs
++++ b/vrc-get-vpm/src/utils/mod.rs
+@@ -259,6 +259,15 @@ pub(crate) async fn read_to_end(mut file: impl AsyncRead + Unpin) -> io::Result<
+     Ok(vec)
+ }
+ 
++pub(crate) async fn read_to_string(file: impl AsyncRead + Unpin) -> io::Result<String> {
++    String::from_utf8(read_to_end(file).await?).map_err(|_| {
++        io::Error::new(
++            io::ErrorKind::InvalidData,
++            "stream did not contain valid UTF-8",
++        )
++    })
++}
++
+ pub(crate) fn parse_json_file<T: serde::de::DeserializeOwned>(
+     mut slice: &[u8],
+     path: &Path,
+@@ -311,7 +320,7 @@ pub(crate) fn normalize_path_str(input: &str) -> String {
+ }
+ 
+ pub(crate) fn normalize_path(input: &Path) -> PathBuf {
+-    let mut result = PathBuf::with_capacity(input.as_os_str().len());
++    let mut result = PathBuf::new();
+ 
+     for component in input.components() {
+         match component {
+diff --git a/vrc-get-vpm/src/utils/traverse_assets.rs b/vrc-get-vpm/src/utils/traverse_assets.rs
+index 983467ed..0cd1752d 100644
+--- a/vrc-get-vpm/src/utils/traverse_assets.rs
++++ b/vrc-get-vpm/src/utils/traverse_assets.rs
+@@ -63,16 +63,12 @@ pub fn find_assets(io: &DefaultProjectIo) -> impl Stream<Item = UnityAsset> {
+ }
+ 
+ pub async fn try_parse_meta(io: &DefaultProjectIo, path: &Path) -> Option<Guid> {
+-    let mut file = BufReader::new(io.open(path).await.ok()?);
+-    let mut buffer = String::new();
+-    while file.read_line(&mut buffer).await.ok()? != 0 {
+-        let line = buffer.as_str();
++    let mut lines = BufReader::new(io.open(path).await.ok()?).lines();
++    while let Some(line) = lines.try_next().await.ok()? {
+         if let Some(guid) = line.strip_prefix("guid: ") {
+             // current line should be line for guid.
+             return Guid::parse(guid.trim());
+         }
+-
+-        buffer.clear()
+     }
+     None
+ }
+-- 
+2.43.0
+

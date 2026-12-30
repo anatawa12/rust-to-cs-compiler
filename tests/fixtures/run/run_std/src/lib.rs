@@ -122,6 +122,30 @@ fn first_byte(bytes: impl AsRef<[u8]>) -> u8 {
 }
 
 #[cfg_attr(test, test)]
+pub fn test_split_patterns() {
+    // any of the chars
+    fn parts(s: &str) -> Vec<&str> {
+        s.split(['\r', '\n', 'é']).collect()
+    }
+    assert!(parts("a\r\nbcéd") == vec!["a", "", "bc", "d"]);
+    assert!(parts("") == vec![""]);
+    assert!(parts("a\n") == vec!["a", ""]);
+    const TYPES: [char; 3] = ['a', 'f', 'é'];
+    assert!("f1".strip_prefix(TYPES) == Some("1"));
+    assert!("éf".strip_prefix(TYPES) == Some("f"));
+    assert!("1f".strip_prefix(TYPES).is_none());
+    assert!("".strip_prefix(TYPES).is_none());
+
+    // of bytes
+    let mut bytes = "1.é..2".as_bytes().split(|&b| b == b'.');
+    assert!(bytes.next() == Some(b"1".as_slice()));
+    assert!(bytes.next() == Some("é".as_bytes()));
+    assert!(bytes.next() == Some(b"".as_slice()));
+    assert!(bytes.next() == Some(b"2".as_slice()));
+    assert!(bytes.next().is_none());
+}
+
+#[cfg_attr(test, test)]
 pub fn test_as_ref() {
     let owned = PathBuf::from("a/b");
     assert!(path_len("abc") == 3);

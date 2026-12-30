@@ -193,15 +193,46 @@ public static partial class crt_FuturesUtil
 
                 public Stream AsStream() => _stream;
 
-                // Appends up to and including the next '\n' to buf, and returns the number of bytes (0 at the end)
-                public async RustTask<nuint> m_ReadLine(crt_Alloc.mod_String.s_String buf) =>
-                    Push(buf, _stream.ReadLine());
+                public mod_Lines.s_Lines<s_BufReader<P_R>> m_Lines() => new(this);
+            }
+        }
 
-                private static nuint Push(crt_Alloc.mod_String.s_String buf, byte[] line)
+        // `AsyncBufReadExt::lines`: split at `\n` or `\r\n`, without a last empty line
+        public static partial class mod_Lines
+        {
+            // IDisposable: dropping it drops the reader in it
+            public sealed class s_Lines<P_R>(P_R reader)
+                : crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>, crt_Core.mod_Marker.t_Unpin, IDisposable
+                where P_R : crt_FuturesIo.mod_IfStd.t_AsyncBufRead
+            {
+                private readonly BufferedReadStream _stream = (BufferedReadStream)reader.AsStream();
+
+                public void Dispose() => (reader as IDisposable)?.Dispose();
+
+                public RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>> m_Next()
                 {
-                    buf.m_PushStr(FuturesIoExt.Utf8OrInvalidData(line));
-                    return (nuint)line.Length;
+                    try
+                    {
+                        var line = _stream.ReadLine();
+                        if (line.Length == 0)
+                            return RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>.v_None.instance);
+                        return Some(crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>.v_Ok.ctor(
+                            (crt_Alloc.mod_String.s_String)WithoutNewline(FuturesIoExt.Utf8OrInvalidData(line).ToString())));
+                    }
+                    catch (Exception e) when (IoError.Is(e))
+                    {
+                        return Some(crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>.v_Err.ctor(e));
+                    }
                 }
+
+                private static RustTask<crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>> Some(
+                    crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception> line) =>
+                    RustTask.Ready(crt_Core.mod_Option.s_Option<crt_Core.mod_Result.s_Result<crt_Alloc.mod_String.s_String, Exception>>.v_Some.ctor(line));
+
+                private static string WithoutNewline(string line) =>
+                    line.EndsWith("\r\n", StringComparison.Ordinal) ? line.Substring(0, line.Length - 2)
+                    : line.EndsWith("\n", StringComparison.Ordinal) ? line.Substring(0, line.Length - 1)
+                    : line;
             }
         }
     }

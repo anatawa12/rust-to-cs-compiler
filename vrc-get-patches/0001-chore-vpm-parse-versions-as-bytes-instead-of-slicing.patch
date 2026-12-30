@@ -1,0 +1,397 @@
+From 82773c44b325db7bba73a83b2f07dc10f5f57014 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 07:32:05 +0000
+Subject: [PATCH 1/2] chore(vpm): parse versions as bytes instead of slicing
+ str
+
+ParsingBuf reads the bytes of the text, and makes a str only for the
+identifiers. The parser no longer depends on the offsets in str, so it can be
+transpiled to C#, whose strings are UTF-16, and it does not copy the rest of
+the text for each character there. The numbers are read directly from the
+bytes, so that parsing is as fast as before in Rust.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EVgVRGoB8jtSYZk8C5JHsH
+---
+ vrc-get-vpm/src/version/actual_identifier.rs | 18 ++---
+ vrc-get-vpm/src/version/mod.rs               | 34 +++++++++
+ vrc-get-vpm/src/version/parsing_buf.rs       | 75 +++++++++++++++-----
+ vrc-get-vpm/src/version/range.rs             | 19 +----
+ vrc-get-vpm/src/version/segment.rs           | 26 -------
+ vrc-get-vpm/src/version/unity_version.rs     | 12 ++--
+ vrc-get-vpm/src/version/version.rs           | 18 +----
+ 7 files changed, 110 insertions(+), 92 deletions(-)
+
+diff --git a/vrc-get-vpm/src/version/actual_identifier.rs b/vrc-get-vpm/src/version/actual_identifier.rs
+index 4e40b81d..13e84b28 100644
+--- a/vrc-get-vpm/src/version/actual_identifier.rs
++++ b/vrc-get-vpm/src/version/actual_identifier.rs
+@@ -77,8 +77,9 @@ impl Ord for Prerelease {
+             false => {}
+         }
+ 
+-        let lhs = self.as_str().split('.');
+-        let mut rhs = rhs.as_str().split('.');
++        // identifiers only consist of ASCII characters, so we can compare them as bytes
++        let lhs = self.as_str().as_bytes().split(|&b| b == b'.');
++        let mut rhs = rhs.as_str().as_bytes().split(|&b| b == b'.');
+ 
+         for lhs in lhs {
+             let rhs = match rhs.next() {
+@@ -88,8 +89,8 @@ impl Ord for Prerelease {
+             };
+ 
+             let ordering = match (
+-                lhs.bytes().all(|b| b.is_ascii_digit()),
+-                rhs.bytes().all(|b| b.is_ascii_digit()),
++                lhs.iter().all(|b| b.is_ascii_digit()),
++                rhs.iter().all(|b| b.is_ascii_digit()),
+             ) {
+                 // numeric ordering
+                 (true, true) => Ord::cmp(&lhs.len(), &rhs.len()).then_with(|| Ord::cmp(lhs, rhs)),
+@@ -165,7 +166,7 @@ fn parse_id<'a>(
+     bytes: &mut ParsingBuf<'a>,
+     allow_loading_zero: bool,
+ ) -> Result<&'a str, ParseVersionError> {
+-    let buf = bytes.buf;
++    let start = bytes.position();
+     'outer: loop {
+         let mut leading_zero = false;
+         let mut alphanumeric = false;
+@@ -215,10 +216,5 @@ fn parse_id<'a>(
+         }
+     }
+ 
+-    if bytes.buf.is_empty() {
+-        Ok(buf)
+-    } else {
+-        let len = buf.substr_range(bytes.buf).unwrap().start;
+-        Ok(&buf[..len])
+-    }
++    bytes.text_from(start)
+ }
+diff --git a/vrc-get-vpm/src/version/mod.rs b/vrc-get-vpm/src/version/mod.rs
+index 82624b89..e68c9669 100644
+--- a/vrc-get-vpm/src/version/mod.rs
++++ b/vrc-get-vpm/src/version/mod.rs
+@@ -148,4 +148,38 @@ mod tests {
+         test("1.2.3-r2", "1.2.3-r100");
+         test("1.2.3-r100", "1.2.3-R2");
+     }
++
++    #[test]
++    fn test_number_limit() {
++        // the values over i64::MAX are used for the special segments of version ranges
++        for good in ["9223372036854775799", "9223372036854775807"] {
++            let version = Version::from_str(&format!("1.0.{good}")).expect(good);
++            assert_eq!(version.patch, u64::from_str(good).unwrap());
++            VersionRange::from_str(&format!("^{good}")).expect(good);
++        }
++        for bad in [
++            "9223372036854775808",
++            "9223372036854775810",
++            "18446744073709551616",
++            "99999999999999999999999",
++        ] {
++            Version::from_str(&format!("1.0.{bad}")).expect_err(bad);
++            VersionRange::from_str(&format!("^{bad}")).expect_err(bad);
++        }
++    }
++
++    #[test]
++    fn test_whitespaces() {
++        let range = VersionRange::from_str(">=1.0.0 <2.0.0").unwrap();
++        for text in [
++            " >=\t1.0.0  <2.0.0 ",
++            "\u{a0}>= 1.0.0\u{3000} \u{a0}<2.0.0\u{a0}",
++        ] {
++            assert_eq!(
++                VersionRange::from_str(text).unwrap().to_string(),
++                range.to_string()
++            );
++        }
++        VersionRange::from_str(">=1.0.0 \u{e9}").unwrap_err();
++    }
+ }
+diff --git a/vrc-get-vpm/src/version/parsing_buf.rs b/vrc-get-vpm/src/version/parsing_buf.rs
+index 249fa990..359edcda 100644
+--- a/vrc-get-vpm/src/version/parsing_buf.rs
++++ b/vrc-get-vpm/src/version/parsing_buf.rs
+@@ -7,38 +7,47 @@
+  * file, You can obtain one at http://mozilla.org.
+  */
+ 
++use crate::version::segment::Segment;
+ use std::fmt::{Display, Formatter};
++use std::str::from_utf8;
+ 
+ pub(super) trait FromParsingBuf: Sized {
+     fn parse(buffer: &mut ParsingBuf) -> Result<Self, ParseVersionError>;
+ }
+ 
++/// The rest of the text to parse.
++///
++/// This reads the bytes of the text, since the syntax of versions only consists of ASCII characters.
++/// Only ASCII characters are skipped one by one, so `buf` always starts at a boundary of characters.
+ pub(super) struct ParsingBuf<'a> {
+-    pub(super) buf: &'a str,
++    buf: &'a [u8],
+ }
+ 
++/// The position in the [`ParsingBuf`], returned by [`ParsingBuf::position`]
++pub(super) struct Position<'a>(&'a [u8]);
++
+ impl<'a> ParsingBuf<'a> {
+     pub fn new(source: &'a str) -> Self {
+-        Self { buf: source }
++        Self {
++            buf: source.as_bytes(),
++        }
+     }
+ 
+     pub(super) fn is_empty(&self) -> bool {
+         self.buf.is_empty()
+     }
+ 
+-    pub fn read(&mut self, ch: char) -> Result<(), ParseVersionError> {
+-        match self.buf.chars().next() {
+-            Some(c) if c == ch => {
+-                self.skip();
+-                Ok(())
+-            }
+-            Some(_) => Err(ParseVersionError::invalid()),
+-            None => Err(ParseVersionError::invalid()),
++    pub fn read(&mut self, ch: u8) -> Result<(), ParseVersionError> {
++        if self.first() == Some(ch) {
++            self.skip();
++            Ok(())
++        } else {
++            Err(ParseVersionError::invalid())
+         }
+     }
+ 
+     pub fn first(&self) -> Option<u8> {
+-        self.buf.as_bytes().first().copied()
++        self.buf.first().copied()
+     }
+ 
+     pub fn skip(&mut self) -> &mut Self {
+@@ -49,17 +58,49 @@ impl<'a> ParsingBuf<'a> {
+     }
+ 
+     pub fn get(&self, index: usize) -> Option<u8> {
+-        self.buf.as_bytes().get(index).copied()
++        self.buf.get(index).copied()
+     }
+ 
+     pub fn skip_ws(&mut self) {
+-        self.buf = self.buf.trim_start();
++        loop {
++            match self.first() {
++                Some(b'\t'..=b'\r' | b' ') => {
++                    self.skip();
++                }
++                Some(0x80..) => {
++                    // might be non-ASCII whitespace
++                    if let Ok(rest) = from_utf8(self.buf) {
++                        self.buf = rest.trim_start().as_bytes();
++                    }
++                    return;
++                }
++                _ => return,
++            }
++        }
++    }
++
++    /// Reads the digits at the current position as a number
++    pub fn read_number(&mut self) -> Result<Segment, ParseVersionError> {
++        let mut value = 0;
++        while let Some(b @ b'0'..=b'9') = self.first() {
++            let digit = (b - b'0') as u64;
++            if value > (Segment::MAX.0 - digit) / 10 {
++                return Err(ParseVersionError::too_big());
++            }
++            value = value * 10 + digit;
++            self.skip();
++        }
++        Ok(Segment(value))
++    }
++
++    pub fn position(&self) -> Position<'a> {
++        Position(self.buf)
+     }
+ 
+-    pub fn take(&mut self, count: usize) -> &str {
+-        let (a, b) = self.buf.split_at(count);
+-        self.buf = b;
+-        a
++    /// Returns the text between the `start` and the current position
++    pub fn text_from(&self, start: Position<'a>) -> Result<&'a str, ParseVersionError> {
++        from_utf8(&start.0[..start.0.len() - self.buf.len()])
++            .map_err(|_| ParseVersionError::invalid())
+     }
+ }
+ 
+diff --git a/vrc-get-vpm/src/version/range.rs b/vrc-get-vpm/src/version/range.rs
+index 7233b7b1..411f59ac 100644
+--- a/vrc-get-vpm/src/version/range.rs
++++ b/vrc-get-vpm/src/version/range.rs
+@@ -661,15 +661,7 @@ impl FromParsingBuf for PartialVersion {
+                     bytes.skip();
+                     Ok(Segment::STAR)
+                 }
+-                Some(b'1'..=b'9') => {
+-                    let mut i = 1;
+-                    while let Some(b'0'..=b'9') = bytes.get(i) {
+-                        i += 1;
+-                    }
+-                    let str = bytes.take(i);
+-                    let value = Segment::from_str(str).map_err(|_| ParseVersionError::too_big())?;
+-                    Ok(value)
+-                }
++                Some(b'1'..=b'9') => bytes.read_number(),
+                 Some(b'0') => {
+                     bytes.skip();
+                     // if 0\d, 0 is invalid char
+@@ -694,7 +686,7 @@ impl PartialVersion {
+         bytes: &mut ParsingBuf<'a>,
+         allow_loading_zero: bool,
+     ) -> Result<&'a str, ParseVersionError> {
+-        let buf = bytes.buf;
++        let start = bytes.position();
+         'outer: loop {
+             let mut leading_zero = false;
+             let mut alphanumeric = false;
+@@ -744,12 +736,7 @@ impl PartialVersion {
+             }
+         }
+ 
+-        if bytes.buf.is_empty() {
+-            Ok(buf)
+-        } else {
+-            let len = buf.substr_range(bytes.buf).unwrap().start;
+-            Ok(&buf[..len])
+-        }
++        bytes.text_from(start)
+     }
+ }
+ 
+diff --git a/vrc-get-vpm/src/version/segment.rs b/vrc-get-vpm/src/version/segment.rs
+index 60929d50..79c682ae 100644
+--- a/vrc-get-vpm/src/version/segment.rs
++++ b/vrc-get-vpm/src/version/segment.rs
+@@ -8,13 +8,6 @@
+  */
+ 
+ use std::fmt::{Debug, Formatter};
+-use std::str::FromStr;
+-
+-pub(super) enum SegmentParseErr {
+-    #[allow(dead_code)]
+-    IntError(std::num::ParseIntError),
+-    TooBig,
+-}
+ 
+ #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+ #[repr(transparent)]
+@@ -57,22 +50,3 @@ impl Debug for Segment {
+         }
+     }
+ }
+-
+-impl FromStr for Segment {
+-    type Err = SegmentParseErr;
+-
+-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+-        match s {
+-            "x" => Ok(Segment::LOWER_X),
+-            "X" => Ok(Segment::UPPER_X),
+-            "*" => Ok(Segment::STAR),
+-            _ => {
+-                let value = s.parse().map_err(SegmentParseErr::IntError)?;
+-                if value > Self::MAX.0 {
+-                    return Err(SegmentParseErr::TooBig);
+-                }
+-                Ok(Segment(value))
+-            }
+-        }
+-    }
+-}
+diff --git a/vrc-get-vpm/src/version/unity_version.rs b/vrc-get-vpm/src/version/unity_version.rs
+index cc44614b..4a4ecec2 100644
+--- a/vrc-get-vpm/src/version/unity_version.rs
++++ b/vrc-get-vpm/src/version/unity_version.rs
+@@ -93,11 +93,11 @@ impl UnityVersion {
+         let major = u16::from_str(major).ok()?;
+         let (minor, rest) = rest.split_once('.')?;
+         let minor = u8::from_str(minor).ok()?;
+-        let revision_delimiter = rest.find(is_release_type_char)?;
+-        let revision = &rest[..revision_delimiter];
++        let revision = rest.split(RELEASE_TYPES).next()?;
++        let rest = rest.strip_prefix(revision)?;
+         let revision = u8::from_str(revision).ok()?;
+-        let type_ = ReleaseType::try_from(rest.as_bytes()[revision_delimiter]).ok()?;
+-        let rest = &rest[revision_delimiter + 1..];
++        let type_ = ReleaseType::try_from(rest.bytes().next()?).ok()?;
++        let rest = rest.strip_prefix(RELEASE_TYPES)?;
+ 
+         // `-` suffixes come from the version define docs. `.` suffixes are not
+         // documented: they come from the real `Unity -version` output of the
+@@ -122,9 +122,7 @@ impl UnityVersion {
+             china_increment,
+         });
+ 
+-        fn is_release_type_char(c: char) -> bool {
+-            c == 'a' || c == 'b' || c == 'f' || c == 'c' || c == 'p' || c == 'x'
+-        }
++        const RELEASE_TYPES: [char; 6] = ['a', 'b', 'f', 'c', 'p', 'x'];
+     }
+ 
+     // expects major.minor.revision
+diff --git a/vrc-get-vpm/src/version/version.rs b/vrc-get-vpm/src/version/version.rs
+index 1367a060..87d026a8 100644
+--- a/vrc-get-vpm/src/version/version.rs
++++ b/vrc-get-vpm/src/version/version.rs
+@@ -8,7 +8,6 @@
+  */
+ 
+ use crate::version::parsing_buf::{FromParsingBuf, ParseVersionError, ParsingBuf};
+-use crate::version::segment::Segment;
+ use crate::version::{BuildMetadata, Prerelease};
+ use std::borrow::Borrow;
+ use std::cmp::Ordering;
+@@ -51,9 +50,9 @@ impl Display for Version {
+ impl FromParsingBuf for Version {
+     fn parse(bytes: &mut ParsingBuf) -> Result<Self, ParseVersionError> {
+         let major = parse_segment(bytes)?;
+-        bytes.read('.')?;
++        bytes.read(b'.')?;
+         let minor = parse_segment(bytes)?;
+-        bytes.read('.')?;
++        bytes.read(b'.')?;
+         let patch = parse_segment(bytes)?;
+ 
+         let pre = if let Some(b'-') = bytes.first() {
+@@ -80,18 +79,7 @@ impl FromParsingBuf for Version {
+ 
+         fn parse_segment(bytes: &mut ParsingBuf) -> Result<u64, ParseVersionError> {
+             match bytes.first() {
+-                Some(b'1'..=b'9') => {
+-                    let mut i = 1;
+-                    while let Some(b'0'..=b'9') = bytes.get(i) {
+-                        i += 1;
+-                    }
+-                    let str = bytes.take(i);
+-                    let value = Segment::from_str(str)
+-                        .map_err(|_| ParseVersionError::too_big())?
+-                        .as_number()
+-                        .unwrap();
+-                    Ok(value)
+-                }
++                Some(b'1'..=b'9') => Ok(bytes.read_number()?.0),
+                 Some(b'0') => {
+                     bytes.skip();
+                     // if 0\d, 0 is invalid char
+-- 
+2.43.0
+

@@ -73,6 +73,19 @@ public partial struct Slice<T> : IEnumerable<T>
             ? crt_Core.mod_Option.s_Option<Slice<T>>.v_Some.ctor(Index(Range<nuint>.NewRangeTo((nuint)(Length - suffix.Length))))
             : crt_Core.mod_Option.s_Option<Slice<T>>.v_None.instance;
 
+    // `split(|x| ..)`: the parts between the elements that match
+    public IEnumerator<Slice<T>> m_Split(Func<T, bool> pred)
+    {
+        var start = 0;
+        for (var i = 0; i < _len; i++)
+        {
+            if (!pred(At(i))) continue;
+            yield return new Slice<T>(_base, _offset + start, i - start);
+            start = i + 1;
+        }
+        yield return new Slice<T>(_base, _offset + start, _len - start);
+    }
+
     public IEnumerator<T> GetEnumerator() => m_Iter();
 
     public IEnumerator<T> m_Iter() => new SliceIter<T>(Array, _offset, _len);

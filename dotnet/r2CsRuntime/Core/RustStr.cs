@@ -37,6 +37,24 @@ public partial struct RustStr
             new RustStr(_slice.Index(Range<nuint>.NewRangeFrom(index + (nuint)length)))));
     }
 
+    // `split([a, b])`: at any of the chars
+    public IEnumerator<RustStr> m_Split(Rune[] separators)
+    {
+        var rest = this;
+        while (rest.m_SplitOnce(separators) is crt_Core.mod_Option.s_Option<(RustStr, RustStr)>.v_Some { f_0: var (part, next) })
+        {
+            yield return part;
+            rest = next;
+        }
+        yield return rest;
+    }
+
+    // `strip_prefix([a, b])`: any of the chars
+    public crt_Core.mod_Option.s_Option<RustStr> m_StripPrefix(Rune[] prefixes) =>
+        m_Find(prefixes) is crt_Core.mod_Option.s_Option<nuint>.v_Some { f_0: 0 }
+            ? crt_Core.mod_Option.s_Option<RustStr>.v_Some.ctor(Index(Range<nuint>.NewRangeFrom((nuint)SeparatorLength(0))))
+            : crt_Core.mod_Option.s_Option<RustStr>.v_None.instance;
+
     // the length in UTF-8 of the char at the index
     private int SeparatorLength(nuint index) => _slice[(int)index] switch
     {

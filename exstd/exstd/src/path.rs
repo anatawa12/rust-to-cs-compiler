@@ -337,6 +337,10 @@ impl PathBuf {
         Path::new(&self.inner)
     }
 
+    pub fn new() -> Self {
+        Self { inner: OsString::new() }
+    }
+
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             inner: OsString::with_capacity(capacity),
