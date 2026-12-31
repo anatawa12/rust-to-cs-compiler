@@ -3,11 +3,17 @@
 set -eu
 
 # Changes to vrc-get that are not on vpai-fork yet (see CLAUDE.md). Applied to the working tree, not committed.
+# A later patch may change the same lines as an earlier one, so only the last applied one can be
+# found (by applying it in reverse): the ones after it are applied.
+patches=()
 for patch in vrc-get-patches/*.patch; do
-  [ -e "$patch" ] || continue
-  if git -C vrc-get apply --reverse --check "../$patch" 2>/dev/null; then
-    continue # already applied
-  fi
+  [ -e "$patch" ] && patches+=("$patch")
+done
+applied=${#patches[@]}
+while [ "$applied" -gt 0 ] && ! git -C vrc-get apply --reverse --check "../${patches[applied-1]}" 2>/dev/null; do
+  applied=$((applied - 1))
+done
+for patch in "${patches[@]:applied}"; do
   git -C vrc-get apply "../$patch"
 done
 

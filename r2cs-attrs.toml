@@ -235,6 +235,9 @@
 [hex]
 # writes the bytes through `iter_mut()` (`*byte = ..` of a `&mut u8`): hand-written in Hex/Hex.cs
 "decode_to_slice" = ["r2cs_native"]
+# takes the pairs of bytes with `chunks` (a part of a slice), and is not used
+"{impl FromHex for Vec<u8>}" = ["r2cs_skip"]
+"decode" = ["r2cs_skip"]
 
 # vrc-get-vpm: the source has no r2cs attributes (vrc-get is changed only in the ways that could go
 # to its master)

@@ -98,6 +98,7 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
   - それらの `&mut self` のメソッド (`PathBuf` の `push`、`pop`、`set_extension` など) は `ref string self` を取り、変数かフィールドを `ref` で渡す (それ以外は `String` と同じエラー)。値を変える本体は `r2cs_cs` で `{self}` に代入する (`PathBuf::set`)。
   - `Path` / `PathBuf` の比較と hash は Rust と同じく要素ごと (`a/b` と `a//b/` は等しい) なので、witness で行う (手書きの C# で `==` を使わない)。`OsStr` / `OsString` は `==`。パスの解釈は `string` の上の Rust のコード (`exstd/exstd/src/path.rs`)。`OsStr` の `as_encoded_bytes` は UTF-8 に変換する。
 - 文字列の中の位置と長さを扱う API (`str` / `String` / `Box<str>` の `len`、`find`、`&s[a..b]`、`split_at`、`char_indices`、`truncate` など。`OsStr` の `len` も) は `r2cs_unsupported_str_offset` で報告する (`src/codegen/str_offsets.rs`)。Rust では UTF-8、C# では UTF-16 で数えるため。`split_once`、`split`、`strip_prefix`、`chars` などで書き、パーサは `as_bytes()` の上で読む (その位置は C# でも同じで、1 文字ごとの `Substring` のコピーも避けられる)。
+- スライス、配列、`Vec` の一部を取り出す操作 (`..` 以外の範囲の index と、`split_first`、`strip_prefix`、`split`、`windows`、`chunks` などのスライスのメソッド) は `r2cs_unsupported_subslice` で報告する (`src/codegen/subslices.rs`)。C# では `&[T]` を `IReadOnlyList<T>` (配列か `List<T>`) にする予定で、一部を指す view がないため (`Slice<T>` はまだ残っている)。全体の中の位置を持つか、コピーする。`R2CS_SERDE_JSON=0` は、本物の serde_json の解析がこのエラーになり、C# をビルドできない。
 - 変換できないコードは `codegen::diagnostics::error` で `error[ID]: 説明` と場所を報告し、同じ ID (`r2cs_unsupported_*`) を出力に書いて C# のビルドを失敗させる。エラーがあってもトランスパイラは出力を最後まで書き、終了コード 1 で終わる。
 - `clippy.toml` の `disallowed-methods` に従う (例: `Function::ret_type` ではなく `ret_ty`)。`ra_ap_hir` の公開 API で足りない、または正しく扱えない場合は、`ra_internal` に拡張 trait などのラッパーを追加し、必要なら元のメソッドを `disallowed-methods` に追加する。
 

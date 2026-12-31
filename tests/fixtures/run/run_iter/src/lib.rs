@@ -57,7 +57,7 @@ pub fn test_slice_iter_both_ends() {
     assert!(iter.next_back() == Some(&2));
     assert!(iter.next_back() == None);
     assert!(iter.next() == None);
-    let slice = &values[1..3];
+    let slice = vec![values[1], values[2]];
     let mut iter = slice.iter();
     assert!(iter.next_back() == Some(&3));
     assert!(iter.len() == 1);
@@ -85,7 +85,7 @@ pub fn test_adapters_stop_early() {
     assert!(options.next() == Some(Some(3)));
 
     // an adapter goes on where it stopped
-    let mut chained = values[..2].iter().chain(values[6..].iter()).enumerate();
+    let mut chained = values.iter().take(2).chain(values.iter().skip(6)).enumerate();
     assert!(chained.next() == Some((0, &1)));
     assert!(chained.by_ref().map(|(i, x)| i as i32 * x).sum::<i32>() == 2 + 14 + 24);
     assert!(chained.next().is_none());

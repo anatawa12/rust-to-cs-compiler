@@ -152,7 +152,18 @@ pub fn str_offsets(s: &str, mut string: String, name: &std::ffi::OsStr) -> usize
 
 // not on the offsets of a string: not reported
 pub fn str_without_offsets(s: &str) -> usize {
-    let bytes = &s.as_bytes()[1..];
+    let bytes = &s.as_bytes()[..];
     let _ = (&s[..], s.split_once('a'), s.strip_prefix("a"));
     bytes.len()
+}
+
+// a part of a slice, an array or a `Vec` cannot be taken in C#
+pub fn subslices(v: &Vec<u8>, a: [u8; 4], s: &[u8]) {
+    let _ = &v[1..]; //~ ERROR r2cs_unsupported_subslice
+    let _ = &a[..2]; //~ ERROR r2cs_unsupported_subslice
+    let _ = &s[1..=2]; //~ ERROR r2cs_unsupported_subslice
+    let _ = s.split_first(); //~ ERROR r2cs_unsupported_subslice
+    let _ = s.strip_prefix(b"a"); //~ ERROR r2cs_unsupported_subslice
+    let _ = v.windows(2); //~ ERROR r2cs_unsupported_subslice
+    let _ = (&v[..], s.starts_with(b"a"), v.first(), s.get(1));
 }

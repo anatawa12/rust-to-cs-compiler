@@ -31,7 +31,7 @@ impl<K, V> BTreeMap<K, V> {
 
     pub fn iter(&self) -> Iter<'_, K, V> {
         Iter {
-            entries: &self.entries,
+            entries: self.entries.iter(),
         }
     }
 
@@ -162,15 +162,14 @@ impl<K, V> BTreeMap<K, V> {
 }
 
 pub struct Iter<'a, K, V> {
-    entries: &'a [(K, V)],
+    entries: core::slice::Iter<'a, (K, V)>,
 }
 
 impl<'a, K, V> Iterator for Iter<'a, K, V> {
     type Item = (&'a K, &'a V);
 
     fn next(&mut self) -> Option<(&'a K, &'a V)> {
-        let ((key, value), rest) = self.entries.split_first()?;
-        self.entries = rest;
+        let (key, value) = self.entries.next()?;
         Some((key, value))
     }
 

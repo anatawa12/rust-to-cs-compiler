@@ -20,6 +20,7 @@ pub mod names;
 pub mod serde_deserialize_with;
 mod serde_derive_json;
 mod str_offsets;
+mod subslices;
 pub mod serde_identifier;
 pub mod serde_visit;
 pub(crate) mod os_cfg;

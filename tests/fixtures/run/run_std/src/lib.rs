@@ -9,9 +9,6 @@ const PATTERN: &[u8] = br##""a-b""##;
 pub fn test_byte_string() {
     assert!(PATTERN.len() == 5);
     assert!(PATTERN[0] == b'"');
-    let buffer = b"x: \"a-b\"\n";
-    assert!(buffer.windows(PATTERN.len()).any(|s| s == PATTERN));
-    assert!(!b"x: a-b".windows(PATTERN.len()).any(|s| s == PATTERN));
 }
 
 #[cfg_attr(test, test)]
@@ -135,14 +132,6 @@ pub fn test_split_patterns() {
     assert!("éf".strip_prefix(TYPES) == Some("f"));
     assert!("1f".strip_prefix(TYPES).is_none());
     assert!("".strip_prefix(TYPES).is_none());
-
-    // of bytes
-    let mut bytes = "1.é..2".as_bytes().split(|&b| b == b'.');
-    assert!(bytes.next() == Some(b"1".as_slice()));
-    assert!(bytes.next() == Some("é".as_bytes()));
-    assert!(bytes.next() == Some(b"".as_slice()));
-    assert!(bytes.next() == Some(b"2".as_slice()));
-    assert!(bytes.next().is_none());
 }
 
 #[cfg_attr(test, test)]
