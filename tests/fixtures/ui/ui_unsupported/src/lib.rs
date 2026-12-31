@@ -157,7 +157,7 @@ pub fn str_without_offsets(s: &str) -> usize {
     bytes.len()
 }
 
-// a part of a slice, an array or a `Vec` cannot be taken in C#
+// a part of a slice, an array or a `Vec` cannot be taken with `--cs-lists`
 pub fn subslices(v: &Vec<u8>, a: [u8; 4], s: &[u8]) {
     let _ = &v[1..]; //~ ERROR r2cs_unsupported_subslice
     let _ = &a[..2]; //~ ERROR r2cs_unsupported_subslice

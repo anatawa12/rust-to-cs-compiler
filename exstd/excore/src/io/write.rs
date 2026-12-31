@@ -19,7 +19,7 @@ pub trait Write {
     fn flush(&mut self) -> Result<()>;
 
     // C# cannot take the rest of a slice: the writers there (`Vec<u8>`) write all of it at once
-    #[cfg(r2cs)]
+    #[cfg(all(r2cs, r2cs_cs_lists))]
     fn write_all(&mut self, buf: &[u8]) -> Result<()> {
         if self.write(buf)? != buf.len() {
             return Err(Error::new(ErrorKind::WriteZero, "failed to write whole buffer"));
@@ -27,7 +27,7 @@ pub trait Write {
         Ok(())
     }
 
-    #[cfg(not(r2cs))]
+    #[cfg(not(all(r2cs, r2cs_cs_lists)))]
     fn write_all(&mut self, mut buf: &[u8]) -> Result<()> {
         while !buf.is_empty() {
             match self.write(buf) {

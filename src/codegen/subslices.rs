@@ -1,7 +1,7 @@
 //! Making a part of a slice, an array or a `Vec`, which is not converted.
 //!
-//! In C#, `&[T]` is going to be `IReadOnlyList<T>` (an array or a `List<T>`), which has no view of
-//! a part of itself. A use is reported (`r2cs_unsupported_subslice`): an index by a range other than
+//! Unless `--no-cs-lists`, `&[T]` is going to be `IReadOnlyList<T>` (an array or a `List<T>` in C#),
+//! which has no view of a part of itself. A use is reported (`r2cs_unsupported_subslice`): an index by a range other than
 //! `..`, and the methods of slices that return parts of them. Most code can do with an index into
 //! the whole, or with a copy.
 
@@ -36,6 +36,9 @@ impl<'db> CodeGenerator<'db> {
     /// The name (`[T]::split_at`) of the function if it is one that returns parts of a slice, for
     /// the error at its use.
     pub fn subslice_function(&self, f: hir::Function) -> Option<String> {
+        if !self.cs_lists {
+            return None;
+        }
         let db = self.db;
         let hir::ItemContainer::Impl(impl_) = f.container(db) else {
             return None;
@@ -49,6 +52,9 @@ impl<'db> CodeGenerator<'db> {
 
     /// The same for `base[index]`. `a[..]` is the whole of it.
     pub fn subslice_index(&self, base: &hir::Type<'db>, index: &hir::Type<'db>) -> Option<String> {
+        if !self.cs_lists {
+            return None;
+        }
         let mut base = base.clone();
         while let Some((inner, _)) = base.as_reference() {
             base = inner;

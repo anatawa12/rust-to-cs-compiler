@@ -1,0 +1,6 @@
+# Read with `--cs-lists`, over r2cs-attrs.toml (see CLAUDE.md).
+
+[hex]
+# takes the pairs of bytes with `chunks` (a part of a slice), and is not used
+"{impl FromHex for Vec<u8>}" = ["r2cs_skip"]
+"decode" = ["r2cs_skip"]

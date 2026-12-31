@@ -17,6 +17,7 @@ fn load_workspace_from_cargo(
     path: &str,
     env: &FxHashMap<String, Option<String>>,
     serde_json: bool,
+    cs_lists: bool,
 ) -> (RootDatabase, Vfs, Vec<Crate>) {
     let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert(path.into())).unwrap();
 
@@ -28,10 +29,13 @@ fn load_workspace_from_cargo(
         },
         ..CargoConfig::default()
     };
-    // `r2cs_serde_json` with `--serde-json`, for the code that differs with it (the fixtures)
+    // `r2cs_serde_json` without `--no-serde-json`, for the code that differs with it (the fixtures)
     let mut cfgs = vec![CfgAtom::Flag(Symbol::intern("r2cs"))];
     if serde_json {
         cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_serde_json")));
+    }
+    if cs_lists {
+        cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_cs_lists")));
     }
     cargo_config.cfg_overrides.global = CfgDiff::new(cfgs, vec![]);
     let mut ws = ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).unwrap();
@@ -91,8 +95,13 @@ struct Args {
     /// manifest is read too.
     attrs: Vec<String>,
     /// Fixes serde's input traits to the JSON reader of `r2cs_json` (`r2cs-attrs-json.toml` of this
-    /// repository is read too, and `cfg(r2cs_serde_json)` is set; see CLAUDE.md).
+    /// repository is read too, and `cfg(r2cs_serde_json)` is set; see CLAUDE.md). On unless
+    /// `--no-serde-json`.
     serde_json: bool,
+    /// Makes slices and `Vec` the lists of C#, which cannot take a part of themselves
+    /// (`r2cs-attrs-lists.toml` of this repository is read too, and `cfg(r2cs_cs_lists)` is set;
+    /// see CLAUDE.md). On unless `--no-cs-lists`.
+    cs_lists: bool,
 }
 
 fn parse_args() -> Result<Args, lexopt::Error> {
@@ -102,7 +111,8 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut crate_name = None;
     let mut dump_impls = None;
     let mut attrs = vec![];
-    let mut serde_json = false;
+    let mut serde_json = true;
+    let mut cs_lists = true;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -119,8 +129,11 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             Long("attrs") => {
                 attrs.push(parser.value()?.parse()?);
             }
-            Long("serde-json") => {
-                serde_json = true;
+            Long("no-serde-json") => {
+                serde_json = false;
+            }
+            Long("no-cs-lists") => {
+                cs_lists = false;
             }
             Long("help") => {
                 println!(
@@ -139,6 +152,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         dump_impls,
         attrs,
         serde_json,
+        cs_lists,
     })
 }
 
@@ -170,6 +184,7 @@ fn main() {
         manifest_path.to_string_lossy().as_ref(),
         &FxHashMap::default(),
         args.serde_json,
+        args.cs_lists,
     );
     let db: &dyn HirDatabase = &db;
 
@@ -181,6 +196,9 @@ fn main() {
     }
     if args.serde_json {
         attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs-json.toml").into());
+    }
+    if args.cs_lists {
+        attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs-lists.toml").into());
     }
     let manifest_dir = if manifest_path.is_dir() { manifest_path.as_path() } else { manifest_path.parent().unwrap() };
     let local = manifest_dir.join("r2cs-attrs.toml");
@@ -221,7 +239,8 @@ fn main() {
             }
             eprintln!("Transpiling crate: {}", name.unwrap());
 
-            let generator = codegen::CodeGenerator::new(db, &vfs, krate);
+            let mut generator = codegen::CodeGenerator::new(db, &vfs, krate);
+            generator.cs_lists = args.cs_lists;
             generator.emit_crate(krate, &mut code);
         }
     });
