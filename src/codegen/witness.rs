@@ -623,6 +623,7 @@ impl<'db> CodeGenerator<'db> {
             || witness.starts_with("r2cs_unsupported")
             // proves the supertraits by itself
             || witness.starts_with(COMPARABLE_WITNESS)
+            || witness.starts_with(COMPARABLE_ORD_WITNESS)
         {
             return witness;
         }
@@ -771,6 +772,9 @@ impl<'db> CodeGenerator<'db> {
         if let Some(witness) = self.comparable_witness_cs(goal.trait_, &args) {
             return (witness, false);
         }
+        if let Some(witness) = self.comparable_adt_witness_cs(goal.trait_, &args) {
+            return (witness, false);
+        }
         let witness = match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {
@@ -806,6 +810,88 @@ impl<'db> CodeGenerator<'db> {
             return None;
         }
         Some(format!("{COMPARABLE_WITNESS}<{}>", self.rust_type_to_cs(self_ty)))
+    }
+
+    /// The witness of `Ord` and `PartialOrd` of a type that has its order itself
+    /// (`is_comparable_adt`), and of the references to it. `PartialEq` stays the witness of its
+    /// impl, to which this one forwards.
+    fn comparable_adt_witness_cs(&self, trait_: hir::Trait, args: &[hir::Type<'db>]) -> Option<String> {
+        if !matches!(self.core_cmp_trait_name(trait_)?, "Ord" | "PartialOrd") {
+            return None;
+        }
+        let values = (args.iter())
+            .map(|arg| {
+                let mut arg = arg.clone();
+                while let Some((inner, _)) = arg.as_reference() {
+                    arg = inner;
+                }
+                arg
+            })
+            .collect::<Vec<_>>();
+        let self_ty = values.first()?;
+        if values.iter().any(|arg| arg != self_ty) || !self.is_comparable_adt(self_ty.as_adt()?) {
+            return None;
+        }
+        let eq = self.lang_items.PartialEq()?;
+        let eq = self.witness_cs(&WitnessGoal::new(eq, vec![self_ty.clone(), self_ty.clone()]));
+        Some(format!("{COMPARABLE_ORD_WITNESS}<{}, {eq}>", self.rust_type_to_cs(self_ty)))
+    }
+
+    /// Whether the class of the type compares itself (`CompareTo` with the body of `cmp`), so that
+    /// its impls of `Ord` and `PartialOrd` need no witness structs: a type without type parameters
+    /// of a crate other than std's, whose `partial_cmp` is `Some(self.cmp(other))`, and which
+    /// overrides none of the default methods of the two traits.
+    pub fn is_comparable_adt(&self, adt: hir::Adt) -> bool {
+        use super::item_exclusion::{has_attr, r2cs_cs_type, should_emit};
+        let db = self.db;
+        let krate = adt.module(db).krate(db);
+        if krate.origin(db).is_lang()
+            || generic_types(&hir::GenericDef::from(adt).params0(db)).any(|p| !p.is_ignored(db))
+            || !should_emit(adt, db)
+            || super::is_r2cs_native(adt, db)
+            || r2cs_cs_type(adt, db).is_some()
+            || has_attr(adt, "r2cs_exception", db)
+        {
+            return false;
+        }
+        let ty = adt.ty(db);
+        let impls = hir::Impl::all_for_type(db, ty.clone());
+        let impl_of = |trait_: Option<hir::Trait>| {
+            impls.iter().copied().find(|&impl_| {
+                impl_.trait_(db) == trait_
+                    && impl_.trait_ref(db).is_some_and(|r| {
+                        r.generic_types(db).flatten().all(|arg| arg == ty)
+                    })
+            })
+        };
+        let (Some(ord), Some(partial)) = (impl_of(self.lang_items.Ord()), impl_of(self.lang_items.PartialOrd()))
+        else {
+            return false;
+        };
+        let only = |impl_: hir::Impl, name: &str| match impl_.items(db)[..] {
+            [hir::AssocItem::Function(f)] if f.name(db).as_str() == name => Some(f),
+            _ => None,
+        };
+        if [ord, partial].iter().any(|&i| !should_emit(i, db) || super::is_r2cs_native(i, db)) {
+            return false;
+        }
+        let (Some(cmp), Some(partial_cmp)) = (only(ord, "cmp"), only(partial, "partial_cmp")) else {
+            return false;
+        };
+        if !should_emit(cmp, db) || super::is_r2cs_native(cmp, db) || has_attr(cmp, "r2cs_cs", db) {
+            return false;
+        }
+        if partial.is_builtin_derive() {
+            // the derived `partial_cmp` is by the fields, as is the derived `cmp`
+            return ord.is_builtin_derive();
+        }
+        let Some(source) = hir::HasSource::source(partial_cmp, db) else { return false };
+        let Some(body) = source.value.body() else { return false };
+        let body = body.to_string().split_whitespace().collect::<String>();
+        let other = body.strip_prefix("{Some(self.cmp(")
+            .or_else(|| body.strip_prefix("{Some(Ord::cmp(self,"));
+        other.and_then(|rest| rest.strip_suffix("))}"))
+            .is_some_and(|other| !other.is_empty() && other.chars().all(|c| c.is_alphanumeric() || c == '_'))
     }
 
     /// Whether `a[i]` of the type is built into the transpiler (converted to the hand-written
@@ -1137,6 +1223,9 @@ impl<'db> CodeGenerator<'db> {
 #[allow(dead_code)]
 /// The hand-written witness of `comparable_witness_cs` (`Core/CmpImpls.cs`).
 const COMPARABLE_WITNESS: &str = "r2CsRuntime.ComparableWitness";
+
+/// The hand-written witness of `comparable_adt_witness_cs`.
+const COMPARABLE_ORD_WITNESS: &str = "r2CsRuntime.ComparableOrdWitness";
 
 pub fn container_trait(f: hir::Function, db: &dyn hir::db::HirDatabase) -> Option<hir::Trait> {
     match f.container(db) {

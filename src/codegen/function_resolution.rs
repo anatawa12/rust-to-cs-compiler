@@ -217,7 +217,17 @@ impl<'db> CodeGenerator<'db> {
             hir::ItemContainer::Impl(impl_)
                 if impl_.trait_(db).is_some_and(|t| self.is_witness_trait(t)) =>
             {
-                Some(format!("default({})", self.impl_witness_cs(impl_, parent_args.as_deref().unwrap())))
+                // the impls of a type that compares itself have no witness structs
+                let ty = impl_.self_ty(db);
+                if let Some(trait_) = impl_.trait_(db)
+                    && matches!(self.core_cmp_trait_name(trait_), Some("Ord" | "PartialOrd"))
+                    && ty.as_adt().is_some_and(|adt| self.is_comparable_adt(adt))
+                {
+                    let args = if Some(trait_) == self.lang_items.Ord() { vec![ty] } else { vec![ty.clone(), ty] };
+                    Some(self.witness_receiver_cs(&WitnessGoal::new(trait_, args), &self.function_name(f)))
+                } else {
+                    Some(format!("default({})", self.impl_witness_cs(impl_, parent_args.as_deref().unwrap())))
+                }
             }
             _ => None,
         };

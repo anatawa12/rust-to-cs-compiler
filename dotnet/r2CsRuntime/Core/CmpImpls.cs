@@ -25,6 +25,30 @@ namespace r2CsRuntime
             min.CompareTo(max) > 0 ? throw new PanicException("assertion failed: min.le(&max)")
             : self.CompareTo(min) < 0 ? min : self.CompareTo(max) > 0 ? max : self;
     }
+
+    // The witness of the order of a type that compares itself. `PartialEq` is the one of its impl.
+    public struct ComparableOrdWitness<T, W_T_PartialEq> : VrcGetVpm.crt_Core.mod_Cmp.t_Ord<T>,
+        VrcGetVpm.crt_Core.mod_Cmp.t_Eq<T>, VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<T, T>,
+        VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T>
+        where T : System.IComparable<T>
+        where W_T_PartialEq : struct, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T>
+    {
+        public bool m_Eq(T self, T other) => default(W_T_PartialEq).m_Eq(self, other);
+        public bool m_Ne(T self, T other) => default(W_T_PartialEq).m_Ne(self, other);
+        public void m_AssertReceiverIsTotalEq(T self) { }
+        public VrcGetVpm.crt_Core.mod_Option.s_Option<int> m_PartialCmp(T self, T other) =>
+            VrcGetVpm.crt_Core.mod_Option.s_Option<int>.Some(self.CompareTo(other));
+        public bool m_Lt(T self, T other) => self.CompareTo(other) < 0;
+        public bool m_Le(T self, T other) => self.CompareTo(other) <= 0;
+        public bool m_Gt(T self, T other) => self.CompareTo(other) > 0;
+        public bool m_Ge(T self, T other) => self.CompareTo(other) >= 0;
+        public int m_Cmp(T self, T other) => self.CompareTo(other);
+        public T m_Max(T self, T other) => other.CompareTo(self) < 0 ? self : other;
+        public T m_Min(T self, T other) => other.CompareTo(self) < 0 ? other : self;
+        public T m_Clamp(T self, T min, T max) =>
+            min.CompareTo(max) > 0 ? throw new PanicException("assertion failed: min.le(&max)")
+            : self.CompareTo(min) < 0 ? min : self.CompareTo(max) > 0 ? max : self;
+    }
 }
 
 namespace VrcGetVpm

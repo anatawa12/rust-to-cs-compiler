@@ -405,6 +405,16 @@ impl<'db> CodeGenerator<'db> {
                 for (op, method) in [("<", "m_Lt"), (">", "m_Gt"), ("<=", "m_Le"), (">=", "m_Ge")] {
                     out.wln(fcode!("public static bool operator{op}({self_cs} self, {self_cs} right) => default({witness}).{method}(self, right);"));
                 }
+            } else if trait_name == Some("Ord")
+                && impl_.self_ty(db).as_adt().is_some_and(|adt| self.is_comparable_adt(adt))
+            {
+                out.wln(fcode!("public int CompareTo({self_cs} other) => m_Cmp(this, other);"));
+                for item in impl_.items(db) {
+                    if let AssocItem::Function(f) = item {
+                        let _env = self.witness_env_scope(&self.witness_goals(impl_.into(), &[], &[]));
+                        self.emit_function_inner(out, f, Some(impl_), CsFunctionType::Witness);
+                    }
+                }
             } else if trait_name == Some("Ord") {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other);"));
             } else if self.is_core_display_trait(trait_) {
@@ -505,6 +515,14 @@ impl<'db> CodeGenerator<'db> {
         let self_ty = impl_.self_ty(db);
         if is_r2cs_native(impl_, db) {
             out.wln(format!("// [r2cs_native] {name}: hand-written"));
+            return;
+        }
+        // the body of `cmp` is in the class (see `emit_cmp_operators`)
+        if matches!(self.core_cmp_trait_name(trait_), Some("Ord" | "PartialOrd"))
+            && (self_ty.as_adt()).is_some_and(|adt| self.is_comparable_adt(adt))
+            && trait_ref.generic_types(db).flatten().all(|arg| arg == self_ty)
+        {
+            out.wln(format!("// {name}: the class compares itself"));
             return;
         }
         // the methods of an r2cs_native type are hand-written in its class
