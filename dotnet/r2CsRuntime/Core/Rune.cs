@@ -3,8 +3,10 @@ namespace VrcGetVpm;
 /// <summary>
 ///  Corresponds to char in rust.
 /// </summary>
-public struct Rune : IEquatable<Rune>
+public struct Rune : IEquatable<Rune>, IComparable<Rune>
 {
+    public int CompareTo(Rune other) => Value.CompareTo(other.Value);
+
     public int Value;
 
     public static implicit operator Rune(char v) => new Rune { Value = v };

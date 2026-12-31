@@ -1,7 +1,34 @@
 #nullable enable
 using r2CsRuntime;
 
-namespace VrcGetVpm;
+namespace r2CsRuntime
+{
+    // The witness of the comparison traits of the integers, `bool` and `char` (and the references
+    // to them): C# compares them in the order of Rust.
+    public struct ComparableWitness<T> : VrcGetVpm.crt_Core.mod_Cmp.t_Ord<T>, VrcGetVpm.crt_Core.mod_Cmp.t_Eq<T>,
+        VrcGetVpm.crt_Core.mod_Cmp.t_PartialOrd<T, T>, VrcGetVpm.crt_Core.mod_Cmp.t_PartialEq<T, T>
+        where T : System.IComparable<T>
+    {
+        public bool m_Eq(T self, T other) => self.CompareTo(other) == 0;
+        public bool m_Ne(T self, T other) => self.CompareTo(other) != 0;
+        public void m_AssertReceiverIsTotalEq(T self) { }
+        public VrcGetVpm.crt_Core.mod_Option.s_Option<int> m_PartialCmp(T self, T other) =>
+            VrcGetVpm.crt_Core.mod_Option.s_Option<int>.Some(m_Cmp(self, other));
+        public bool m_Lt(T self, T other) => self.CompareTo(other) < 0;
+        public bool m_Le(T self, T other) => self.CompareTo(other) <= 0;
+        public bool m_Gt(T self, T other) => self.CompareTo(other) > 0;
+        public bool m_Ge(T self, T other) => self.CompareTo(other) >= 0;
+        public int m_Cmp(T self, T other) => System.Math.Sign(self.CompareTo(other));
+        public T m_Max(T self, T other) => other.CompareTo(self) < 0 ? self : other;
+        public T m_Min(T self, T other) => other.CompareTo(self) < 0 ? other : self;
+        public T m_Clamp(T self, T min, T max) =>
+            min.CompareTo(max) > 0 ? throw new PanicException("assertion failed: min.le(&max)")
+            : self.CompareTo(min) < 0 ? min : self.CompareTo(max) > 0 ? max : self;
+    }
+}
+
+namespace VrcGetVpm
+{
 
 // The witnesses of std's impls of the comparison traits that cannot be written in exstd, in the
 // modules of the impls in std (see `--dump-impls core::cmp::PartialEq` of the transpiler), and the
@@ -85,4 +112,5 @@ public static partial class crt_Alloc
             public P_T m_Clamp(P_T self, P_T min, P_T max) => default(W_T_Ord).m_Clamp(self, min, max);
         }
     }
+}
 }

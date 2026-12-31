@@ -618,7 +618,12 @@ impl<'db> CodeGenerator<'db> {
         let goal = self.map_witness_goal(goal);
         let (witness, from_env) = self.witness_base_cs(&goal);
         let closure = self.witness_closure(&goal);
-        if from_env || closure.is_empty() || witness.starts_with("r2cs_unsupported") {
+        if from_env
+            || closure.is_empty()
+            || witness.starts_with("r2cs_unsupported")
+            // proves the supertraits by itself
+            || witness.starts_with(COMPARABLE_WITNESS)
+        {
             return witness;
         }
         let witnesses = std::iter::once(witness)
@@ -763,6 +768,9 @@ impl<'db> CodeGenerator<'db> {
                 return (name, true);
             }
         }
+        if let Some(witness) = self.comparable_witness_cs(goal.trait_, &args) {
+            return (witness, false);
+        }
         let witness = match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {
@@ -772,6 +780,32 @@ impl<'db> CodeGenerator<'db> {
             TraitSelection::Ambiguous => self.unsupported_witness(goal, "more than one impl"),
         };
         (witness, false)
+    }
+
+    /// The one witness of the comparison traits of the types that are `IComparable<T>` in C#
+    /// with the order of Rust (integers but the 128 bit and pointer sized ones, `bool` and `char`), and the references
+    /// to them, which are the values. Not the floats, which are not `Ord`.
+    fn comparable_witness_cs(&self, trait_: hir::Trait, args: &[hir::Type<'db>]) -> Option<String> {
+        self.core_cmp_trait_name(trait_)?;
+        let values = (args.iter())
+            .map(|arg| {
+                let mut arg = arg.clone();
+                while let Some((inner, _)) = arg.as_reference() {
+                    arg = inner;
+                }
+                arg
+            })
+            .collect::<Vec<_>>();
+        let self_ty = values.first()?;
+        let builtin = self_ty.as_builtin()?;
+        if !(builtin.is_int() || builtin.is_uint() || builtin.is_bool() || builtin.is_char())
+            // `nint` and `nuint` are not `IComparable` in netstandard2.0
+            || matches!(builtin.name().as_str(), "i128" | "u128" | "isize" | "usize")
+            || values.iter().any(|arg| arg != self_ty)
+        {
+            return None;
+        }
+        Some(format!("{COMPARABLE_WITNESS}<{}>", self.rust_type_to_cs(self_ty)))
     }
 
     /// Whether `a[i]` of the type is built into the transpiler (converted to the hand-written
@@ -1101,6 +1135,9 @@ impl<'db> CodeGenerator<'db> {
 
 /// The trait of an item in a trait, if any.
 #[allow(dead_code)]
+/// The hand-written witness of `comparable_witness_cs` (`Core/CmpImpls.cs`).
+const COMPARABLE_WITNESS: &str = "r2CsRuntime.ComparableWitness";
+
 pub fn container_trait(f: hir::Function, db: &dyn hir::db::HirDatabase) -> Option<hir::Trait> {
     match f.container(db) {
         hir::ItemContainer::Trait(t) => Some(t),
