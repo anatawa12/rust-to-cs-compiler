@@ -53,6 +53,9 @@ public static partial class crt_Alloc
             public bool m_IsEmpty() => length == 0;
             //public static implicit operator Slice<T>(s_Vec<T> self) => self.m_AsSlice();
             public Slice<P_T> m_Deref() => m_AsSlice();
+            // called instead of the witnesses of `Deref` and `Default` (see the transpiler)
+            public static Slice<P_T> m_Deref(s_Vec<P_T> self) => self.m_AsSlice();
+            public static s_Vec<P_T> m_Default() => m_New();
             // `Box<[T]>` is the slice in C#
             public Slice<P_T> m_IntoBoxedSlice() => m_AsSlice();
 

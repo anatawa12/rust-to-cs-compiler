@@ -644,6 +644,9 @@ impl<'db> CodeGenerator<'db> {
     /// with only the constraint of the trait.
     pub fn witness_receiver_cs(&self, goal: &WitnessGoal<'db>, method: &str) -> String {
         let goal = self.map_witness_goal(goal);
+        if let Some(class) = self.direct_vec_receiver_cs(&goal) {
+            return class;
+        }
         let (witness, from_env) = self.witness_base_cs(&goal);
         if from_env
             && let Some(proven) = (self.witness_env_goals.borrow().iter().rev())
@@ -662,6 +665,20 @@ impl<'db> CodeGenerator<'db> {
             }
         }
         format!("default({witness})")
+    }
+
+    /// `Deref`, `Default` and `FromIterator` of `Vec` are static methods of the class too (in
+    /// the hand-written `Vec.cs`), which are called instead of the witness: they are common, and
+    /// a call through the witness is larger.
+    fn direct_vec_receiver_cs(&self, goal: &WitnessGoal<'db>) -> Option<String> {
+        let self_ty = goal.args.first()?;
+        let lang = self.lang_items;
+        if self_ty.as_adt() != Some(lang.Vec()?.into()) {
+            return None;
+        }
+        let trait_ = Some(goal.trait_);
+        (trait_ == lang.Deref() || trait_ == lang.Default() || trait_ == lang.FromIterator())
+            .then(|| self.rust_type_to_cs(self_ty))
     }
 
     /// The C# type of the witness of the goal by itself, without the bundle of `witness_cs`: to call
