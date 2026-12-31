@@ -25,7 +25,11 @@ public static partial class FuturesIoExt
         }
 
         // fills the buffer, or fails with UnexpectedEof
+#if R2CS_CS_LISTS
+        public async RustTask<ValueTuple> m_ReadExact(IReadOnlyList<byte> buf)
+#else
         public async RustTask<ValueTuple> m_ReadExact(Slice<byte> buf)
+#endif
         {
             var (array, offset, length) = buf.AsArrayWithOffsets();
             var stream = self.AsStream();
@@ -65,7 +69,11 @@ public static partial class FuturesIoExt
     // the writers are files (or write to one)
     extension(crt_FuturesIo.mod_IfStd.t_AsyncWrite self)
     {
+#if R2CS_CS_LISTS
+        public async RustTask<ValueTuple> m_WriteAll(IReadOnlyList<byte> buf)
+#else
         public async RustTask<ValueTuple> m_WriteAll(Slice<byte> buf)
+#endif
         {
             var (array, offset, length) = buf.AsArrayWithOffsets();
             self.AsStream().Write(array, offset, length);

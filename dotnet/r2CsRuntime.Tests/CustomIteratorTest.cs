@@ -40,6 +40,7 @@ public class CustomIteratorTest
     }
 }
 
+#if !R2CS_CS_LISTS
 public class SliceSplitnTest
 {
     private static List<string> Pieces(IEnumerator<Slice<byte>> iter)
@@ -69,3 +70,4 @@ public class SliceSplitnTest
     public void Rsplitn(string input, int n, string[] expected) =>
         Assert.Equal(expected, Pieces(Bytes(input).m_Rsplitn((nuint)n, b => b == '/')));
 }
+#endif

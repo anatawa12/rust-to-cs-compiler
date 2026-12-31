@@ -28,6 +28,9 @@ cargo build --release
 option_args=()
 [ "${R2CS_SERDE_JSON:-1}" = 1 ] || option_args+=(--no-serde-json)
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || option_args+=(--no-cs-lists)
+# tells the C# build (dotnet/Directory.Build.targets)
+rm -f dotnet/r2CsRuntime/no-cs-lists.marker
+[ "${R2CS_CS_LISTS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-cs-lists.marker
 
 # Transpiles a crate into $3. The transpiler exits with 1 when it reported unsupported constructs:
 # the output is still written (the C# build fails at them), and this script exits with 1 at the

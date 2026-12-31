@@ -248,10 +248,19 @@ impl<'db> CodeGenerator<'db> {
                 let self_ty = (impl_.self_ty(db)).instantiate(db, parent_args.as_ref().unwrap());
 
                 if f.self_param(db).is_some() {
+                    let mut generic_sources = self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args);
+                    // with `--cs-lists`, the methods of slices with witnesses are classic
+                    // extension methods (of the interface), which take the element type first
+                    if self.cs_lists
+                        && generic_sources.iter().any(|x| matches!(x, CsTypeParamSource::Witness(_)))
+                        && let Some(element) = self_ty.as_slice()
+                    {
+                        generic_sources.insert(0, CsTypeParamSource::Type(element));
+                    }
                     ResolvedFunction::Method {
                         trait_: None,
                         function_name: self.function_name(f),
-                        generic_sources: self.generic_params_cs_sources(f.into(), parent_args.as_deref().unwrap_or(&[]), &f_args),
+                        generic_sources,
                         generic_args: f_args,
                         explicit_generics: self.is_transpiled_here(f) || self.has_witness(f),
                         args_map: None,

@@ -176,11 +176,28 @@ public static class ArrayExt
 {
     extension<T>(T[] self)
     {
+        public IEnumerator<T> m_Iter() => new SliceIter<T>(self, 0, self.Length);
+#if R2CS_CS_LISTS
+        public IReadOnlyList<T> m_Deref() => self;
+#else
         public Slice<T> m_Deref() => self;
+#endif
+#if R2CS_CS_LISTS
+        public IReadOnlyList<T> m_AsSlice() => self;
+#else
         public Slice<T> m_AsSlice() => self;
+#endif
         // `a[i]` of an array: a place, as of a slice
+#if R2CS_CS_LISTS
+        public ref T Index(nuint index) => ref ((IReadOnlyList<T>)self).Index(index);
+#else
         public ref T Index(nuint index) => ref ((Slice<T>)self).Index(index);
+#endif
+#if R2CS_CS_LISTS
+        public IReadOnlyList<T> Index(Range<nuint> range) => ((IReadOnlyList<T>)self).Index(range);
+#else
         public Slice<T> Index(Range<nuint> range) => ((Slice<T>)self).Index(range);
+#endif
     }
 }
 

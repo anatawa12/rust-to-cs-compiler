@@ -5,4 +5,9 @@
     <R2csJsonFile>$(MSBuildThisFileDirectory)r2CsRuntime/R2csJson/Generated.cs</R2csJsonFile>
     <DefineConstants Condition="Exists('$(R2csJsonFile)') And '$([System.IO.File]::ReadAllText(`$(R2csJsonFile)`).Trim())' == ''">$(DefineConstants);R2CS_SERDE_JSON_READER</DefineConstants>
   </PropertyGroup>
+  <!-- Unless R2CS_CS_LISTS=0 (run-test.sh writes the marker then), slices are
+       IReadOnlyList<T> (r2CsRuntime/Lists.cs) and not Slice<T> (r2CsRuntime/Slice.cs). -->
+  <PropertyGroup>
+    <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-cs-lists.marker')">$(DefineConstants);R2CS_CS_LISTS</DefineConstants>
+  </PropertyGroup>
 </Project>

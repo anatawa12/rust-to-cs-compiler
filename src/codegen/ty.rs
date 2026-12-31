@@ -57,6 +57,17 @@ impl CsTypeOption {
 }
 
 impl<'db> CodeGenerator<'db> {
+    /// The C# type of `[T]`: `Slice<T>` of the runtime, or with `--cs-lists` the interface that
+    /// arrays and `Vec` implement.
+    pub fn slice_type_cs(&self, element: &str) -> String {
+        if self.cs_lists {
+            // not `global::`, whose `::` ends the expression in an interpolated string
+            format!("System.Collections.Generic.IReadOnlyList<{element}>")
+        } else {
+            format!("Slice<{element}>")
+        }
+    }
+
     pub fn rust_type_to_cs(&self, ty: &Type<'db>) -> String {
         self.rust_type_to_cs_options(ty, CsTypeOption::default())
     }
@@ -159,7 +170,7 @@ impl<'db> CodeGenerator<'db> {
 
         // Slice
         if let Some(inner) = ty.as_slice() {
-            return format!("Slice<{}>", self.rust_type_to_cs(&inner));
+            return self.slice_type_cs(&self.rust_type_to_cs(&inner));
         }
 
         // Array
@@ -1027,7 +1038,17 @@ impl<'db> CodeGenerator<'db> {
     pub fn constructor_cs(&self, c: &Constructable<'db>) -> String {
         match self.flat_option_some(c.def) {
             Some(_) => format!("{}.Some", self.flat_option_cs(c)),
-            None => format!("{}.ctor", self.constructable_name_cs(c)),
+            None => {
+                let name = self.constructable_name_cs(c);
+                // `Cow::Owned` of `Cow<[T]>`, which is `[T]` in C#: the value itself. (An interface
+                // has no class for the variant, unlike `Slice<T>`.)
+                match (name.strip_suffix(".v_Owned"))
+                    .and_then(|ty| ty.strip_prefix("System.Collections.Generic.IReadOnlyList<"))
+                {
+                    Some(element) => format!("r2CsRuntime.Helpers.AsList<{element}"),
+                    None => format!("{name}.ctor"),
+                }
+            }
         }
     }
 

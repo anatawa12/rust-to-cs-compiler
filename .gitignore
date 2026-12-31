@@ -9,3 +9,4 @@
 # copied from vrc-get by run-test.sh
 /vrc-get-ws/Cargo.lock
 /vrc-get-ws/target
+dotnet/r2CsRuntime/no-cs-lists.marker

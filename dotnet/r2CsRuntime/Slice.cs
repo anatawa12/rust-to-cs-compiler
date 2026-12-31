@@ -1,3 +1,4 @@
+#if !R2CS_CS_LISTS
 using System.Collections;
 using VrcGetVpm;
 
@@ -293,3 +294,5 @@ public static class ByteStringPattern
         return new string(chars);
     }
 }
+
+#endif

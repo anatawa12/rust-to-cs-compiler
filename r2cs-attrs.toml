@@ -103,7 +103,7 @@
 "format::{impl Buf}::as_str" = ["r2cs_native"]
 # the length of the str in UTF-8 (`r2cs_unsupported_str_offset`). The callers give a buffer that is
 # long enough.
-"format::{impl Write for Buf}::write_str" = ['r2cs_cs = "{{ var bytes = {s}.m_AsBytes(); {self}.f_bytes.Index(Range<nuint>.NewRange({self}.f_offset, {self}.f_offset + bytes.m_Len())).m_CopyFromSlice(bytes); {self}.f_offset += bytes.m_Len(); }}"']
+"format::{impl Write for Buf}::write_str" = ['r2cs_cs = "{{ var bytes = {s}.m_AsBytes(); r2CsRuntime.Helpers.CopyAt({self}.f_bytes, {self}.f_offset, bytes); {self}.f_offset += bytes.m_Len(); }}"']
 # the bytes or the UTF-16 of `OsStr` on each OS, which the C# output does not know
 "ser::impls::{impl Serialize for OsStr}" = ["r2cs_skip"]
 "ser::impls::{impl Serialize for OsString}" = ["r2cs_skip"]

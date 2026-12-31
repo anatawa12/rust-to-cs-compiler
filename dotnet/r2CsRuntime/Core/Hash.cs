@@ -38,7 +38,11 @@ public static partial class crt_Core
                     default(W_T_Hash).m_Hash<P_H, W_H_Hasher>((P_T)(object)inner.inner, state);
                 }
 
+#if R2CS_CS_LISTS
+                public void m_HashSlice<P_H, W_H_Hasher>(IReadOnlyList<s_NonZero<P_T, A_T_NonZeroInner>> data, P_H state)
+#else
                 public void m_HashSlice<P_H, W_H_Hasher>(Slice<s_NonZero<P_T, A_T_NonZeroInner>> data, P_H state)
+#endif
                     where W_H_Hasher : struct, crt_Core.mod_Hash.t_Hasher<P_H>
                 {
                     foreach (var value in data) m_Hash<P_H, W_H_Hasher>(value, state);
@@ -61,7 +65,11 @@ public static partial class crt_Alloc
                 => default(W_T_Hash).m_Hash<P_H, W_H_Hasher>(self, state);
 
             // the default method: `Box<T>` hashes each element
+#if R2CS_CS_LISTS
+            public void m_HashSlice<P_H, W_H_Hasher>(IReadOnlyList<P_T> data, P_H state)
+#else
             public void m_HashSlice<P_H, W_H_Hasher>(Slice<P_T> data, P_H state)
+#endif
                 where W_H_Hasher : struct, crt_Core.mod_Hash.t_Hasher<P_H>
             {
                 foreach (var value in data) default(W_T_Hash).m_Hash<P_H, W_H_Hasher>(value, state);

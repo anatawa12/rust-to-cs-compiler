@@ -63,7 +63,11 @@ public static partial class crt_OrderedFloat
             where W_H_Hasher : struct, crt_Core.mod_Hash.t_Hasher<P_H>
             => default(W_H_Hasher).m_WriteU64(state, HashBits(self.AsDouble));
 
+#if R2CS_CS_LISTS
+        public void m_HashSlice<P_H, W_H_Hasher>(IReadOnlyList<s_OrderedFloat<P_T>> data, P_H state)
+#else
         public void m_HashSlice<P_H, W_H_Hasher>(Slice<s_OrderedFloat<P_T>> data, P_H state)
+#endif
             where W_H_Hasher : struct, crt_Core.mod_Hash.t_Hasher<P_H>
         {
             foreach (var value in data) m_Hash<P_H, W_H_Hasher>(value, state);

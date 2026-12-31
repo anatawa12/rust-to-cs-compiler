@@ -209,7 +209,7 @@ mod validations {
 /// The inherent methods of `str` (`r2cs_inherent`), a C# `string`, one trait for each type of
 /// pattern, as the C# overloads (`m_Split(Rune)`, `m_Split(string)`). They do not run in Rust.
 ///
-/// An array of chars as a pattern is a `Rune[]`, converted to `Slice<Rune>`.
+/// An array of chars as a pattern is a `Rune[]`, converted to a slice of runes.
 pub mod methods {
     use crate::option::Option;
 
@@ -227,7 +227,7 @@ pub mod methods {
     /// `string.Split` returns all the parts at once.
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "((Slice<string>){_s}.Split({_separators}, System.StringSplitOptions.None)).m_Iter()"
+        r2cs_cs = "{_s}.Split({_separators}, System.StringSplitOptions.None).m_Iter()"
     )]
     fn split_any<'a>(_s: &'a str, _separators: [&str; 0]) -> Box<dyn Iterator<Item = &'a str> + 'a> {
         unimplemented!()
@@ -235,7 +235,7 @@ pub mod methods {
 
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "((Slice<string>){_s}.Split(new[] {{ {_separator} }}, System.StringSplitOptions.None)).m_Iter()"
+        r2cs_cs = "{_s}.Split(new[] {{ {_separator} }}, System.StringSplitOptions.None).m_Iter()"
     )]
     fn split_str<'a>(_s: &'a str, _separator: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
         unimplemented!()
@@ -318,7 +318,7 @@ pub mod methods {
         // split at `\n` or `\r\n`, without a last empty line. A last `\r` without `\n` stays.
         #[cfg_attr(
             r2cs,
-            r2cs_cs = "{{ var lines = {self}.Replace(\"\\r\\n\", \"\\n\").Split('\\n'); if (lines[lines.Length - 1].Length == 0) System.Array.Resize(ref lines, lines.Length - 1); return ((Slice<string>)lines).m_Iter(); }}"
+            r2cs_cs = "{{ var lines = {self}.Replace(\"\\r\\n\", \"\\n\").Split('\\n'); if (lines[lines.Length - 1].Length == 0) System.Array.Resize(ref lines, lines.Length - 1); return lines.m_Iter(); }}"
         )]
         fn lines<'a>(&'a self) -> Box<dyn Iterator<Item = &'a str> + 'a> {
             unimplemented!()

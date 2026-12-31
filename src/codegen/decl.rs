@@ -765,8 +765,8 @@ impl<'db> CodeGenerator<'db> {
     ) {
         let names = identifier.names.iter().map(|(name, _)| format!("\"{}\"", super::body::escape_cs(name))).join(", ");
         let indexes = identifier.names.iter().map(|(_, index)| format!("{index}u")).join(", ");
-        out.wln(format!("private static readonly Slice<string> s_identifier_names = new string[] {{ {names} }};"));
-        out.wln(format!("private static readonly Slice<uint> s_identifier_indexes = new uint[] {{ {indexes} }};"));
+        out.wln(format!("private static readonly {} s_identifier_names = new string[] {{ {names} }};", self.slice_type_cs("string")));
+        out.wln(format!("private static readonly {} s_identifier_indexes = new uint[] {{ {indexes} }};", self.slice_type_cs("uint")));
         self.emit_function_signature(out, f, "", cs_type, None);
         let (tp_names, _) = self.generic_def_params_cs(f.into());
         let deserializer = self.param_names_cs(f).join(", ");

@@ -104,11 +104,16 @@ public class IoTest
     public void WriteAllAndFlush()
     {
         var stream = new ChunkedStream([]);
-        var data = (Slice<byte>)"0123456789"u8.ToArray();
+#if R2CS_CS_LISTS
+        IReadOnlyList<byte> data = "23456789"u8.ToArray();
+#else
+        // a part of a slice
+        var data = ((Slice<byte>)"0123456789"u8.ToArray()).Index(Range<nuint>.NewRangeFrom(2));
+#endif
         TestTasks.Run(async () =>
         {
             var writer = (crt_FuturesIo.mod_IfStd.t_AsyncWrite)stream;
-            await writer.m_WriteAll(data.Index(Range<nuint>.NewRangeFrom(2)));
+            await writer.m_WriteAll(data);
             await writer.m_Flush();
             return 0;
         });

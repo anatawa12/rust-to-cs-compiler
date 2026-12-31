@@ -39,10 +39,45 @@ public static class Helpers
     }
 
     /// The string of the UTF-8, with U+FFFD for the invalid sequences
+#if R2CS_CS_LISTS
+    public static string Utf8(IReadOnlyList<byte> bytes)
+#else
     public static string Utf8(Slice<byte> bytes)
+#endif
     {
         var (array, offset, length) = bytes.AsArrayWithOffsets();
         return System.Text.Encoding.UTF8.GetString(array, offset, length);
+    }
+
+#if R2CS_CS_LISTS
+    public static IReadOnlyList<T> AsList<T>(IReadOnlyList<T> value) => value;
+
+#endif
+    /// The string of the first `length` bytes
+#if R2CS_CS_LISTS
+    public static string Utf8(IReadOnlyList<byte> bytes, nuint length)
+#else
+    public static string Utf8(Slice<byte> bytes, nuint length)
+#endif
+    {
+        var (array, offset, _) = bytes.AsArrayWithOffsets();
+        return System.Text.Encoding.UTF8.GetString(array, offset, (int)length);
+    }
+
+    /// Copies `source` into `destination` at `at`
+#if R2CS_CS_LISTS
+    public static void CopyAt(IReadOnlyList<byte> destination, nuint at, IReadOnlyList<byte> source)
+#else
+    public static void CopyAt(Slice<byte> destination, nuint at, Slice<byte> source)
+#endif
+    {
+        var (array, offset, length) = source.AsArrayWithOffsets();
+#if R2CS_CS_LISTS
+        var (into, start) = (destination.Backing(), 0);
+#else
+        var (into, start, _) = destination.AsArrayWithOffsets();
+#endif
+        Array.Copy(array, offset, into, start + (int)at, length);
     }
 
     /// `collect::<String>()` of strings or chars

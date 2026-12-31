@@ -9,7 +9,11 @@ public static class StrExt
     extension(string self)
     {
         // the inherent functions `str::from_utf8` and `Box<str>` / `Cow<str>` of a string
+#if R2CS_CS_LISTS
+        public static string m_FromUtf8(IReadOnlyList<byte> v) => crt_Core.mod_Str.mod_Converts.m_FromUtf8(v);
+#else
         public static string m_FromUtf8(Slice<byte> v) => crt_Core.mod_Str.mod_Converts.m_FromUtf8(v);
+#endif
         public static string m_From(string s) => s;
 
         public IEnumerator<byte> m_Bytes() => self.m_AsBytes().m_Iter();

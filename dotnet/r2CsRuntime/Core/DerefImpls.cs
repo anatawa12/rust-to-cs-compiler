@@ -17,9 +17,17 @@ public static partial class crt_Alloc
 
     public static partial class mod_Vec
     {
+#if R2CS_CS_LISTS
+        public struct Impl_Core_Ops_Deref_Deref_for_Vec_T<P_T> : crt_Core.mod_Ops.mod_Deref.t_Deref<s_Vec<P_T>, IReadOnlyList<P_T>>
+#else
         public struct Impl_Core_Ops_Deref_Deref_for_Vec_T<P_T> : crt_Core.mod_Ops.mod_Deref.t_Deref<s_Vec<P_T>, Slice<P_T>>
+#endif
         {
+#if R2CS_CS_LISTS
+            public IReadOnlyList<P_T> m_Deref(s_Vec<P_T> self) => self.m_AsSlice();
+#else
             public Slice<P_T> m_Deref(s_Vec<P_T> self) => self.m_AsSlice();
+#endif
         }
     }
 

@@ -9,8 +9,16 @@ namespace r2CsRuntime.Tests;
 
 public class StdStubsTest
 {
+#if R2CS_CS_LISTS
+    private static string Utf8(IReadOnlyList<byte> bytes) => System.Text.Encoding.UTF8.GetString(bytes.ToArray());
+#else
     private static string Utf8(Slice<byte> bytes) => System.Text.Encoding.UTF8.GetString(bytes.ToArray());
+#endif
+#if R2CS_CS_LISTS
+    private static IReadOnlyList<byte> Bytes(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+#else
     private static Slice<byte> Bytes(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+#endif
 
     // Range is not IEnumerable; `for` uses the GetEnumerator extension
     private static List<nuint> ToList(Range<nuint> range)
@@ -35,18 +43,29 @@ public class StdStubsTest
     [Fact]
     public void SliceComparisonsWithWitness()
     {
+#if R2CS_CS_LISTS
+        Assert.True(Bytes("abc").m_StartsWith<byte, EqU8>(Bytes("ab")));
+        Assert.False(Bytes("abc").m_StartsWith<byte, EqU8>(Bytes("b")));
+        Assert.True(Bytes("abc").m_EndsWith<byte, EqU8>(Bytes("bc")));
+        Assert.False(Bytes("ab").m_EndsWith<byte, EqU8>(Bytes("abc")));
+        Assert.True(Bytes("abc").m_Contains<byte, EqU8>((byte)'b'));
+        Assert.False(Bytes("abc").m_Contains<byte, EqU8>((byte)'d'));
+#else
         Assert.True(Bytes("abc").m_StartsWith<EqU8>(Bytes("ab")));
         Assert.False(Bytes("abc").m_StartsWith<EqU8>(Bytes("b")));
         Assert.True(Bytes("abc").m_EndsWith<EqU8>(Bytes("bc")));
         Assert.False(Bytes("ab").m_EndsWith<EqU8>(Bytes("abc")));
         Assert.True(Bytes("abc").m_Contains<EqU8>((byte)'b'));
         Assert.False(Bytes("abc").m_Contains<EqU8>((byte)'d'));
+#endif
         Assert.True(default(OsStrMod.Impl_Core_Cmp_PartialEq_for_OsStr).m_Eq("a/b", "a/b"));
+#if !R2CS_CS_LISTS
         Assert.Equal("c", Utf8(Bytes("abc").m_StripPrefix<EqU8>(Bytes("ab")).m_Unwrap()));
         Assert.True(Bytes("abc").m_StripPrefix<EqU8>(Bytes("b")).m_IsNone());
         Assert.True(Bytes("ab").m_StripPrefix<EqU8>(Bytes("abc")).m_IsNone());
         Assert.Equal("a", Utf8(Bytes("abc").m_StripSuffix<EqU8>(Bytes("bc")).m_Unwrap()));
         Assert.True(Bytes("abc").m_StripSuffix<EqU8>(Bytes("b")).m_IsNone());
+#endif
     }
 
     [Fact]
