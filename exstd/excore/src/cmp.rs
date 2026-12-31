@@ -82,9 +82,13 @@ pub trait Ord: Eq + PartialOrd<Self> {
 
 // PartialEq and Eq are not derived: the derive implements the traits of the real core, not these
 #[derive(Copy, Debug)]
+#[cfg_attr(r2cs, r2cs_cs_type = "int")]
 pub enum Ordering {
+    #[cfg_attr(r2cs, r2cs_cs = "-1", r2cs_cs_type = "-1")]
     Less,
+    #[cfg_attr(r2cs, r2cs_cs = "0", r2cs_cs_type = "0")]
     Equal,
+    #[cfg_attr(r2cs, r2cs_cs = "1", r2cs_cs_type = "1")]
     Greater,
 }
 

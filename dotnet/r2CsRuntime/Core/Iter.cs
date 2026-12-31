@@ -180,12 +180,12 @@ public static class IteratorExt
         }
 
         // the last of the greatest, as Rust's `max_by`
-        public crt_Core.mod_Option.s_Option<T> m_MaxBy(Func<T, T, crt_Core.mod_Cmp.s_Ordering> compare)
+        public crt_Core.mod_Option.s_Option<T> m_MaxBy(Func<T, T, int> compare)
         {
             if (!self.MoveNext()) return crt_Core.mod_Option.s_Option<T>.None;
             var max = self.Current;
             while (self.MoveNext())
-                if (compare(max, self.Current) is not crt_Core.mod_Cmp.s_Ordering.v_Greater) max = self.Current;
+                if (compare(max, self.Current) is not 1) max = self.Current;
             return crt_Core.mod_Option.s_Option<T>.Some(max);
         }
 

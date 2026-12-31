@@ -68,7 +68,7 @@ public static partial class crt_Alloc
         public struct Impl_Core_Cmp_PartialOrd_for_Box_T<P_T, W_T_PartialOrd> : crt_Core.mod_Cmp.t_PartialOrd<P_T, P_T>
             where W_T_PartialOrd : struct, crt_Core.mod_Cmp.t_PartialOrd<P_T, P_T>, crt_Core.mod_Cmp.t_PartialEq<P_T, P_T>
         {
-            public crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(P_T self, P_T other) =>
+            public crt_Core.mod_Option.s_Option<int> m_PartialCmp(P_T self, P_T other) =>
                 default(W_T_PartialOrd).m_PartialCmp(self, other);
             public bool m_Lt(P_T self, P_T other) => default(W_T_PartialOrd).m_Lt(self, other);
             public bool m_Le(P_T self, P_T other) => default(W_T_PartialOrd).m_Le(self, other);
@@ -79,7 +79,7 @@ public static partial class crt_Alloc
         public struct Impl_Core_Cmp_Ord_for_Box_T<P_T, W_T_Ord> : crt_Core.mod_Cmp.t_Ord<P_T>
             where W_T_Ord : struct, crt_Core.mod_Cmp.t_Ord<P_T>, crt_Core.mod_Cmp.t_Eq<P_T>, crt_Core.mod_Cmp.t_PartialOrd<P_T, P_T>, crt_Core.mod_Cmp.t_PartialEq<P_T, P_T>
         {
-            public crt_Core.mod_Cmp.s_Ordering m_Cmp(P_T self, P_T other) => default(W_T_Ord).m_Cmp(self, other);
+            public int m_Cmp(P_T self, P_T other) => default(W_T_Ord).m_Cmp(self, other);
             public P_T m_Max(P_T self, P_T other) => default(W_T_Ord).m_Max(self, other);
             public P_T m_Min(P_T self, P_T other) => default(W_T_Ord).m_Min(self, other);
             public P_T m_Clamp(P_T self, P_T min, P_T max) => default(W_T_Ord).m_Clamp(self, min, max);

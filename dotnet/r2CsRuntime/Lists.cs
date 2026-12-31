@@ -2,7 +2,6 @@
 // The methods of slices, which are `IReadOnlyList<T>` (an array or a `Vec`). No part of one can be
 // taken (see the transpiler, `--cs-lists`).
 using VrcGetVpm;
-using Ordering = VrcGetVpm.crt_Core.mod_Cmp.s_Ordering;
 using PartialEq = VrcGetVpm.crt_Core.mod_Cmp;
 
 namespace r2CsRuntime;
@@ -45,17 +44,17 @@ public static class ListExtensions
         }
 
         // introsort: not stable, like `sort_unstable_by`
-        public void m_SortUnstableBy(Func<T, T, Ordering> compare)
+        public void m_SortUnstableBy(Func<T, T, int> compare)
         {
-            var comparer = Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b)));
+            var comparer = Comparer<T>.Create(new Comparison<T>(compare));
             if (self is List<T> list) list.Sort(comparer);
             else Array.Sort((T[])self, comparer);
         }
 
         // `OrderBy` is stable
-        public void m_SortBy(Func<T, T, Ordering> compare)
+        public void m_SortBy(Func<T, T, int> compare)
         {
-            var comparer = Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b)));
+            var comparer = Comparer<T>.Create(new Comparison<T>(compare));
             var sorted = self.OrderBy(x => x, comparer).ToArray();
             var into = (IList<T>)self;
             for (var i = 0; i < sorted.Length; i++) into[i] = sorted[i];
@@ -98,13 +97,6 @@ public static class ListExtensions
             if (!default(W_T_PartialEq).m_Eq(self[offset + i], other[i])) return false;
         return true;
     }
-
-    private static int OrderingToInt(Ordering ordering) => ordering.Value switch
-    {
-        Ordering.v_Less => -1,
-        Ordering.v_Greater => 1,
-        _ => 0,
-    };
 }
 
 // The transpiler matches byte string literal patterns (`b"abc"`) as `{ByteChars:"abc"}`: a char per

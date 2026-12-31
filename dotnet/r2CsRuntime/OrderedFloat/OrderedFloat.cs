@@ -21,13 +21,13 @@ public static partial class crt_OrderedFloat
 
     internal static bool Eq(double a, double b) => double.IsNaN(a) ? double.IsNaN(b) : a == b;
 
-    internal static crt_Core.mod_Cmp.s_Ordering Cmp(double a, double b)
+    internal static int Cmp(double a, double b)
     {
-        if (double.IsNaN(a)) return double.IsNaN(b) ? crt_Core.mod_Cmp.s_Ordering.v_Equal.instance : crt_Core.mod_Cmp.s_Ordering.v_Greater.instance;
-        if (double.IsNaN(b)) return crt_Core.mod_Cmp.s_Ordering.v_Less.instance;
-        return a < b ? crt_Core.mod_Cmp.s_Ordering.v_Less.instance
-            : a > b ? crt_Core.mod_Cmp.s_Ordering.v_Greater.instance
-            : crt_Core.mod_Cmp.s_Ordering.v_Equal.instance;
+        if (double.IsNaN(a)) return double.IsNaN(b) ? 0 : 1;
+        if (double.IsNaN(b)) return -1;
+        return a < b ? -1
+            : a > b ? 1
+            : 0;
     }
 
     // the same for the equal values (the values themselves differ from ordered-float's)
@@ -45,14 +45,14 @@ public static partial class crt_OrderedFloat
     public struct Impl_Core_Cmp_Ord_for_OrderedFloat_T<P_T, A_T_FromStrRadixErr, W_T_Float>
         : crt_Core.mod_Cmp.t_Ord<s_OrderedFloat<P_T>>
     {
-        public crt_Core.mod_Cmp.s_Ordering m_Cmp(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) => Cmp(self.AsDouble, other.AsDouble);
+        public int m_Cmp(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) => Cmp(self.AsDouble, other.AsDouble);
         public s_OrderedFloat<P_T> m_Max(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) =>
-            m_Cmp(self, other).Value is crt_Core.mod_Cmp.s_Ordering.v_Greater ? self : other;
+            m_Cmp(self, other) is 1 ? self : other;
         public s_OrderedFloat<P_T> m_Min(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> other) =>
-            m_Cmp(self, other).Value is crt_Core.mod_Cmp.s_Ordering.v_Greater ? other : self;
+            m_Cmp(self, other) is 1 ? other : self;
         public s_OrderedFloat<P_T> m_Clamp(s_OrderedFloat<P_T> self, s_OrderedFloat<P_T> min, s_OrderedFloat<P_T> max) =>
-            m_Cmp(self, min).Value is crt_Core.mod_Cmp.s_Ordering.v_Less ? min
-            : m_Cmp(self, max).Value is crt_Core.mod_Cmp.s_Ordering.v_Greater ? max
+            m_Cmp(self, min) is -1 ? min
+            : m_Cmp(self, max) is 1 ? max
             : self;
     }
 

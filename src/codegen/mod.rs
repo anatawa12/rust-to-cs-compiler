@@ -406,7 +406,7 @@ impl<'db> CodeGenerator<'db> {
                     out.wln(fcode!("public static bool operator{op}({self_cs} self, {self_cs} right) => default({witness}).{method}(self, right);"));
                 }
             } else if trait_name == Some("Ord") {
-                out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other).CsOrder();"));
+                out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other);"));
             } else if self.is_core_display_trait(trait_) {
                 out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
             } else {
@@ -903,6 +903,10 @@ impl<'db> CodeGenerator<'db> {
         out.wln(format!("// {} is the C# type {cs_type}", adt.name(db).as_str()));
         let class = self.cs_type_adt_class(adt);
         for &impl_ in impls {
+            // `Copy` and the like have nothing to output
+            if impl_.trait_(db).is_some_and(|trait_| crate::codegen::ty::ignored_trait(trait_, db)) {
+                continue;
+            }
             if impl_.trait_(db).is_some() {
                 // the trait first traits and the like: the C# type cannot implement them
                 crate::codegen::diagnostics::error(

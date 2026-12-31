@@ -5,6 +5,11 @@
 # leave the item out). The fixtures have their own r2cs-attrs.toml, next to their Cargo.toml.
 
 [core]
+# `Ordering` is -1, 0 or 1 (as in excore)
+"cmp::Ordering" = ['r2cs_cs_type = "int"']
+"cmp::Ordering::Less" = ['r2cs_cs = "-1"', 'r2cs_cs_type = "-1"']
+"cmp::Ordering::Equal" = ['r2cs_cs = "0"', 'r2cs_cs_type = "0"']
+"cmp::Ordering::Greater" = ['r2cs_cs = "1"', 'r2cs_cs_type = "1"']
 "fmt::Formatter" = ['r2cs_cs_type = "System.Text.StringBuilder"']
 # any exception of .NET's IO (the methods are in exstd/excore/src/io/error.rs)
 "io::error::Error" = ['r2cs_cs_type = "System.Exception"']

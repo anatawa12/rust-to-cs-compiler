@@ -40,20 +40,6 @@ public static partial class crt_Core
             public static s_PhantomData<T> instance => new();
         }
     }
-
-    public static partial class mod_Cmp
-    {
-        public partial class s_Ordering
-        {
-            public int CsOrder() => this switch
-            {
-                v_Equal => 0,
-                v_Greater => 1,
-                v_Less => -1,
-                _ => throw new InvalidOperationException($"Bad Value: {this}"),
-            };
-        }
-    }
 }
 
 public static partial class crt_Core

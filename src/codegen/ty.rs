@@ -1063,10 +1063,24 @@ impl<'db> CodeGenerator<'db> {
 
     /// The C# value of a unit struct or unit variant.
     pub fn unit_value_cs(&self, c: &Constructable<'db>) -> String {
+        if let Some(value) = self.cs_type_unit_variant(c.def, "r2cs_cs") {
+            return value;
+        }
         match self.flat_option_some(c.def) {
             Some(_) => format!("{}.None", self.flat_option_cs(c)),
             None => format!("{}.instance", self.constructable_name_cs(c)),
         }
+    }
+
+    /// The attribute of a unit variant of an enum of `r2cs_cs_type` (`r2cs_cs`, its value, or
+    /// `r2cs_cs_type`, its pattern), also for the code of the derives.
+    fn cs_type_unit_variant(&self, def: ConstructableDef, attr: &str) -> Option<String> {
+        let ConstructableDef::EnumVariant(v) = def else { return None };
+        item_exclusion::r2cs_cs_type(Adt::Enum(v.parent_enum(self.db)), self.db)?;
+        if !v.fields(self.db).is_empty() {
+            return None;
+        }
+        item_exclusion::attr_value(v, attr, self.db)
     }
 
     /// The C# pattern of a struct or variant with the given field patterns (`f_0: ..`). `braces`
@@ -1077,6 +1091,9 @@ impl<'db> CodeGenerator<'db> {
         mut fields: Vec<Code>,
         braces: bool,
     ) -> Code {
+        if let Some(constant) = self.cs_type_unit_variant(c.def, "r2cs_cs_type") {
+            return constant.into();
+        }
         let head = match self.flat_option_some(c.def) {
             Some(some) => {
                 fields.insert(0, if some { "has: true" } else { "has: false" }.into());

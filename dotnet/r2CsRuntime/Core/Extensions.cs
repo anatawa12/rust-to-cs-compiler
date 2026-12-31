@@ -7,12 +7,12 @@ public static partial class RustExt
 {
     public static bool m_IsEmpty<T>(this T[] self) => self.Length == 0;
 
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp<C>(this C self, C other) where C : IComparable<C> =>
+    public static int m_Cmp<C>(this C self, C other) where C : IComparable<C> =>
         self.CompareTo(other) switch
         {
-            < 0 => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
-            0 => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
-            > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
+            < 0 => -1,
+            0 => 0,
+            > 0 => 1,
         };
 
 }

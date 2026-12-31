@@ -35,41 +35,33 @@ public static class BuiltinTraitsExt
     public static bool m_Eq(this long self, long other) => self == other;
     public static bool m_Eq(this nint self, nint other) => self == other;
     public static bool m_Eq(this Rune self, Rune other) => self.Equals(other);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this bool self, bool other) => OrderingHelper.FromInt(self.CompareTo(other));
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this byte self, byte other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this ushort self, ushort other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this uint self, uint other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this ulong self, ulong other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this nuint self, nuint other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this sbyte self, sbyte other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this short self, short other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this int self, int other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this long self, long other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this nint self, nint other) => OrderingHelper.FromInt(self < other ? -1 : self > other ? 1 : 0);
-    public static crt_Core.mod_Cmp.s_Ordering m_Cmp(this Rune self, Rune other) => OrderingHelper.FromInt(self.Value.CompareTo(other.Value));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this bool self, bool other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this byte self, byte other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this ushort self, ushort other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this uint self, uint other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this ulong self, ulong other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this nuint self, nuint other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this sbyte self, sbyte other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this short self, short other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this int self, int other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this long self, long other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this nint self, nint other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
-    public static crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering> m_PartialCmp(this Rune self, Rune other) => crt_Core.mod_Option.s_Option<crt_Core.mod_Cmp.s_Ordering>.Some(self.m_Cmp(other));
+    public static int m_Cmp(this bool self, bool other) => Math.Sign(self.CompareTo(other));
+    public static int m_Cmp(this byte self, byte other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this ushort self, ushort other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this uint self, uint other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this ulong self, ulong other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this nuint self, nuint other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this sbyte self, sbyte other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this short self, short other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this int self, int other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this long self, long other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this nint self, nint other) => self < other ? -1 : self > other ? 1 : 0;
+    public static int m_Cmp(this Rune self, Rune other) => Math.Sign(self.Value.CompareTo(other.Value));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this bool self, bool other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this byte self, byte other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this ushort self, ushort other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this uint self, uint other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this ulong self, ulong other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this nuint self, nuint other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this sbyte self, sbyte other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this short self, short other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this int self, int other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this long self, long other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this nint self, nint other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
+    public static crt_Core.mod_Option.s_Option<int> m_PartialCmp(this Rune self, Rune other) => crt_Core.mod_Option.s_Option<int>.Some(self.m_Cmp(other));
 }
 
-internal static class OrderingHelper
-{
-    public static crt_Core.mod_Cmp.s_Ordering FromInt(int order) => order switch
-    {
-        < 0 => crt_Core.mod_Cmp.s_Ordering.v_Less.instance,
-        0 => crt_Core.mod_Cmp.s_Ordering.v_Equal.instance,
-        > 0 => crt_Core.mod_Cmp.s_Ordering.v_Greater.instance,
-    };
-}
+
 
 /// `Display` for builtin types that are formatted through a `Formatter` (e.g. `value.fmt(f)` in a Display impl).
 /// `format!` arguments are interpolated directly and do not come here.
