@@ -1,4 +1,5 @@
 #nullable enable
+using r2CsRuntime;
 using System.Collections.Generic;
 
 namespace VrcGetVpm;
@@ -10,7 +11,11 @@ public static partial class crt_Indexmap
     {
         // `iter`, `keys` and the others: over a copy, for `len` and `next_back` (`SliceIter`). The
         // map is borrowed while the iterator lives.
+#if R2CS_CS_LISTS
+        internal static IEnumerator<R> IterEntries<T, R>(List<T> entries, System.Func<T, R> map)
+#else
         internal static IEnumerator<R> IterEntries<T, R>(crt_Alloc.mod_Vec.s_Vec<T> entries, System.Func<T, R> map)
+#endif
         {
             var items = new R[(int)entries.m_Len()];
             var count = 0;

@@ -690,6 +690,13 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        // with `--cs-lists`, `Vec` is `List<T>` (see `map_std_type`): the methods of its inherent
+        // impls are hand-written extension methods of it (`Lists.cs`)
+        if self.cs_lists && self.is_vec(adt) {
+            out.wln("// Vec is the C# type List<T>");
+            return;
+        }
+
         if let Some(cs_type) = exceptions::cs_type_of_adt(adt, db) {
             self.emit_exception_enum(out, adt);
             self.emit_cs_type_adt(out, adt, &cs_type, impls);

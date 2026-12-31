@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using r2CsRuntime;
 using r2CsRuntime.Tests;
@@ -135,7 +136,11 @@ public sealed class IoTest : IDisposable
             await file.m_Flush();
             crt_Core.mod_Mem.m_Drop(file);
 
+#if R2CS_CS_LISTS
+            var buf = List<byte>.m_New();
+#else
             var buf = crt_Alloc.mod_Vec.s_Vec<byte>.m_New();
+#endif
             await (await default(IoWitness).m_Open(_io, P("new"))).m_ReadToEnd(buf);
             return Encoding.UTF8.GetString(buf.m_AsSlice().ToArray());
         });

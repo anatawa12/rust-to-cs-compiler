@@ -73,7 +73,7 @@ public static class Helpers
     {
         var (array, offset, length) = source.AsArrayWithOffsets();
 #if R2CS_CS_LISTS
-        var (into, start) = (destination.Backing(), 0);
+        var (into, start) = ((byte[])destination, 0);
 #else
         var (into, start, _) = destination.AsArrayWithOffsets();
 #endif
@@ -88,7 +88,11 @@ public static class Helpers
         return builder.ToString();
     }
 
+#if R2CS_CS_LISTS
+    public static List<T> NewVec<T>(params T[] contents) => new List<T>(contents);
+#else
     public static crt_Alloc.mod_Vec.s_Vec<T> NewVec<T>(params T[] contents) => new crt_Alloc.mod_Vec.s_Vec<T>(contents);
+#endif
 
     // `[value; len]`: the value is `Copy` or a const
     public static T[] RepeatArray<T>(T value, nuint len)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using static r2CsRuntime.Helpers;
 using Map = VrcGetVpm.crt_Std.mod_Collections.mod_Hash.mod_Map;
@@ -33,10 +34,18 @@ public class HashMapTest
     [Fact]
     public void EntryOrDefaultAndOrInsert()
     {
+#if R2CS_CS_LISTS
+        var map = Map.s_HashMap<string, List<uint>>.m_New();
+#else
         var map = Map.s_HashMap<string, Vec.s_Vec<uint>>.m_New();
-        map.m_Entry<StrEq, StrHash>("a").m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(1);
-        map.m_Entry<StrEq, StrHash>("a").m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(2);
+#endif
+        map.m_Entry<StrEq, StrHash>("a").m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(1u);
+        map.m_Entry<StrEq, StrHash>("a").m_OrDefault<Vec.Impl_Core_Default_Default_for_Vec_T<uint>>().m_Push(2u);
+#if R2CS_CS_LISTS
+        Assert.Equal(new uint[] { 1, 2 }, Enumerate(default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<string, string, List<uint>, StrEq, StrHash, StrBorrowStr, StrEq, StrHash>).m_Index(map, "a").m_Iter()));
+#else
         Assert.Equal(new uint[] { 1, 2 }, Enumerate(default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<string, string, Vec.s_Vec<uint>, StrEq, StrHash, StrBorrowStr, StrEq, StrHash>).m_Index(map, "a").m_Iter()));
+#endif
 
         var counts = Map.s_HashMap<string, uint>.m_New();
         Assert.Equal(0u, counts.m_Entry<StrEq, StrHash>("x").m_OrDefault<VrcGetVpm.crt_Core.mod_Default.Impl_Core_Default_Default_for_u32>());

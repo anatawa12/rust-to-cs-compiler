@@ -130,7 +130,12 @@ impl<K, V> BTreeMap<K, V> {
         K: Ord,
     {
         match self.search(&key) {
-            Ok(index) => Some(core::mem::replace(&mut self.entries[index].1, value)),
+            // the entry is a tuple (a value type in C#), so it is put back whole
+            Ok(index) => {
+                let (key, old) = self.entries.remove(index);
+                self.entries.insert(index, (key, value));
+                Some(old)
+            }
             Err(index) => {
                 self.entries.insert(index, (key, value));
                 None

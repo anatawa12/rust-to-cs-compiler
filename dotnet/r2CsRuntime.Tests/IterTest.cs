@@ -1,10 +1,19 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using static r2CsRuntime.Helpers;
 using Opt = VrcGetVpm.crt_Core.mod_Option;
 using Res = VrcGetVpm.crt_Core.mod_Result;
 using Vec = VrcGetVpm.crt_Alloc.mod_Vec;
+#if R2CS_CS_LISTS
+using CollectResultVec = VrcGetVpm.crt_Core.mod_Result.Impl_Core_Iter_Traits_Collect_FromIterator_Result_T_E_for_Result_V_E<int, string, System.Collections.Generic.List<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
+#else
 using CollectResultVec = VrcGetVpm.crt_Core.mod_Result.Impl_Core_Iter_Traits_Collect_FromIterator_Result_T_E_for_Result_V_E<int, string, VrcGetVpm.crt_Alloc.mod_Vec.s_Vec<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
+#endif
+#if R2CS_CS_LISTS
+using CollectOptionVec = VrcGetVpm.crt_Core.mod_Option.Impl_Core_Iter_Traits_Collect_FromIterator_Option_T_for_Option_V<int, System.Collections.Generic.List<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
+#else
 using CollectOptionVec = VrcGetVpm.crt_Core.mod_Option.Impl_Core_Iter_Traits_Collect_FromIterator_Option_T_for_Option_V<int, VrcGetVpm.crt_Alloc.mod_Vec.s_Vec<int>, VrcGetVpm.crt_Alloc.mod_Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>;
+#endif
 
 namespace r2CsRuntime.Tests;
 
@@ -70,12 +79,20 @@ public class IterTest
     {
         var consumed = 0;
         var ok = default(CollectResultVec).m_FromIter(Range(3).m_Map(x => Ok(x)));
+#if R2CS_CS_LISTS
+        Assert.Equal(new[] { 0, 1, 2 }, ToList(Assert.IsType<Res.s_Result<List<int>, string>.v_Ok>(ok.Value).f_0.m_Iter()));
+#else
         Assert.Equal(new[] { 0, 1, 2 }, ToList(Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Ok>(ok.Value).f_0.m_Iter()));
+#endif
 
         var results = new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e1"), Ok(2), Err<int>("e2") }.m_Iter()
             .m_Map(x => { consumed++; return x; });
         var err = default(CollectResultVec).m_FromIter(results);
+#if R2CS_CS_LISTS
+        Assert.Equal("e1", Assert.IsType<Res.s_Result<List<int>, string>.v_Err>(err.Value).f_0);
+#else
         Assert.Equal("e1", Assert.IsType<Res.s_Result<Vec.s_Vec<int>, string>.v_Err>(err.Value).f_0);
+#endif
         Assert.Equal(2, consumed);
     }
 
@@ -92,8 +109,16 @@ public class IterTest
     public void Itertools()
     {
         var groups = new List<string> { "aa", "b", "cc" }.m_Iter().m_IntoGroupMapBy<string, nuint, string, UsizeHash, UsizeEq>(x => (nuint)x.Length);
+#if R2CS_CS_LISTS
+        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
+#else
         Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
+#endif
+#if R2CS_CS_LISTS
+        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
+#else
         Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
+#endif
 
         var mapped = ToList(new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e") }.m_Iter().m_MapOk(x => x + 1));
         Assert.Equal(2, Assert.IsType<Res.s_Result<int, string>.v_Ok>(mapped[0].Value).f_0);

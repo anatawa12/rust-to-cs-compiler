@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using static r2CsRuntime.Helpers;
 using Map = VrcGetVpm.crt_Indexmap.mod_Map;

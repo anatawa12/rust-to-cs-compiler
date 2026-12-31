@@ -44,12 +44,20 @@ public static class ItertoolsExt
 public static class ItertoolsWitnessExt
 {
     // `fn into_group_map_by<K, V, F>(self, f: F) -> HashMap<K, Vec<V>> where K: Hash + Eq`
+#if R2CS_CS_LISTS
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, List<V>> m_IntoGroupMapBy<Item, K, V, W_K_Hash, W_K_Eq>(
+#else
     public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMapBy<Item, K, V, W_K_Hash, W_K_Eq>(
+#endif
         this IEnumerator<V> self, Func<V, K> keySelector)
         where W_K_Hash : struct, crt_Core.mod_Hash.t_Hash<K>
         where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>, crt_Core.mod_Cmp.t_PartialEq<K, K>
     {
+#if R2CS_CS_LISTS
+        var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, List<V>>.m_New();
+#else
         var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
+#endif
         using var inner = self;
         while (inner.MoveNext())
             map.m_Entry<W_K_Eq, W_K_Hash>(keySelector(inner.Current)).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current);
@@ -57,12 +65,20 @@ public static class ItertoolsWitnessExt
     }
 
     // `fn into_group_map<K, V>(self) -> HashMap<K, Vec<V>> where K: Hash + Eq`
+#if R2CS_CS_LISTS
+    public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, List<V>> m_IntoGroupMap<Item, K, V, W_K_Hash, W_K_Eq>(
+#else
     public static crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>> m_IntoGroupMap<Item, K, V, W_K_Hash, W_K_Eq>(
+#endif
         this IEnumerator<(K, V)> self)
         where W_K_Hash : struct, crt_Core.mod_Hash.t_Hash<K>
         where W_K_Eq : struct, crt_Core.mod_Cmp.t_Eq<K>, crt_Core.mod_Cmp.t_PartialEq<K, K>
     {
+#if R2CS_CS_LISTS
+        var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, List<V>>.m_New();
+#else
         var map = crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<K, crt_Alloc.mod_Vec.s_Vec<V>>.m_New();
+#endif
         using var inner = self;
         while (inner.MoveNext())
             map.m_Entry<W_K_Eq, W_K_Hash>(inner.Current.Item1).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current.Item2);

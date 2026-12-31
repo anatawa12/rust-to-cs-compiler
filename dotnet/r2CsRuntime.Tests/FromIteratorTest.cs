@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using Collect = VrcGetVpm.crt_Core.mod_Iter.mod_Traits.mod_Collect;
 using Map = VrcGetVpm.crt_Std.mod_Collections.mod_Hash.mod_Map;
@@ -19,7 +20,11 @@ public class FromIteratorTest
     public void CollectThroughWitnesses()
     {
         int[] items = [1, 2, 2, 3];
+#if R2CS_CS_LISTS
+        Assert.Equal(4u, (uint)Collect<List<int>, int, Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>(items).m_Len());
+#else
         Assert.Equal(4u, (uint)Collect<Vec.s_Vec<int>, int, Vec.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_Vec_T<int>>(items).m_Len());
+#endif
         Assert.Equal(4, Collect<VecDeque.s_VecDeque<int>, int, VecDeque.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_VecDeque_T<int>>(items).Count());
         Assert.Equal(3u, (uint)Collect<Set.s_HashSet<int>, int, Set.Impl_Core_Iter_Traits_Collect_FromIterator_T_for_HashSet_T<int, I32Eq, I32Hash>>(items).m_Len());
 

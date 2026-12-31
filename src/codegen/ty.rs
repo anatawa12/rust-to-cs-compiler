@@ -401,6 +401,11 @@ impl<'db> CodeGenerator<'db> {
                 .is_some_and(|param| param.access(self.db) == hir::Access::Exclusive)
     }
 
+    /// `Vec` of alloc, or that of the ex crate.
+    pub(crate) fn is_vec(&self, adt: Adt) -> bool {
+        Some(adt) == self.lang_items.Vec().map(Into::into) || self.adt_name_cs(adt) == "crt_Alloc.mod_Vec.s_Vec"
+    }
+
     /// `String` of alloc, or that of the ex crate.
     pub(crate) fn is_alloc_string(&self, adt: Adt) -> bool {
         Some(adt) == self.lang_items.String().map(Into::into)
@@ -421,6 +426,10 @@ impl<'db> CodeGenerator<'db> {
     ) -> Option<String> {
         if Some(adt) == self.lang_items.Cow().map(Into::into) {
             Some(self.rust_type_to_cs(args.iter().flatten().nth(0).unwrap()))
+        } else if self.cs_lists && self.is_vec(adt) {
+            // not `global::` (see `slice_type_cs`)
+            let element = self.rust_type_to_cs(args.first()?.as_ref()?);
+            Some(format!("System.Collections.Generic.List<{element}>"))
         } else if Some(adt) == self.lang_items.OwnedBox().map(Into::into)
             || Some(adt) == self.lang_items.Arc().map(Into::into)
             || Some(adt) == self.lang_items.Rc().map(Into::into)

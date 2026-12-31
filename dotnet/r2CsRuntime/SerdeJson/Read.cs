@@ -28,7 +28,11 @@ public static partial class crt_SerdeJson
 
         // serde_json writes the bytes through a raw pointer: a WTF-8 code point (a surrogate is
         // allowed) at the end of the buffer
+#if R2CS_CS_LISTS
+        public static partial void m_PushWtf8Codepoint(uint n, List<byte> scratch)
+#else
         public static partial void m_PushWtf8Codepoint(uint n, crt_Alloc.mod_Vec.s_Vec<byte> scratch)
+#endif
         {
             if (n < 0x80)
             {

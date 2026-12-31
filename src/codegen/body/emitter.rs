@@ -1944,7 +1944,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         let receiver = self.cg.witness_receiver_cs(&witness, method);
                         code!(receiver, ".", method, "(", base_str, ", ", idx_str, ")")
                     }
-                    None => code!(base_str, ".Index(", idx_str, ")"),
+                    None => match self.list_element_to_index(index_expr) {
+                        // with `--cs-lists`, the indexer of C#: an element of a `List<T>`
+                        // cannot be taken by `ref`
+                        Some((element, true)) if mutable => code!(
+                            "((System.Collections.Generic.IList<",
+                            self.cg.rust_type_to_cs(&element),
+                            ">)",
+                            base_str,
+                            ")[(int)(",
+                            idx_str,
+                            ")]"
+                        ),
+                        Some(_) => code!(base_str, "[(int)(", idx_str, ")]"),
+                        None => code!(base_str, ".Index(", idx_str, ")"),
+                    },
                 }
             }
             eir::Expr::RangeExpr(range_expr) => {
@@ -2696,6 +2710,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             hir::Mutability::Shared => "m_Iter",
             hir::Mutability::Mut => "m_IterMut",
         })
+    }
+
+    /// For `a[i]` of a slice or a `Vec` by a `usize` with `--cs-lists`: the element type, and
+    /// whether the base is a slice (a read-only interface in C#) rather than a `Vec`.
+    fn list_element_to_index(&self, index_expr: &eir::IndexExpr) -> Option<(hir::Type<'db>, bool)> {
+        if !self.cg.cs_lists || !self.eir_sem.type_of_expr(index_expr.index()).adjusted().as_builtin().is_some_and(|b| b.name().as_str() == "usize") {
+            return None;
+        }
+        let base = Self::strip_references(self.eir_sem.type_of_expr(index_expr.base()).adjusted());
+        if let Some(element) = base.as_slice() {
+            return Some((element, true));
+        }
+        let (adt, generics) = base.as_adt_with_args()?;
+        self.cg.is_vec(adt)
+            .then(|| Some((generics.first()?.clone()?, false)))?
     }
 
     /// Whether the contents of the C# object of the type can be replaced (`set` / `replace`), for

@@ -1,3 +1,5 @@
+// `Vec` without `--cs-lists`; with it, `Vec` is `List<T>` (VecList.cs)
+#if !R2CS_CS_LISTS
 using System.Collections;
 using System.Reflection;
 using r2CsRuntime;
@@ -9,20 +11,7 @@ public static partial class crt_Alloc
     public static partial class mod_Vec
     {
         public partial class s_Vec<P_T> : IEnumerable<P_T>
-#if R2CS_CS_LISTS
-            , IReadOnlyList<P_T>
-#endif
         {
-#if R2CS_CS_LISTS
-            // a `Vec` is its own slice (see Lists.cs)
-            internal P_T[] Body => body;
-            public int Count => length;
-            public P_T this[int index] => index < length ? body[index] : throw new PanicException("index out of bounds");
-            public partial IReadOnlyList<P_T> m_AsSlice() => this;
-            public IReadOnlyList<P_T> m_Deref() => this;
-            public static IReadOnlyList<P_T> m_Deref(s_Vec<P_T> self) => self;
-            public IReadOnlyList<P_T> m_IntoBoxedSlice() => this;
-#endif
             private P_T[] body;
             private int length;
 
@@ -62,23 +51,15 @@ public static partial class crt_Alloc
             }
 
             public partial nuint m_Len() => (nuint)length;
-#if !R2CS_CS_LISTS
             public partial Slice<P_T> m_AsSlice() => Slice<P_T>.Of(body, 0, length);
-#endif
             public bool m_IsEmpty() => length == 0;
             //public static implicit operator Slice<T>(s_Vec<T> self) => self.m_AsSlice();
-#if !R2CS_CS_LISTS
             public Slice<P_T> m_Deref() => m_AsSlice();
-#endif
             // called instead of the witnesses of `Deref` and `Default` (see the transpiler)
-#if !R2CS_CS_LISTS
             public static Slice<P_T> m_Deref(s_Vec<P_T> self) => self.m_AsSlice();
-#endif
             public static s_Vec<P_T> m_Default() => m_New();
             // `Box<[T]>` is the slice in C#
-#if !R2CS_CS_LISTS
             public Slice<P_T> m_IntoBoxedSlice() => m_AsSlice();
-#endif
 
             public IEnumerator<P_T> m_Iter() => new SliceIter<P_T>(body, 0, length);
             public IEnumerator<P_T> m_IntoIter() => m_Iter();
@@ -171,21 +152,13 @@ public static partial class crt_Alloc
                     m_Push(iteratorInner.Current);
             }
 
-#if R2CS_CS_LISTS
-            public void m_ExtendFromSlice<W_T_Clone>(IReadOnlyList<P_T> body) where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<P_T>
-#else
             public void m_ExtendFromSlice<W_T_Clone>(Slice<P_T> body) where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<P_T>
-#endif
             {
                 m_Reserve((nuint)body.Length);
                 foreach (var item in body) m_Push(default(W_T_Clone).m_Clone(item));
             }
 
-#if R2CS_CS_LISTS
-            public void ExtendFromSlice(IReadOnlyList<P_T> data)
-#else
             public void ExtendFromSlice(Slice<P_T> data)
-#endif
             {
                 var (array, offset, len) = data.AsArrayWithOffsets();
                 m_Reserve((nuint)len);
@@ -269,11 +242,7 @@ public static partial class crt_Alloc
             }
 
             // slice functions
-#if R2CS_CS_LISTS
-            public IReadOnlyList<P_T> Index(Range<nuint> range) => m_AsSlice().Index(range);
-#else
             public Slice<P_T> Index(Range<nuint> range) => m_AsSlice().Index(range);
-#endif
             public ref P_T Index(nuint index) => ref m_AsSlice().Index(index);
         }
     }
@@ -281,18 +250,13 @@ public static partial class crt_Alloc
 
 public static partial class SliceExtensions
 {
-#if !R2CS_CS_LISTS
     extension<T>(Slice<T> self)
     {
         public crt_Alloc.mod_Vec.s_Vec<T> m_ToVec() => new(self.ToArray());
     }
-#endif
 
     // `<[S]>::join` with a `&str` separator (`impl<S: Borrow<str>> Join<&str> for [S]`), for `String`
     // and `&str`
-#if R2CS_CS_LISTS
-    public static string m_Join(this IReadOnlyList<string> self, string separator) => string.Join(separator, self.ToArray());
-#else
     public static string m_Join(this Slice<string> self, string separator) => string.Join(separator, self.ToArray());
-#endif
 }
+#endif

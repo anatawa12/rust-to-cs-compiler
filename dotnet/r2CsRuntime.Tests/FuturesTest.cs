@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using IoResult = VrcGetVpm.crt_Core.mod_Result.s_Result<int, System.Exception>;

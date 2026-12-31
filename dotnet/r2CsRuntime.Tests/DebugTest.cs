@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using static r2CsRuntime.Helpers;
 
@@ -46,9 +47,17 @@ public class DebugTest
     public void Collections()
     {
         var vec = NewVec(("a", (ushort)1), ("b", (ushort)2));
+#if R2CS_CS_LISTS
+        Assert.Equal("[(\"a\", 1), (\"b\", 2)]", Debug<List<(string, ushort)>,
+#else
         Assert.Equal("[(\"a\", 1), (\"b\", 2)]", Debug<crt_Alloc.mod_Vec.s_Vec<(string, ushort)>,
+#endif
             crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<(string, ushort), crt_Core.mod_Fmt.Impl_Core_Fmt_Debug_for_Tuple_U_T<string, ushort, StrDebug, U16Debug>>>(vec));
+#if R2CS_CS_LISTS
+        Assert.Equal("[]", Debug<List<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>(NewVec<int>()));
+#else
         Assert.Equal("[]", Debug<crt_Alloc.mod_Vec.s_Vec<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>(NewVec<int>()));
+#endif
 
         var map = crt_Indexmap.mod_Map.s_IndexMap<string, int>.m_New();
         map.m_Insert<StrHash, StrEq>("x", 1);
@@ -61,9 +70,21 @@ public class DebugTest
         Assert.Equal("{3}", Debug<crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>,
             crt_Std.mod_Collections.mod_Hash.mod_Set.Impl_Core_Fmt_Debug_for_HashSet_T<uint, U32Debug>>(set));
 
+#if R2CS_CS_LISTS
+        Assert.Equal("Some([1])", Debug<crt_Core.mod_Option.s_Option<List<int>>,
+#else
         Assert.Equal("Some([1])", Debug<crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>,
+#endif
+#if R2CS_CS_LISTS
+            crt_Core.mod_Option.Impl_Core_Fmt_Debug_for_Option_T<List<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>>(
+#else
             crt_Core.mod_Option.Impl_Core_Fmt_Debug_for_Option_T<crt_Alloc.mod_Vec.s_Vec<int>, crt_Alloc.mod_Vec.Impl_Core_Fmt_Debug_for_Vec_T<int, I32Debug>>>(
+#endif
+#if R2CS_CS_LISTS
+            crt_Core.mod_Option.s_Option<List<int>>.Some(NewVec(1))));
+#else
             crt_Core.mod_Option.s_Option<crt_Alloc.mod_Vec.s_Vec<int>>.Some(NewVec(1))));
+#endif
         Assert.Equal("None", Debug<crt_Core.mod_Option.s_Option<int>, crt_Core.mod_Option.Impl_Core_Fmt_Debug_for_Option_T<int, I32Debug>>(
             crt_Core.mod_Option.s_Option<int>.None));
     }

@@ -17,7 +17,11 @@ public static partial class FuturesIoExt
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncRead self)
     {
+#if R2CS_CS_LISTS
+        public async RustTask<nuint> m_ReadToEnd(List<byte> buf)
+#else
         public async RustTask<nuint> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> buf)
+#endif
         {
             var bytes = ReadToEnd(self.AsStream());
             buf.ExtendFromSlice(bytes);
@@ -40,7 +44,11 @@ public static partial class FuturesIoExt
 
     extension(NetworkBody self)
     {
+#if R2CS_CS_LISTS
+        public async RustTask<nuint> m_ReadToEnd(List<byte> buf)
+#else
         public async RustTask<nuint> m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte> buf)
+#endif
         {
             var bytes = await IoTasks.Await(ct => ReadToEndAsync(self.Stream, ct));
             buf.ExtendFromSlice(bytes);

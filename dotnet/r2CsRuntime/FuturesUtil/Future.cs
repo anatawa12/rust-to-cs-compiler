@@ -10,7 +10,11 @@ public static partial class crt_FuturesUtil
     {
         public static partial class mod_JoinAll
         {
+#if R2CS_CS_LISTS
+            public static async RustTask<List<T>> m_JoinAll<T>(IEnumerator<RustTask<T>> futures)
+#else
             public static async RustTask<crt_Alloc.mod_Vec.s_Vec<T>> m_JoinAll<T>(IEnumerator<RustTask<T>> futures)
+#endif
             {
                 var tasks = new List<RustTask<T>>();
                 while (futures.MoveNext()) tasks.Add(futures.Current);
@@ -28,7 +32,11 @@ public static partial class crt_FuturesUtil
 
                 var results = new T[tasks.Count];
                 for (var i = 0; i < results.Length; i++) results[i] = await tasks[i];
+#if R2CS_CS_LISTS
+                return new List<T>(results);
+#else
                 return new crt_Alloc.mod_Vec.s_Vec<T>(results);
+#endif
             }
         }
 

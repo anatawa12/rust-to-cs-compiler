@@ -1,7 +1,12 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using Mem = VrcGetVpm.crt_Core.mod_Mem;
 using Option = VrcGetVpm.crt_Core.mod_Option.s_Option<int>;
+#if R2CS_CS_LISTS
+using Vec = System.Collections.Generic.List<int>;
+#else
 using Vec = VrcGetVpm.crt_Alloc.mod_Vec.s_Vec<int>;
+#endif
 
 namespace r2CsRuntime.Tests;
 

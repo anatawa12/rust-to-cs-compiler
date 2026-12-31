@@ -189,7 +189,7 @@ public static class ArrayExt
 #endif
         // `a[i]` of an array: a place, as of a slice
 #if R2CS_CS_LISTS
-        public ref T Index(nuint index) => ref ((IReadOnlyList<T>)self).Index(index);
+        public ref T Index(nuint index) => ref self[(int)index];
 #else
         public ref T Index(nuint index) => ref ((Slice<T>)self).Index(index);
 #endif

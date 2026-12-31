@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
@@ -82,7 +83,11 @@ public class IoTest
         {
             var seen = new List<int>();
             var stream = new ChunkedStream("hello"u8.ToArray());
+#if R2CS_CS_LISTS
+            await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)stream).m_ReadToEnd(List<byte>.m_New());
+#else
             await ((crt_FuturesIo.mod_IfStd.t_AsyncRead)stream).m_ReadToEnd(crt_Alloc.mod_Vec.s_Vec<byte>.m_New());
+#endif
             seen.Add(Environment.CurrentManagedThreadId);
             await IoTasks.Run(() => 1);
             seen.Add(Environment.CurrentManagedThreadId);
@@ -94,7 +99,11 @@ public class IoTest
     [Fact]
     public void ReadToEndAppends()
     {
+#if R2CS_CS_LISTS
+        var buf = new List<byte>("ab"u8.ToArray());
+#else
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
+#endif
         var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
         Assert.Equal(5u, read);
         Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
@@ -138,7 +147,11 @@ public class IoTest
     public void NetworkIsAwaited()
     {
         var thread = Environment.CurrentManagedThreadId;
+#if R2CS_CS_LISTS
+        var buf = new List<byte>("ab"u8.ToArray());
+#else
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
+#endif
         var threads = TestTasks.Run(async () =>
         {
             Assert.Equal(5u, await new NetworkBody(new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));

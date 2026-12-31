@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using VrcGetVpm;
 using static r2CsRuntime.Helpers;
 using Option = VrcGetVpm.crt_Core.mod_Option;
@@ -54,14 +55,34 @@ public class DeriveTest
     [Fact]
     public void OptionCloneIsDeep()
     {
+#if R2CS_CS_LISTS
+        var inner = new List<List<uint>>(new[] { new List<uint>(new[] { 1u }) });
+#else
         var inner = new Vec.s_Vec<Vec.s_Vec<uint>>(new[] { new Vec.s_Vec<uint>(new[] { 1u }) });
+#endif
         var original = Some(inner);
+#if R2CS_CS_LISTS
+        var cloned = default(Option.Impl_Core_Clone_Clone_for_Option_T<List<List<uint>>,
+#else
         var cloned = default(Option.Impl_Core_Clone_Clone_for_Option_T<Vec.s_Vec<Vec.s_Vec<uint>>,
+#endif
+#if R2CS_CS_LISTS
+            Vec.Impl_Core_Clone_Clone_for_Vec_T<List<uint>,
+#else
             Vec.Impl_Core_Clone_Clone_for_Vec_T<Vec.s_Vec<uint>,
+#endif
                 Vec.Impl_Core_Clone_Clone_for_Vec_T<uint, crt_Core.mod_Clone.mod_Impls.Impl_Core_Clone_Clone_for_u32>>>)
             .m_Clone(original);
+#if R2CS_CS_LISTS
+        Assert.True(OptEq<List<List<uint>>,
+#else
         Assert.True(OptEq<Vec.s_Vec<Vec.s_Vec<uint>>,
+#endif
+#if R2CS_CS_LISTS
+            Vec.mod_PartialEq.Impl_Core_Cmp_PartialEq_Vec_U_for_Vec_T<List<uint>, List<uint>,
+#else
             Vec.mod_PartialEq.Impl_Core_Cmp_PartialEq_Vec_U_for_Vec_T<Vec.s_Vec<uint>, Vec.s_Vec<uint>,
+#endif
                 Vec.mod_PartialEq.Impl_Core_Cmp_PartialEq_Vec_U_for_Vec_T<uint, uint, EqU32>>>(cloned, original));
         var clonedInner = cloned.m_Unwrap();
         Assert.NotSame(inner, clonedInner);

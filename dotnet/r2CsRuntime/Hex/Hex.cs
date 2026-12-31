@@ -28,7 +28,11 @@ public static partial class crt_Hex
         {
             var high = m_Val(data[2 * i], (nuint)(2 * i));
             var low = m_Val(data[2 * i + 1], (nuint)(2 * i + 1));
+#if R2CS_CS_LISTS
+            ((IList<byte>)l_out_0)[i] = (byte)(high << 4 | low);
+#else
             l_out_0.Index((nuint)i) = (byte)(high << 4 | low);
+#endif
         }
     }
 }

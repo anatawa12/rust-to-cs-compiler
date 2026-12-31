@@ -20,6 +20,12 @@ public static class IterableExt
 {
     public static IEnumerator<T> m_Iter<T>(this IEnumerable<T> self) => self.GetEnumerator();
     public static IEnumerator<T> m_IntoIter<T>(this IEnumerable<T> self) => self.GetEnumerator();
+#if R2CS_CS_LISTS
+    // of a `Vec` and a slice: with `next_back` and `len`
+    public static IEnumerator<T> m_Iter<T>(this IReadOnlyList<T> self) => new SliceIter<T>(self, 0, self.Count);
+    public static IEnumerator<T> m_IntoIter<T>(this IReadOnlyList<T> self) => new SliceIter<T>(self, 0, self.Count);
+    public static IEnumerator<T> m_IterMut<T>(this IReadOnlyList<T> self) => new SliceIter<T>(self, 0, self.Count);
+#endif
 
     /// Makes `foreach` work over an iterator.
     public static IEnumerator<T> GetEnumerator<T>(this IEnumerator<T> iterator) => iterator;
@@ -526,12 +532,20 @@ public static class IteratorSumExt
 /// The iterator of a slice or a `Vec`: the elements of `array[front..back]`, from both ends.
 public sealed class SliceIter<T> : IEnumerator<T>
 {
+#if R2CS_CS_LISTS
+    private readonly IReadOnlyList<T> _array;
+#else
     private readonly T[] _array;
+#endif
     private int _front;
     private int _back;
     private T _current = default!;
 
+#if R2CS_CS_LISTS
+    public SliceIter(IReadOnlyList<T> array, int offset, int length)
+#else
     public SliceIter(T[] array, int offset, int length)
+#endif
     {
         _array = array;
         _front = offset;

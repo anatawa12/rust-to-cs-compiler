@@ -9,18 +9,6 @@ namespace r2CsRuntime;
 
 public static class ListExtensions
 {
-    // the array that holds the elements, from 0
-    internal static T[] Backing<T>(this IReadOnlyList<T> self) => self switch
-    {
-        T[] array => array,
-        crt_Alloc.mod_Vec.s_Vec<T> vec => vec.Body,
-        _ => throw new NotSupportedException("a slice is an array or a Vec"),
-    };
-
-    // for reading: a copy of another list (of a collection expression of hand-written C#)
-    private static T[] Elements<T>(IReadOnlyList<T> self) =>
-        self is T[] || self is crt_Alloc.mod_Vec.s_Vec<T> ? self.Backing() : self.ToArray();
-
     extension<T>(IReadOnlyList<T> self)
     {
         public int Length => self.Count;
@@ -28,19 +16,8 @@ public static class ListExtensions
         public nuint m_Len() => (nuint)self.Count;
         public IReadOnlyList<T> m_Deref() => self;
         public IReadOnlyList<T> m_AsSlice() => self;
-        public IEnumerator<T> m_Iter() => new SliceIter<T>(Elements(self), 0, self.Count);
-        // elements are returned by value; mutation of value-type elements is not reflected
-        public IEnumerator<T> m_IterMut() => self.m_Iter();
 
-        // a place: `a[i] = v` assigns through it
-        public ref T Index(nuint index)
-        {
-            if (index >= (nuint)self.Count)
-                throw new PanicException($"index out of bounds: the len is {self.Count} but the index is {index}");
-            return ref self.Backing()[(int)index];
-        }
-
-        public (T[] array, int offset, int len) AsArrayWithOffsets() => (Elements(self), 0, self.Count);
+        public (T[] array, int offset, int len) AsArrayWithOffsets() => (self as T[] ?? self.ToArray(), 0, self.Count);
 
         // `a[..]`: the only range (see the transpiler)
         public IReadOnlyList<T> Index(Range<nuint> range)
@@ -60,30 +37,44 @@ public static class ListExtensions
         public crt_Core.mod_Option.s_Option<T> m_Last() =>
             self.Count == 0 ? crt_Core.mod_Option.s_Option<T>.None : self.m_Get((nuint)(self.Count - 1));
 
-        public void m_Reverse() => Array.Reverse(self.Backing(), 0, self.Count);
+        // the slices that are written to are arrays or `Vec`s
+        public void m_Reverse()
+        {
+            if (self is List<T> list) list.Reverse();
+            else Array.Reverse((T[])self);
+        }
 
         // introsort: not stable, like `sort_unstable_by`
-        public void m_SortUnstableBy(Func<T, T, Ordering> compare) =>
-            Array.Sort(self.Backing(), 0, self.Count, Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b))));
+        public void m_SortUnstableBy(Func<T, T, Ordering> compare)
+        {
+            var comparer = Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b)));
+            if (self is List<T> list) list.Sort(comparer);
+            else Array.Sort((T[])self, comparer);
+        }
 
         // `OrderBy` is stable
         public void m_SortBy(Func<T, T, Ordering> compare)
         {
-            var array = self.Backing();
             var comparer = Comparer<T>.Create((a, b) => OrderingToInt(compare(a, b)));
-            var sorted = array.Take(self.Count).OrderBy(x => x, comparer).ToArray();
-            Array.Copy(sorted, 0, array, 0, sorted.Length);
+            var sorted = self.OrderBy(x => x, comparer).ToArray();
+            var into = (IList<T>)self;
+            for (var i = 0; i < sorted.Length; i++) into[i] = sorted[i];
         }
 
         public void m_CopyFromSlice(IReadOnlyList<T> src)
         {
             if (src.Count != self.Count)
                 throw new PanicException($"source slice length ({src.Count}) does not match destination slice length ({self.Count})");
-            Array.Copy(Elements(src), self.Backing(), src.Count);
+            var into = (IList<T>)self;
+            for (var i = 0; i < src.Count; i++) into[i] = src[i];
         }
 
-        public crt_Alloc.mod_Vec.s_Vec<T> m_ToVec() => new(self.ToArray());
+        public List<T> m_ToVec() => new(self);
     }
+
+    // `<[S]>::join` with a `&str` separator (`impl<S: Borrow<str>> Join<&str> for [S]`), for `String`
+    // and `&str`
+    public static string m_Join(this IReadOnlyList<string> self, string separator) => string.Join(separator, self.ToArray());
 
     // the methods that compare the elements take the witness of `T: PartialEq`. (Not in the
     // extension block, whose methods cannot be called with explicit type arguments.)
