@@ -124,7 +124,7 @@ sealed class Inline(List<string> keepPublic, List<string> keepMethods) : IPass
         foreach (var point in attached) if (point != null) points.Add(point);
     }
 
-    static SequencePoint Copy(SequencePoint point, Instruction instruction) => new(instruction, point.Document)
+    internal static SequencePoint Copy(SequencePoint point, Instruction instruction) => new(instruction, point.Document)
     {
         StartLine = point.StartLine, StartColumn = point.StartColumn, EndLine = point.EndLine, EndColumn = point.EndColumn,
     };

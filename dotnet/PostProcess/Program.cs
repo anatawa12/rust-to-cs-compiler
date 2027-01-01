@@ -48,6 +48,7 @@ if (options.UnitVariants) passes.Add(new UnitVariants(options.KeepPublic));
 if (options.StripEmptyLayouts) passes.Add(new StripEmptyLayouts());
 if (options.MergeLocals) passes.Add(new MergeLocals());
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
+if (options.RemoveNops) passes.Add(new RemoveNops());
 if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));
 if (options.StripConstraints) passes.Add(new StripConstraints());
 passes.Add(new CheckReferences());

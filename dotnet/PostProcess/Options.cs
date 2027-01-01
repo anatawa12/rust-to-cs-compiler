@@ -19,6 +19,7 @@ sealed class Options
     public bool DeadCode { get; private set; }
 
     public bool DropWitnessInit { get; private set; }
+    public bool RemoveNops { get; private set; }
     public bool UnitVariants { get; private set; }
 
     public bool FoldCompletedAwaits { get; private set; }
@@ -87,6 +88,9 @@ sealed class Options
                     break;
                 case "--drop-witness-init":
                     options.DropWitnessInit = true;
+                    break;
+                case "--remove-nops":
+                    options.RemoveNops = true;
                     break;
                 case "--merge-locals":
                     options.MergeLocals = true;
