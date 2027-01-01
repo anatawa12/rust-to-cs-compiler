@@ -1090,6 +1090,10 @@ impl<'db> CodeGenerator<'db> {
     /// `r2cs_cs_type`, its pattern), also for the code of the derives.
     fn cs_type_unit_variant(&self, def: ConstructableDef, attr: &str) -> Option<String> {
         let ConstructableDef::EnumVariant(v) = def else { return None };
+        if item_exclusion::is_cs_enum(Adt::Enum(v.parent_enum(self.db)), self.db) {
+            // the member is both the value and the pattern
+            return Some(self.enum_variant_cs2(v, vec![]));
+        }
         item_exclusion::r2cs_cs_type(Adt::Enum(v.parent_enum(self.db)), self.db)?;
         if !v.fields(self.db).is_empty() {
             return None;

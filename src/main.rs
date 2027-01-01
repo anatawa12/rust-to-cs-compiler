@@ -113,6 +113,8 @@ struct Args {
     /// The keys of the maps and sets are compared by the equality of C#, without witnesses
     /// (`r2cs-attrs-keys.toml`, `cfg(r2cs_default_keys)`). On unless `--no-default-keys`.
     default_keys: bool,
+    /// Enums without fields are C# enums. On unless `--no-cs-enums`.
+    cs_enums: bool,
     /// `usize` and `isize` are C#'s `int`, as the lengths of C# are, and not `nuint` / `nint`
     /// (`cfg(r2cs_int_sizes)` is set). On unless `--no-int-sizes`.
     int_sizes: bool,
@@ -129,6 +131,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut cs_lists = true;
     let mut int_sizes = true;
     let mut default_keys = true;
+    let mut cs_enums = true;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -154,6 +157,9 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             Long("no-default-keys") => {
                 default_keys = false;
             }
+            Long("no-cs-enums") => {
+                cs_enums = false;
+            }
             Long("no-int-sizes") => {
                 int_sizes = false;
             }
@@ -177,6 +183,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         cs_lists,
         int_sizes,
         default_keys,
+        cs_enums,
     })
 }
 
@@ -212,6 +219,7 @@ fn main() {
         args.int_sizes,
         args.default_keys,
     );
+    codegen::item_exclusion::CS_ENUMS.store(args.cs_enums, std::sync::atomic::Ordering::Relaxed);
     let db: &dyn HirDatabase = &db;
 
     // the attributes for the registry crates (this repository's), and the ones of the transpiled

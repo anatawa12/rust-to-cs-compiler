@@ -81,7 +81,7 @@ public sealed class PackageInstallerTest : IDisposable
     public void ExtractZipRejectsTraversal(string name)
     {
         var error = NetHttpClientTest.Thrown(() => Extract(Zip(("ok.txt", "ok"), (name, "evil")), "Packages/pkg", out _));
-        Assert.True(IoError.Kind(error) == s_ErrorKind.v_InvalidData.instance);
+        Assert.True(IoError.Kind(error) == s_ErrorKind.v_InvalidData);
         Assert.Contains("directory traversal", error.Message);
         Assert.False(File.Exists(Full("Packages/evil.txt")));
         Assert.False(File.Exists(Full("evil.txt")));
@@ -90,8 +90,8 @@ public sealed class PackageInstallerTest : IDisposable
     [Fact]
     public void ExtractBrokenZip()
     {
-        Assert.True(ExtractError("not a zip file"u8.ToArray(), "Packages/pkg") == s_ErrorKind.v_InvalidData.instance);
-        Assert.True(ExtractError(Zip(("a.txt", "a")), "/abs") == s_ErrorKind.v_InvalidInput.instance);
+        Assert.True(ExtractError("not a zip file"u8.ToArray(), "Packages/pkg") == s_ErrorKind.v_InvalidData);
+        Assert.True(ExtractError(Zip(("a.txt", "a")), "/abs") == s_ErrorKind.v_InvalidInput);
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
@@ -171,6 +171,6 @@ public sealed class PackageInstallerTest : IDisposable
 
         var offline = NetHttpClientTest.Thrown(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(
             crt_Core.mod_Option.s_Option<IHttpClient>.None, _envIo, headers, P("pkg.zip"), P("pkg.zip.sha256"), "pkg.zip", url));
-        Assert.True(IoError.Kind(offline) == s_ErrorKind.v_NotFound.instance);
+        Assert.True(IoError.Kind(offline) == s_ErrorKind.v_NotFound);
     }
 }

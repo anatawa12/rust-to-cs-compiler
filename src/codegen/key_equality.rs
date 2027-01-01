@@ -49,7 +49,7 @@ impl<'db> CodeGenerator<'db> {
         let Some((adt, args)) = ty.as_adt_with_args() else {
             return false;
         };
-        if item_exclusion::r2cs_cs_type(adt, db).is_some() {
+        if item_exclusion::r2cs_cs_type(adt, db).is_some() || item_exclusion::is_cs_enum(adt, db) {
             return true;
         }
         let name = adt.name(db);

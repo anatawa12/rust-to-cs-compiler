@@ -41,7 +41,7 @@ public sealed class IoTest : IDisposable
 
         Assert.True(Run(() => default(IoWitness).m_Metadata(_io, P("a/b/file.txt"))).m_IsFile());
         Assert.True(Run(() => default(IoWitness).m_Metadata(_io, P("a/b"))).m_IsDir());
-        Assert.True(ErrKind(() => default(IoWitness).m_Metadata(_io, P("missing"))) == s_ErrorKind.v_NotFound.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_Metadata(_io, P("missing"))) == s_ErrorKind.v_NotFound);
         Assert.True(Run(() => default(IoWitness).m_IsFile(_io, P("a/b/file.txt"))));
         Assert.False(Run(() => default(IoWitness).m_IsDir(_io, P("a/b/file.txt"))));
         Assert.True(Run(() => default(IoWitness).m_IsDir(_io, P("a"))));
@@ -51,7 +51,7 @@ public sealed class IoTest : IDisposable
     [Fact]
     public void ProjectIoRejectsAbsolutePath()
     {
-        Assert.True(ErrKind(() => default(IoWitness).m_Write(_io, P(Full("x")), Bytes("x"))) == s_ErrorKind.v_InvalidInput.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_Write(_io, P(Full("x")), Bytes("x"))) == s_ErrorKind.v_InvalidInput);
         Assert.False(File.Exists(Full("x")));
     }
 
@@ -74,9 +74,9 @@ public sealed class IoTest : IDisposable
     {
         Directory.CreateDirectory(Full("d/e"));
         File.WriteAllText(Full("d/e/f"), "");
-        Assert.True(ErrKind(() => default(IoWitness).m_RemoveFile(_io, P("missing"))) == s_ErrorKind.v_NotFound.instance);
-        Assert.True(ErrKind(() => default(IoWitness).m_RemoveDir(_io, P("missing"))) == s_ErrorKind.v_NotFound.instance);
-        Assert.True(ErrKind(() => default(IoWitness).m_RemoveDir(_io, P("d"))) == s_ErrorKind.v_Other.instance); // not empty
+        Assert.True(ErrKind(() => default(IoWitness).m_RemoveFile(_io, P("missing"))) == s_ErrorKind.v_NotFound);
+        Assert.True(ErrKind(() => default(IoWitness).m_RemoveDir(_io, P("missing"))) == s_ErrorKind.v_NotFound);
+        Assert.True(ErrKind(() => default(IoWitness).m_RemoveDir(_io, P("d"))) == s_ErrorKind.v_Other); // not empty
         Run(() => default(IoWitness).m_RemoveFile(_io, P("d/e/f")));
         Assert.False(File.Exists(Full("d/e/f")));
         Run(() => default(IoWitness).m_RemoveDir(_io, P("d/e")));
@@ -101,7 +101,7 @@ public sealed class IoTest : IDisposable
         Run(() => default(IoWitness).m_Rename(_io, P("dir"), P("dir2")));
         Assert.True(Directory.Exists(Full("dir2")));
 
-        Assert.True(ErrKind(() => default(IoWitness).m_Rename(_io, P("missing"), P("x"))) == s_ErrorKind.v_NotFound.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_Rename(_io, P("missing"), P("x"))) == s_ErrorKind.v_NotFound);
     }
 
     [Fact]
@@ -121,13 +121,13 @@ public sealed class IoTest : IDisposable
             return result;
         });
         Assert.Equal([("file", true, false, false), ("sub", false, true, true)], entries.Order());
-        Assert.True(ErrKind(() => default(IoWitness).m_ReadDir(_io, P("missing"))) == s_ErrorKind.v_NotFound.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_ReadDir(_io, P("missing"))) == s_ErrorKind.v_NotFound);
     }
 
     [Fact]
     public void Files()
     {
-        Assert.True(ErrKind(() => default(IoWitness).m_Open(_io, P("missing"))) == s_ErrorKind.v_NotFound.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_Open(_io, P("missing"))) == s_ErrorKind.v_NotFound);
 
         var content = Run(async () =>
         {
@@ -145,7 +145,7 @@ public sealed class IoTest : IDisposable
             return Encoding.UTF8.GetString(buf.m_AsSlice().ToArray());
         });
         Assert.Equal("line1\nline2", content);
-        Assert.True(ErrKind(() => default(IoWitness).m_CreateNew(_io, P("new"))) == s_ErrorKind.v_AlreadyExists.instance);
+        Assert.True(ErrKind(() => default(IoWitness).m_CreateNew(_io, P("new"))) == s_ErrorKind.v_AlreadyExists);
 
         // create truncates
         var file = Run(() => default(IoWitness).m_Create(_io, P("new")));

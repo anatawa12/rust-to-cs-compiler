@@ -11,6 +11,10 @@
     <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-cs-lists.marker')">$(DefineConstants);R2CS_CS_LISTS</DefineConstants>
     <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-default-keys.marker')">$(DefineConstants);R2CS_DEFAULT_KEYS</DefineConstants>
   </PropertyGroup>
+  <!-- Unless R2CS_CS_ENUMS=0, enums without fields are C# enums. -->
+  <PropertyGroup>
+    <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-cs-enums.marker')">$(DefineConstants);R2CS_CS_ENUMS</DefineConstants>
+  </PropertyGroup>
   <!-- Unless R2CS_INT_SIZES=0, `usize` and `isize` are `int`. The hand-written code names them
        `usize` and `isize`, aliases that every project compiling it declares (Sizes.cs). -->
   <PropertyGroup>

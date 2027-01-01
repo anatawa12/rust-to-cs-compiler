@@ -99,6 +99,7 @@ impl<'db> CodeGenerator<'db> {
             && !has("r2cs_skip")
             && !has("r2cs_flat_option")
             && !has_value("r2cs_cs_type")
+            && !crate::codegen::item_exclusion::is_cs_enum(adt, db)
             && !crate::codegen::exceptions::is_exception_enum(adt, db)
             && self.fixed_type_of_adt(adt).is_none()
             && crate::codegen::serde_identifier::serde_identifier_of_adt(adt, db).is_none()

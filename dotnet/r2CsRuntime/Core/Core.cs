@@ -97,6 +97,16 @@ public static partial class crt_Core
                 }
             }
 
+#if R2CS_CS_ENUMS
+            public enum s_Ordering
+            {
+                v_Relaxed,
+                v_Release,
+                v_Acquire,
+                v_AcqRel,
+                v_SeqCst,
+            }
+#else
             [Union]
             public class s_Ordering
             {
@@ -109,6 +119,7 @@ public static partial class crt_Core
                     public static s_Ordering instance = new v_Relaxed();
                 }
             }
+#endif
         }
     }
 

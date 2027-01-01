@@ -792,6 +792,15 @@ impl<'db> CodeGenerator<'db> {
             return;
         }
 
+        if let Adt::Enum(e) = adt
+            && item_exclusion::is_cs_enum(adt, db)
+        {
+            self.emit_cs_enum(out, e);
+            let cs_type = self.adt_name_cs(adt);
+            self.emit_cs_type_adt(out, adt, &cs_type, impls);
+            return;
+        }
+
         let cs_name = names::struct_name(adt.name(db).as_str());
 
         let (tp_names, constraints) = self.generic_def_params_cs(adt.into());
@@ -980,6 +989,18 @@ impl<'db> CodeGenerator<'db> {
                 // Skip unions
             }
         }
+    }
+
+    /// The C# `enum` of an enum without fields (`is_cs_enum`), with the discriminants of Rust.
+    fn emit_cs_enum(&self, out: &mut Code, e: hir::Enum) {
+        let db = self.db;
+        out.wln(format!("public enum {}", names::struct_name(e.name(db).as_str())));
+        out.open_brace();
+        for (index, variant) in e.variants(db).into_iter().enumerate() {
+            let value = variant.eval(db).unwrap_or(index as i128);
+            out.wln(format!("{} = {value},", names::variant_name(variant.name(db).as_str())));
+        }
+        out.close_brace();
     }
 
     /// An ADT of `r2cs_cs_type`: its values are of the C# type, so it has no class. The methods

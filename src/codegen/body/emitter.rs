@@ -1603,7 +1603,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 } else {
                     diagnostics::error(
                         "r2cs_unsupported_assignment_through_reference",
-                        "assignment through a reference to a non-enum is not supported",
+                        "assignment through a reference is supported only for `Vec` and enums with fields",
                         self.eir_sem.location(expr),
                     );
                     code!(
@@ -2754,7 +2754,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// (hand-written).
     fn is_replaceable_in_place(&self, ty: &hir::Type<'db>) -> bool {
         let lang_items = &self.cg.lang_items;
-        matches!(ty.as_adt(), Some(hir::Adt::Enum(_)))
+        // a C# enum is a value type: its reference is not the place
+        matches!(ty.as_adt(), Some(adt @ hir::Adt::Enum(_)) if !crate::codegen::item_exclusion::is_cs_enum(adt, self.db))
             || ty.as_adt().is_some_and(|adt| lang_items.Vec().map(hir::Adt::from) == Some(adt))
     }
 
@@ -3302,6 +3303,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         };
         if crate::codegen::exceptions::is_exception_enum(def.adt(db), db) {
             return Some(self.cg.exception_variant_value(def).unwrap());
+        }
+        if crate::codegen::item_exclusion::is_cs_enum(def.adt(db), db) {
+            return Some(self.cg.enum_variant_cs2(variant, vec![]));
         }
         crate::codegen::item_exclusion::r2cs_cs_type(def.adt(db), db)?;
         Some(crate::codegen::item_exclusion::attr_value(variant, attr, db).unwrap_or_else(|| {

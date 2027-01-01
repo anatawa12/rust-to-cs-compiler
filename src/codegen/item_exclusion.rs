@@ -1,6 +1,7 @@
 //! This module handles removing specific portion of crate from output.
 
 use cfg::CfgExpr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use hir::db::HirDatabase;
 use hir::{HasAttrs, HasContainer, HasCrate, ModuleSource};
 use std::collections::VecDeque;
@@ -362,6 +363,24 @@ where
     T: R2csHasAttr,
 {
     attr_value(f, "r2cs_cs_type", db)
+}
+
+/// Unset by `--no-cs-enums`. Not a cfg: the real crates of the sysroot, whose enums the transpiled
+/// code names, do not have the cfgs.
+pub static CS_ENUMS: AtomicBool = AtomicBool::new(true);
+
+/// An enum whose variants have no fields, which is a C# `enum` unless `--no-cs-enums`. It is handled as an ADT of `r2cs_cs_type` of itself: it has no
+/// class, so the methods of its inherent impls are extension members.
+pub fn is_cs_enum(adt: hir::Adt, db: &dyn HirDatabase) -> bool {
+    let hir::Adt::Enum(e) = adt else { return false };
+    let variants = e.variants(db);
+    CS_ENUMS.load(Ordering::Relaxed)
+        && !variants.is_empty()
+        && variants.iter().all(|v| v.kind(db) == hir::StructKind::Unit)
+        && !is_r2cs_native(adt, db)
+        && !has_attr(adt, "r2cs_flat_option", db)
+        && !has_attr(adt, "r2cs_exception", db)
+        && r2cs_cs_type(adt, db).is_none()
 }
 
 /// `r2cs_impl_cs_type = "Type"` of a function: the `impl Trait` of its return type (other than a

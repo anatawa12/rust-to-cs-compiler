@@ -11,6 +11,7 @@
 //! Each case is reported by `diagnostics::error` with the `r2cs_unsupported_*` name that is also
 //! written into the output, which makes the C# build fail at the place.
 
+use crate::codegen::item_exclusion;
 use super::*;
 
 /// What a write or a borrow would break.
@@ -52,7 +53,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// A variable of them is changed only by an assignment to it, so a Rust `&mut` to them cannot
     /// be represented by the value.
     pub(super) fn is_cs_value_type(&self, ty: &Type<'db>) -> bool {
-        self.is_string(ty) || ty.as_builtin().is_some_and(|b| !b.is_str()) || ty.is_unit() || ty.is_tuple()
+        self.is_string(ty) || ty.as_builtin().is_some_and(|b| !b.is_str()) || ty.is_unit()
+            || ty.is_tuple()
+            || ty.as_adt().is_some_and(|adt| item_exclusion::is_cs_enum(adt, self.db))
     }
 
     /// A `Copy` struct or enum: a C# class, shared by its copies.

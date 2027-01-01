@@ -48,9 +48,9 @@ public class FuturesTest
     });
 
     private static IoResult Ok(int value) => IoResult.v_Ok.ctor(value);
-    private static IoResult Err(string message) => IoResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other.instance, message));
+    private static IoResult Err(string message) => IoResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other, message));
     private static UnitResult UnitOk() => UnitResult.v_Ok.ctor(default);
-    private static UnitResult UnitErr(string message) => UnitResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other.instance, message));
+    private static UnitResult UnitErr(string message) => UnitResult.v_Err.ctor(new IoErrorException(s_ErrorKind.v_Other, message));
     private static string? ErrorMessage<T>(crt_Core.mod_Result.s_Result<T, Exception> result) =>
         result.Value is crt_Core.mod_Result.s_Result<T, Exception>.v_Err err ? err.f_0.Message : null;
     // the message of the io error that the task throws

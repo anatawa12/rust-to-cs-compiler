@@ -100,7 +100,7 @@
 # the errors have only a message, so all are data errors (`InvalidData` in io)
 "error::Error" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonException"']
 "error::Category" = []
-"error::{impl Error}::classify" = ['r2cs_cs = "crt_SerdeJson.mod_Error.s_Category.v_Data.instance"']
+"error::{impl Error}::classify" = ['r2cs_cs = "{{\n#if R2CS_CS_ENUMS\n return crt_SerdeJson.mod_Error.s_Category.v_Data;\n#else\n return crt_SerdeJson.mod_Error.s_Category.v_Data.instance;\n#endif\n}}"']
 "error::{impl From<Error> for io::Error}::from" = ['r2cs_cs = "crt_R2csJson.m_IntoIoError({j})"']
 "error::{impl Error for Error}::source" = ['r2cs_cs = "crt_Core.mod_Option.s_Option<crt_Core.mod_Error.d_Error>.None"']
 "error::{impl Display for Error}::fmt" = ['r2cs_cs = "{f}.m_WriteStr({self}.Message)"']

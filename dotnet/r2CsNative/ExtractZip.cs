@@ -38,7 +38,11 @@ public partial class crt_VrcGetVpm
                     // ZipArchive decodes the names; a name that is not UTF-8 cannot be detected as Rust does
                     var filename = m_FixPathSeparator(entry.FullName);
                     if (!m_IsCompleteRelative(filename))
+#if R2CS_CS_ENUMS
+                        throw new IoErrorException(s_ErrorKind.v_InvalidData, $"directory traversal detected: {filename}");
+#else
                         throw new IoErrorException(s_ErrorKind.v_InvalidData.instance, $"directory traversal detected: {filename}");
+#endif
 
                     var path = Path.Combine(destFolder, filename);
                     if (filename.EndsWith("/"))

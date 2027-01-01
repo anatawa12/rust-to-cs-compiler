@@ -55,8 +55,8 @@ public class IoTest
     public void ErrorKindEquality()
     {
         // unit variants are fresh wrappers on each access; == must compare the variants
-        Assert.True(s_ErrorKind.v_NotFound.instance == s_ErrorKind.v_NotFound.instance);
-        Assert.False(s_ErrorKind.v_NotFound.instance == s_ErrorKind.v_AlreadyExists.instance);
+        Assert.True(s_ErrorKind.v_NotFound == s_ErrorKind.v_NotFound);
+        Assert.False(s_ErrorKind.v_NotFound == s_ErrorKind.v_AlreadyExists);
         Assert.True(-1 != 0);
         Assert.False(0 != 0);
     }
@@ -72,7 +72,7 @@ public class IoTest
             Assert.False(TryHelper.Unwrap(result, out _, out var error));
             return IoError.Kind(error);
         });
-        Assert.True(kind == s_ErrorKind.v_UnexpectedEof.instance);
+        Assert.True(kind == s_ErrorKind.v_UnexpectedEof);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class IoTest
     [Fact]
     public void TryNext()
     {
-        var error = new IoErrorException(s_ErrorKind.v_Other.instance, "e");
+        var error = new IoErrorException(s_ErrorKind.v_Other, "e");
         var stream = new ListStream<crt_Core.mod_Result.s_Result<int, Exception>>(
             crt_Core.mod_Result.s_Result<int, Exception>.v_Ok.ctor(1),
             crt_Core.mod_Result.s_Result<int, Exception>.v_Err.ctor(error));
@@ -215,10 +215,10 @@ public class IoTest
     {
         static s_ErrorKind KindOf(Action action) => ThrownKind(() => IoTasks.Run(action));
 
-        Assert.True(KindOf(() => File.OpenRead(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))) == s_ErrorKind.v_NotFound.instance);
-        Assert.True(KindOf(() => throw new UnauthorizedAccessException()) == s_ErrorKind.v_PermissionDenied.instance);
-        Assert.True(KindOf(() => throw new IOException()) == s_ErrorKind.v_Other.instance);
-        Assert.True(KindOf(() => throw new IoErrorException(s_ErrorKind.v_AlreadyExists.instance, "x")) == s_ErrorKind.v_AlreadyExists.instance);
+        Assert.True(KindOf(() => File.OpenRead(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))) == s_ErrorKind.v_NotFound);
+        Assert.True(KindOf(() => throw new UnauthorizedAccessException()) == s_ErrorKind.v_PermissionDenied);
+        Assert.True(KindOf(() => throw new IOException()) == s_ErrorKind.v_Other);
+        Assert.True(KindOf(() => throw new IoErrorException(s_ErrorKind.v_AlreadyExists, "x")) == s_ErrorKind.v_AlreadyExists);
         // other exceptions are bugs, not io errors
         Assert.False(IoError.Is(new InvalidOperationException()));
     }

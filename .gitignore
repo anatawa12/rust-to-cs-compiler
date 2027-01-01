@@ -12,3 +12,4 @@
 dotnet/r2CsRuntime/no-cs-lists.marker
 dotnet/r2CsRuntime/no-int-sizes.marker
 dotnet/r2CsRuntime/no-default-keys.marker
+dotnet/r2CsRuntime/no-cs-enums.marker

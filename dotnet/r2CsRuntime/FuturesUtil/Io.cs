@@ -57,7 +57,11 @@ public static partial class FuturesIoExt
     }
 
     private static int Filled(int read) =>
+#if R2CS_CS_ENUMS
+        read != 0 ? read : throw new IoErrorException(s_ErrorKind.v_UnexpectedEof, "failed to fill whole buffer");
+#else
         read != 0 ? read : throw new IoErrorException(s_ErrorKind.v_UnexpectedEof.instance, "failed to fill whole buffer");
+#endif
 
     extension(crt_FuturesIo.mod_IfStd.t_AsyncSeek self)
     {
@@ -146,7 +150,11 @@ public static partial class FuturesIoExt
         }
         catch (DecoderFallbackException)
         {
+#if R2CS_CS_ENUMS
+            throw new IoErrorException(s_ErrorKind.v_InvalidData, "stream did not contain valid UTF-8");
+#else
             throw new IoErrorException(s_ErrorKind.v_InvalidData.instance, "stream did not contain valid UTF-8");
+#endif
         }
         return Encoding.UTF8.GetString(bytes);
     }

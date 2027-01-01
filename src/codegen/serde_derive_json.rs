@@ -598,7 +598,11 @@ impl<'db> CodeGenerator<'db> {
                         out.wln(format!("return {name}.ctor(l_v);"));
                     } else {
                         out.wln(format!("l_variant.m_Unit();"));
-                        out.wln(format!("return {name}.instance;"));
+                        if super::item_exclusion::is_cs_enum(plan.variant.parent_enum(db).into(), db) {
+                            out.wln(format!("return {name};"));
+                        } else {
+                            out.wln(format!("return {name}.instance;"));
+                        }
                     }
                     out.close_brace();
                 }

@@ -28,12 +28,16 @@ cargo build --release
 # - R2CS_INT_SIZES: `usize` and `isize` are C#'s `int`; with 0, `nuint` and `nint` (`--no-int-sizes`).
 # - R2CS_DEFAULT_KEYS: the keys of maps and sets are compared by the equality of C# (paths as
 #   strings); with 0, by the witnesses of Rust (`--no-default-keys`).
+# - R2CS_CS_ENUMS: enums without fields are C# enums; with 0, classes (`--no-cs-enums`).
 option_args=()
 [ "${R2CS_SERDE_JSON:-1}" = 1 ] || option_args+=(--no-serde-json)
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || option_args+=(--no-cs-lists)
 [ "${R2CS_INT_SIZES:-1}" = 1 ] || option_args+=(--no-int-sizes)
 [ "${R2CS_DEFAULT_KEYS:-1}" = 1 ] || option_args+=(--no-default-keys)
+[ "${R2CS_CS_ENUMS:-1}" = 1 ] || option_args+=(--no-cs-enums)
 # tells the C# build (dotnet/Directory.Build.targets)
+rm -f dotnet/r2CsRuntime/no-cs-enums.marker
+[ "${R2CS_CS_ENUMS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-cs-enums.marker
 rm -f dotnet/r2CsRuntime/no-cs-lists.marker
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-cs-lists.marker
 rm -f dotnet/r2CsRuntime/no-int-sizes.marker

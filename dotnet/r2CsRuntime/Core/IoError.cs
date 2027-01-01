@@ -27,12 +27,23 @@ public static class IoError
     public static s_ErrorKind Kind(Exception exception) => exception switch
     {
         IoErrorException e => e.Kind,
+#if R2CS_CS_ENUMS
+        FileNotFoundException or DirectoryNotFoundException => s_ErrorKind.v_NotFound,
+        UnauthorizedAccessException => s_ErrorKind.v_PermissionDenied,
+#else
         FileNotFoundException or DirectoryNotFoundException => s_ErrorKind.v_NotFound.instance,
         UnauthorizedAccessException => s_ErrorKind.v_PermissionDenied.instance,
+#endif
         // broken zip or compressed data
+#if R2CS_CS_ENUMS
+        InvalidDataException => s_ErrorKind.v_InvalidData,
+        PathTooLongException or ArgumentException or NotSupportedException => s_ErrorKind.v_InvalidInput,
+        _ => s_ErrorKind.v_Other,
+#else
         InvalidDataException => s_ErrorKind.v_InvalidData.instance,
         PathTooLongException or ArgumentException or NotSupportedException => s_ErrorKind.v_InvalidInput.instance,
         _ => s_ErrorKind.v_Other.instance,
+#endif
     };
 }
 

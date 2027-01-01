@@ -901,6 +901,7 @@ impl<'db> CodeGenerator<'db> {
             || !should_emit(adt, db)
             || super::is_r2cs_native(adt, db)
             || r2cs_cs_type(adt, db).is_some()
+            || super::item_exclusion::is_cs_enum(adt, db)
             || super::exceptions::is_exception_enum(adt, db)
             || has_attr(adt, "r2cs_flat_option", db)
         {
@@ -933,6 +934,7 @@ impl<'db> CodeGenerator<'db> {
             || !should_emit(adt, db)
             || super::is_r2cs_native(adt, db)
             || r2cs_cs_type(adt, db).is_some()
+            || super::item_exclusion::is_cs_enum(adt, db)
             || has_attr(adt, "r2cs_exception", db)
         {
             return false;

@@ -48,8 +48,24 @@ pub fn field_of_copied_local() -> u32 {
     a.x + b.y
 }
 
-pub fn replace_copy_enum(k: &mut Kind) {
-    *k = Kind::B; //~ ERROR r2cs_unsupported_write_into_shared_copy
+pub fn replace_copy_enum(s: &mut Shape) {
+    *s = Shape::Empty; //~ ERROR r2cs_unsupported_write_into_shared_copy
+}
+
+// an enum without fields is a C# `enum`, a value type
+
+pub fn replace_cs_enum(k: &mut Kind) {
+    *k = Kind::B; //~ ERROR r2cs_unsupported_assignment_through_reference
+}
+
+pub fn borrow_cs_enum(mut k: Kind) {
+    replace_cs_enum(&mut k); //~ ERROR r2cs_unsupported_mut_ref_to_value_type
+}
+
+#[derive(Clone, Copy)]
+pub enum Shape {
+    Empty,
+    Line(u32),
 }
 
 // fine
