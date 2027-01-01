@@ -58,11 +58,13 @@ rust-analyzer の HIR を使って Rust を C# に変換するトランスパイ
         - witness でない trait の `self` を取らない関数は表せない (`r2cs_unsupported_static_method_of_interface_trait`)。以前の `Statics` (型パラメータ `P_T_statics`) はなくした。
         - 派生した `Hash::hash<H>` の呼び出しは ra が置換を返さないので、引数の型から `H` を求める (`derive_method_call_generics`)。
       - `Debug` / `Display` / `Error` / `ToString` は witness (メソッドはすべて `m_Fmt`)。`format!` などの穴は `r2CsRuntime.FmtHelper.Display<T, W>(x)` / `Debug<T, W>(x)` (`Core/Fmt.cs`) になる (文字列 (`str`、`String` など) の Display は値そのもの)。`to_string()` は exalloc の blanket impl `impl<T: Display + ?Sized> ToString for T` の witness。Rust で書けない impl (`Arguments`、`NonZero`、`Box`) と、整数・浮動小数点数・`char`・`str` の本体は手書き (`Core/Fmt.cs`、`Core/FmtImpls.cs`)。手書きの型の witness はその型のファイルに書く。
+        - 型パラメータのない ADT (std と ex crate が置き換える crate の型、`r2cs_native`、`r2cs_cs_type`、`r2cs_exception` を除く) の `Display` の本体はクラスに置き (`m_Fmt` と `ToString`)、witness の struct を出力しない (`witness.rs` の `is_to_string_adt`)。穴は `x.ToString()` になり、制約に渡すところの witness は手書きの `r2CsRuntime.ToStringDisplay<T>`。符号なし整数の穴も `ToString()`。
         - 型パラメータを持たない `Display` の impl と、`Display` (か、それを supertrait に持つ trait) の `dyn` の `Of` には、witness で文字列にする `ToString` を出力する。
         - `Result::unwrap` などは本物と同じく `E: Debug` を要求し、panic のメッセージを witness で作る。
+    - item も型引数もなく、witness の supertrait が 1 つだけの trait (`DeserializeOwned`。std 以外) の制約は、supertrait の witness をそのまま渡す (`is_alias_trait`)。
     - 値が実装する interface で表す trait: trait first、`r2cs_disposable`、C# の型に消去される trait (`Fn*` / `Future` / `Iterator` など)、ランタイムに interface を手書きしている trait (`Stream`、futures の io trait)。一覧は `witness.rs` の `is_value_interface_trait`。
     - それらを supertrait に持つ拡張 trait (`Itertools: Iterator`、`StreamExt: Stream` など)。メソッドはランタイムの interface に手書きしてある。
-    - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness。例: `DeserializeOwned`)。変換する crate の、item も supertrait もない marker trait (serde_json の `private::Sealed`) は、`usize` などが interface を実装できないので制約ごと捨てる。
+    - `r2cs_native` のモジュール内の trait、関連型しかない trait (ただし witness の supertrait を持つものは witness)。変換する crate の、item も supertrait もない marker trait (serde_json の `private::Sealed`) は、`usize` などが interface を実装できないので制約ごと捨てる。
   - それ以外 (変換する crate の trait、serde など外部 crate の trait) は witness。ex crate の関数は、本物の crate と同じ制約を持たないと、呼び出し側の witness の型引数と食い違う。
   - inherent impl のメソッドが where 句で impl の型パラメータに付けた制約 (`fn get<Q>(&self, k: &Q) where K: Borrow<Q>`) と、型パラメータ以外の型に付けた制約 (`where String: Borrow<Q>`) も、メソッドの witness になる。ただしスライスなど組み込み型の impl (手書きのメソッド) は、要素を比べるスライスのメソッド (`contains`、`starts_with`、`ends_with`、`strip_prefix`、`strip_suffix` の `T: PartialEq`。`generic_params.rs` の `builtin_method_with_witnesses`) だけ。
     - その制約や impl の制約の関連型も、ADT のクラスが持たないもの (`Option::as_deref` の `where T: Deref` の `Target`) はメソッドの型パラメータになる (`m_AsDeref<P_T_Target, W_T_Deref>`)。呼び出し側は impl の型引数から求めた型を渡す。

@@ -410,7 +410,8 @@ impl<'db> CodeGenerator<'db> {
             if !visited_traits.insert((goal.trait_, name.clone())) {
                 continue;
             }
-            if self.is_witness_trait(goal.trait_) && seen.insert(name) {
+            // an alias of a supertrait is passed as the witness of that one
+            if self.is_witness_trait(goal.trait_) && !self.is_alias_trait(goal.trait_) && seen.insert(name) {
                 result.push(goal.clone());
             }
             let mut supers = self.super_trait_goals(&goal);
@@ -418,6 +419,26 @@ impl<'db> CodeGenerator<'db> {
             stack.extend(supers);
         }
         result
+    }
+
+    /// Whether the trait is only another name of its one witness supertrait
+    /// (`DeserializeOwned: for<'de> Deserialize<'de>`): it has no items and no type parameters, so
+    /// its bounds are passed as the witness of the supertrait. Not those of std, whose bounds the
+    /// hand-written code declares (`Eq`).
+    fn is_alias_trait(&self, trait_: hir::Trait) -> bool {
+        let db = self.db;
+        if matches!(self.crate_cs_name(trait_.krate(db)).as_str(), "crt_Core" | "crt_Alloc" | "crt_Std")
+            || !trait_.items(db).is_empty()
+            || generic_types(&hir::GenericDef::from(trait_).params0(db)).count() != 1
+        {
+            return false;
+        }
+        let Some(self_param) = generic_types(&hir::GenericDef::from(trait_).params0(db)).next() else {
+            return false;
+        };
+        let mut supers = (self_param.trait_bounds_with_args(db).into_iter())
+            .filter(|&(t, _)| t != trait_ && !ignored_trait(t, db));
+        matches!((supers.next(), supers.next()), (Some((t, _)), None) if self.is_witness_trait(t))
     }
 
     /// The supertraits of the goal, transitively.
@@ -624,6 +645,7 @@ impl<'db> CodeGenerator<'db> {
             // proves the supertraits by itself
             || witness.starts_with(COMPARABLE_WITNESS)
             || witness.starts_with(COMPARABLE_ORD_WITNESS)
+            || witness.starts_with(TO_STRING_WITNESS)
         {
             return witness;
         }
@@ -775,6 +797,9 @@ impl<'db> CodeGenerator<'db> {
         if let Some(witness) = self.comparable_adt_witness_cs(goal.trait_, &args) {
             return (witness, false);
         }
+        if let Some(witness) = self.to_string_witness_cs(goal.trait_, &args) {
+            return (witness, false);
+        }
         let witness = match select_trait_impl(db, goal.trait_, &args) {
             TraitSelection::Impl { impl_, args } => self.impl_witness_cs(impl_, &args),
             TraitSelection::NoImpl => match self.builtin_witness_cs(goal, &args) {
@@ -836,6 +861,54 @@ impl<'db> CodeGenerator<'db> {
         let eq = self.lang_items.PartialEq()?;
         let eq = self.witness_cs(&WitnessGoal::new(eq, vec![self_ty.clone(), self_ty.clone()]));
         Some(format!("{COMPARABLE_ORD_WITNESS}<{}, {eq}>", self.rust_type_to_cs(self_ty)))
+    }
+
+    /// The witness of `Display` of a type whose class writes itself (`is_to_string_adt`), which
+    /// calls its `ToString`.
+    fn to_string_witness_cs(&self, trait_: hir::Trait, args: &[hir::Type<'db>]) -> Option<String> {
+        if !self.is_core_display_trait(trait_) {
+            return None;
+        }
+        let mut self_ty = args.first()?.clone();
+        while let Some((inner, _)) = self_ty.as_reference() {
+            self_ty = inner;
+        }
+        self.is_to_string_adt(self_ty.as_adt()?)
+            .then(|| format!("{TO_STRING_WITNESS}<{}>", self.rust_type_to_cs(&self_ty)))
+    }
+
+    /// Whether the body of `Display::fmt` is in the class of the type, for its `ToString`, so that
+    /// the impl needs no witness struct. The same must be answered when the crate of the type is
+    /// transpiled and when it is used: the crates that `exstd` replaces are left out, whose real
+    /// ones the users see.
+    pub fn is_to_string_adt(&self, adt: hir::Adt) -> bool {
+        use super::item_exclusion::{has_attr, r2cs_cs_type, should_emit};
+        let db = self.db;
+        let krate = adt.module(db).krate(db);
+        if matches!(
+            self.crate_cs_name(krate).as_str(),
+            "crt_Core" | "crt_Alloc" | "crt_Std" | "crt_Indexmap" | "crt_Url" | "crt_Uuid" | "crt_Tokio"
+        ) || generic_types(&hir::GenericDef::from(adt).params0(db)).any(|p| !p.is_ignored(db))
+            || !should_emit(adt, db)
+            || super::is_r2cs_native(adt, db)
+            || r2cs_cs_type(adt, db).is_some()
+            || super::exceptions::is_exception_enum(adt, db)
+            || has_attr(adt, "r2cs_flat_option", db)
+        {
+            return false;
+        }
+        let Some(display) = self.lang_items.Display() else { return false };
+        let ty = adt.ty(db);
+        let impls = (hir::Impl::all_for_type(db, ty).into_iter())
+            .filter(|impl_| impl_.trait_(db) == Some(display))
+            .collect::<Vec<_>>();
+        let [impl_] = impls[..] else { return false };
+        let [hir::AssocItem::Function(fmt)] = impl_.items(db)[..] else { return false };
+        should_emit(impl_, db)
+            && !super::is_r2cs_native(impl_, db)
+            && should_emit(fmt, db)
+            && !super::is_r2cs_native(fmt, db)
+            && super::item_exclusion::attr_value(fmt, "r2cs_cs", db).is_none()
     }
 
     /// Whether the class of the type compares itself (`CompareTo` with the body of `cmp`), so that
@@ -1020,6 +1093,12 @@ impl<'db> CodeGenerator<'db> {
     /// the bundle `w_Trait` of a trait with `r2cs_split_defaults` (`split_default_methods`).
     pub fn impl_witness_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
         let db = self.db;
+        // an impl of `Display` whose body is in the class (`is_to_string_adt`)
+        if let Some(trait_) = impl_.trait_(db)
+            && let Some(witness) = self.to_string_witness_cs(trait_, &[impl_.self_ty(db)])
+        {
+            return witness;
+        }
         let raw = self.impl_witness_struct_cs(impl_, args);
         let trait_ref = impl_.trait_ref(db).expect("trait impl");
         let trait_ = trait_ref.trait_();
@@ -1219,6 +1298,9 @@ impl<'db> CodeGenerator<'db> {
         id.to_string()
     }
 }
+
+/// The hand-written witness of `to_string_witness_cs` (`Core/Fmt.cs`).
+pub const TO_STRING_WITNESS: &str = "r2CsRuntime.ToStringDisplay";
 
 /// The trait of an item in a trait, if any.
 #[allow(dead_code)]

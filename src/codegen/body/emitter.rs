@@ -2668,14 +2668,24 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         if helper == "Display" && self.is_cs_string(&ty) {
             return value;
         }
+        // the digits of an unsigned integer do not depend on the culture
+        if helper == "Display"
+            && ty.as_builtin().is_some_and(|b| b.is_uint() && b.name().as_str() != "u128")
+        {
+            return code!("(", value, ").ToString()");
+        }
         let goal = WitnessGoal::new(trait_.expect("Display / Debug lang item"), vec![ty.clone()]);
+        let witness = self.cg.witness_cs(&goal);
+        if witness.starts_with(crate::codegen::witness::TO_STRING_WITNESS) {
+            return code!("(", value, ").ToString()");
+        }
         code!(
             "r2CsRuntime.FmtHelper.",
             helper,
             "<",
             self.rust_type_to_cs(&ty),
             ", ",
-            self.cg.witness_cs(&goal),
+            witness,
             ">(",
             value,
             ")"

@@ -8,6 +8,13 @@ namespace r2CsRuntime
 {
     using Formatter = StringBuilder;
 
+    /// The `Display` witness of the types whose class writes itself in `ToString`
+    /// (`is_to_string_adt` of the transpiler).
+    public struct ToStringDisplay<T> : crt_Core.mod_Fmt.t_Display<T>
+    {
+        public void m_Fmt(T value, System.Text.StringBuilder f) => f.Append(value!.ToString());
+    }
+
     /// Formatting by the `Display` / `Debug` witnesses, for the holes of format strings
     /// (`{x}` is `FmtHelper.Display<T, W>(x)`) and for the hand-written C# code.
     public static class FmtHelper

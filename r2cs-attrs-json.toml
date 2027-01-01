@@ -73,7 +73,7 @@
 "value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadValue()"']
 "value::ser::{impl Serialize for Value}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeValue({self}, {serializer})"']
 "value::to_value" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToValue<P_T, W_T_Serialize>({value})"']
-"value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_DeserializeOwned>(crt_R2csJson.s_Deserializer.m_OfValue({value}))"']
+"value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>(crt_R2csJson.s_Deserializer.m_OfValue({value}))"']
 "map::Map" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonObj"', 'r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
 "map::{impl Map<String, Value>}::new" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonObj()"']
 "map::{impl Map<String, Value>}::len" = ['r2cs_cs = "(usize){self}.Count"']

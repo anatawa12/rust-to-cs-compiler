@@ -453,6 +453,16 @@ impl<'db> CodeGenerator<'db> {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other);"));
             } else if self.is_core_hash_trait(trait_) {
                 self.emit_key_equality(out, impls, impl_);
+            } else if self.is_core_display_trait(trait_)
+                && impl_.self_ty(db).as_adt().is_some_and(|adt| self.is_to_string_adt(adt))
+            {
+                out.wln("public override string ToString() { var f = new System.Text.StringBuilder(); m_Fmt(this, f); return f.ToString(); }");
+                for item in impl_.items(db) {
+                    if let AssocItem::Function(f) = item {
+                        let _env = self.witness_env_scope(&self.witness_goals(impl_.into(), &[], &[]));
+                        self.emit_function_inner(out, f, Some(impl_), CsFunctionType::Witness);
+                    }
+                }
             } else if self.is_core_display_trait(trait_) {
                 out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
             } else {
@@ -559,6 +569,12 @@ impl<'db> CodeGenerator<'db> {
             && trait_ref.generic_types(db).flatten().all(|arg| arg == self_ty)
         {
             out.wln(format!("// {name}: the class compares itself"));
+            return;
+        }
+        if self.is_core_display_trait(trait_)
+            && (self_ty.as_adt()).is_some_and(|adt| self.is_to_string_adt(adt))
+        {
+            out.wln(format!("// {name}: the class writes itself"));
             return;
         }
         // the methods of an r2cs_native type are hand-written in its class
