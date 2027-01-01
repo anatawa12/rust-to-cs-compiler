@@ -1,7 +1,7 @@
 using Mono.Cecil;
 using PostProcess;
 
-// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--dead-code] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--monomorphize] [--static-witnesses] [--tree-shake] [--unit-variants] [--merge-locals] [--drop-witness-init] [--rename] [--strip-constraints]
+// Usage: PostProcess <assembly> [--keep-public <namespace>]... [--strip-attributes] [--stub-set-state-machine] [--stub-unreached] [--dead-code] [--fold-completed-awaits] [--sync-state-machines] [--inline [--keep-method <type>::<name>]...] [--monomorphize] [--static-witnesses] [--tree-shake] [--unit-variants] [--merge-locals] [--drop-witness-init] [--rename [--flatten-modules]] [--strip-constraints]
 //
 // Rewrites the assembly in place (and its pdb, if there is one) by the passes the options turn on,
 // in this order:
@@ -24,6 +24,7 @@ using PostProcess;
 // --unit-variants: UnitVariants. See UnitVariants.cs.
 // --drop-witness-init: DropWitnessInit. See DropWitnessInit.cs.
 // --rename: Rename, but the --keep-public namespaces; the old names in <assembly>.names.tsv. See Rename.cs.
+// --flatten-modules: Rename also makes the module classes namespaces.
 // --strip-constraints: StripConstraints, which makes the assembly unverifiable. See StripConstraints.cs.
 
 var options = Options.Parse(args);
@@ -44,7 +45,7 @@ if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.UnitVariants) passes.Add(new UnitVariants(options.KeepPublic));
 if (options.MergeLocals) passes.Add(new MergeLocals());
 if (options.DropWitnessInit) passes.Add(new DropWitnessInit());
-if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv")));
+if (options.Rename) passes.Add(new Rename(options.KeepPublic, Path.ChangeExtension(options.Path, ".names.tsv"), options.FlattenModules));
 if (options.StripConstraints) passes.Add(new StripConstraints());
 passes.Add(new CheckReferences());
 

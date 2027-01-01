@@ -21,13 +21,18 @@ namespace PostProcess;
 //   (`F`, `F_G`), with a number if taken in the type.
 // The other compiler-generated names (`<>c`, `<>c__DisplayClass3_0`, the same in many types) are kept.
 //
+// With flattenModules, the classes of the modules then stop nesting: a type in a module is a top-level
+// type whose namespace is the path of the module (`VrcGetVpm.UnityProject`), which needs no NestedClass
+// row, and a module class without members goes. The names in a stack trace read the same. A module
+// with members stays a class, whose full name is also a namespace: C# cannot say that, IL can.
+//
 // The old names of the types, methods and fields are written to a tab-separated file (namesPath):
 // `type <new full name> <old full name>`, `method <new type>::<new name> <old name>`, and the same for
 // fields; for reading stack traces, and for DllTools to count by crate and module.
 //
 // The #Strings heap of VPAI's DLL is then under 64 KiB, which makes every index into it 2 bytes
 // instead of 4 in all the metadata tables.
-sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath) : IPass
+sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath, bool flattenModules) : IPass
 {
     public string Name => "rename";
 
@@ -116,9 +121,65 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
 
         foreach (var (reference, definition) in references) reference.Name = definition.Name;
 
+        var removed = new HashSet<TypeDefinition>();
+        var flattened = flattenModules ? FlattenModules(module, types.Where(t => !Kept(t)).ToList(), oldTypeNames, removed) : 0;
+        foreach (var type in removed) oldTypeNames.Remove(type);
+        types.RemoveAll(removed.Contains);
+
         CheckDuplicates(types);
         WriteNames(oldTypeNames, renamedMembers);
-        return $"{types_} types, {methods} methods, {fields} fields, {generics} generic parameters and {parameters} parameters renamed";
+        return $"{types_} types, {methods} methods, {fields} fields, {generics} generic parameters and {parameters} parameters renamed, {flattened} types moved out of modules, {removed.Count} empty modules removed";
+    }
+
+    // `types` lists the declaring types before the nested ones
+    static int FlattenModules(ModuleDefinition module, List<TypeDefinition> types, Dictionary<TypeDefinition, string> oldTypeNames, HashSet<TypeDefinition> removed)
+    {
+        bool IsModule(TypeDefinition type)
+        {
+            var old = oldTypeNames[type];
+            var name = old[(old.LastIndexOfAny(['.', '/']) + 1)..];
+            return type is { IsAbstract: true, IsSealed: true, HasGenericParameters: false }
+                && (name.StartsWith("crt_") || name.StartsWith("mod_"));
+        }
+
+        var namespaces = new Dictionary<TypeDefinition, string>(); // the namespace that a module becomes
+        var moves = new List<(TypeDefinition Type, string Namespace)>();
+        foreach (var type in types.Where(t => t.DeclaringType == null && IsModule(t)))
+            namespaces[type] = type.Namespace.Length == 0 ? type.Name : $"{type.Namespace}.{type.Name}";
+        foreach (var type in types)
+        {
+            if (type.DeclaringType is not { } parent || !namespaces.TryGetValue(parent, out var ns)) continue;
+            moves.Add((type, ns));
+            if (IsModule(type)) namespaces[type] = $"{ns}.{type.Name}";
+        }
+
+        // the nested types saw the private members of the module
+        foreach (var type in namespaces.Keys)
+        {
+            foreach (var method in type.Methods)
+                if (method.IsPrivate && !method.IsConstructor) method.IsAssembly = true;
+            foreach (var field in type.Fields)
+                if (field.IsPrivate) field.IsAssembly = true;
+        }
+        foreach (var (type, ns) in moves)
+        {
+            type.DeclaringType.NestedTypes.Remove(type);
+            type.Attributes = type.Attributes & ~TypeAttributes.VisibilityMask;
+            type.Namespace = ns;
+            module.Types.Add(type);
+        }
+        foreach (var type in namespaces.Keys)
+        {
+            if (type.HasMethods || type.HasFields || type.HasNestedTypes || type.HasProperties || type.HasEvents
+                || type.HasInterfaces || type.HasCustomAttributes) continue;
+            module.Types.Remove(type);
+            removed.Add(type);
+        }
+
+        var names = new HashSet<string>();
+        foreach (var type in module.Types)
+            if (!names.Add(type.FullName)) throw new InvalidOperationException($"rename: two types {type.FullName}");
+        return moves.Count;
     }
 
     static List<(MemberReference, IMemberDefinition)> References(ModuleDefinition module, List<TypeDefinition> types)
