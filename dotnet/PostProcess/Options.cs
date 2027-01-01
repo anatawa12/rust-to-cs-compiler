@@ -36,6 +36,7 @@ sealed class Options
     public bool MergeLocals { get; private set; }
 
     public bool Rename { get; private set; }
+    public bool StripEmptyLayouts { get; private set; }
 
     public bool StripConstraints { get; private set; }
 
@@ -91,6 +92,9 @@ sealed class Options
                     break;
                 case "--tree-shake":
                     options.TreeShake = true;
+                    break;
+                case "--strip-empty-layouts":
+                    options.StripEmptyLayouts = true;
                     break;
                 case "--rename":
                     options.Rename = true;
