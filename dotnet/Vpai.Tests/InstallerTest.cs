@@ -100,6 +100,7 @@ public sealed class InstallerTest : IDisposable
     }
 
     private static readonly Package A = new("com.example.a", "1.0.0", new() { ["com.example.b"] = "^1.0.0" });
+    private static readonly Package A200 = new("com.example.a", "2.0.0");
     private static readonly Package B100 = new("com.example.b", "1.0.0");
     private static readonly Package B110 = new("com.example.b", "1.1.0");
     private static readonly Package Future = new("com.example.future", "1.0.0", Unity: "2099.1");
@@ -107,7 +108,7 @@ public sealed class InstallerTest : IDisposable
     private void ServeRepository(string? requiredHeader = null)
     {
         var packagesJson = new JsonObject();
-        foreach (var package in new[] { A, B100, B110, Future })
+        foreach (var package in new[] { A, A200, B100, B110, Future })
         {
             var zip = package.Zip();
             _server.Route(package.ZipPath, LocalHttpServer.Response.Ok(zip));
@@ -249,6 +250,18 @@ public sealed class InstallerTest : IDisposable
         Assert.Equal("1.0.0", Installed("com.example.b"));
         Assert.Equal("1.0.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
         Assert.Equal("1.0.0", (string?)VpmManifest()["dependencies"]!["com.example.b"]!["version"]);
+    }
+
+    [Fact]
+    public void UpdateKeepsDependencyNoLongerRequired()
+    {
+        ServeRepository();
+        Assert.True(Install(Config("""  "com.example.a": "^1.0.0" """)));
+
+        Assert.True(Install(Config("""  "com.example.a": "^2.0.0" """)));
+        Assert.Equal("2.0.0", Installed("com.example.a"));
+        Assert.Equal("1.1.0", Installed("com.example.b"));
+        Assert.Equal("1.1.0", (string?)VpmManifest()["locked"]!["com.example.b"]!["version"]);
     }
 
     [Fact]

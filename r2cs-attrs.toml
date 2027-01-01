@@ -252,6 +252,8 @@
 "traits::{impl HttpClient for !}" = ["r2cs_skip"]
 # the file streams are disposed of where Rust drops them (closing the file)
 "io::FileStream" = ["r2cs_disposable"]
+# VPAI keeps the dependencies that an update stops requiring, as it did before and as VPM does
+"unity_project::package_resolution::{impl ResolutionContext}::remove_unused_packages" = ['r2cs_cs = "{{ }}"']
 # the error enums are an exception with the message (dotnet/r2CsNative/VrcGetException.cs), as the
 # errors of the C# port of vrc-get in VPAI were; the io errors in them are thrown as they are
 "environment::AddRepositoryErr" = ['r2cs_exception = "VrcGetException"']
