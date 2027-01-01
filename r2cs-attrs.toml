@@ -277,9 +277,10 @@
 # The walk of the directories it used (async_stream::stream!) has no other use.
 "unity_project::find_legacy_assets::find_legacy_assets_by_guid" = ["r2cs_native"]
 "utils::traverse_assets::find_assets" = ["r2cs_skip"]
-# the other use of find_assets, which VPAI does not use
-"unity_project::migrate_unity::{impl UnityProject}::migrate_unity" = ["r2cs_skip"]
-"unity_project::migrate_unity::migrate_unity" = ["r2cs_skip"]
+# the migrations of a project to a newer Unity or to VPM, which VPAI does not use (the first is the
+# other use of find_assets)
+"unity_project::migrate_unity" = ["r2cs_skip"]
+"unity_project::migrate_vpm" = ["r2cs_skip"]
 "utils::walk_dir_relative" = ["r2cs_skip"]
 # on System.IO.Compression: dotnet/r2CsNative/ExtractZip.cs, and the impl only it uses
 "utils::extract_zip::extract_zip" = ["r2cs_native"]
@@ -290,7 +291,6 @@
 "repositories_file" = ["r2cs_skip"]
 # the fix of vpm-manifest.json written by an old vrc-get ("3.2-3.8"), which VPAI leaves to vrc-get
 "unity_project::{impl UnityProject}::load::fix_for_previous_vrc_get_bug" = ['r2cs_cs = "r2CsRuntime.RustTask.Ready(default(System.ValueTuple))"']
-"unity_project::migrate_vpm" = ["r2cs_skip"]
 # Unity's Packages/manifest.json, which VPAI neither uses nor changes (loading a project would read
 # and check it): an empty value, and what uses the contents is skipped
 "unity_project::upm_manifest::UpmManifest" = ['r2cs_cs_type = "System.ValueTuple"']
