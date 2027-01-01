@@ -244,6 +244,7 @@
 # vrc-get-vpm: the source has no r2cs attributes (vrc-get is changed only in the ways that could go
 # to its master)
 [vrc_get_vpm]
+"package_manifest::default_if_none" = ['r2cs_null_is_default']
 # the body of an HTTP response is not an AsyncRead in C#: its reads wait on the network, where
 # those of an AsyncRead (the files) run in place (dotnet/r2CsRuntime/FuturesUtil/NetworkBody.cs)
 "traits::HttpClient::get" = ['r2cs_impl_cs_type = "r2CsRuntime.NetworkBody"']

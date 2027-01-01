@@ -620,7 +620,22 @@ impl<'db> CodeGenerator<'db> {
                         true => read(&ty, None, "l_fields.m_Rest()"),
                         false => read(&ty, plan.with, &format!("l_fields.m_Value({name})")),
                     };
+                    // a missing field reads as `None`, which is the default of an `Option`,
+                    // and of the functions with `r2cs_null_is_default`: read it without asking
+                    // whether the object has it
+                    let missing_is_default = matches!(plan.default, Some(DefaultValue::Trait(_)))
+                        && match plan.with {
+                            Some(with) => crate::codegen::item_exclusion::has_attr(with, "r2cs_null_is_default", db),
+                            None => ty.as_adt().is_some_and(|adt| {
+                                adt.name(db).as_str() == "Option"
+                                    && (adt.module(db).krate(db).display_name(db))
+                                        .is_some_and(|name| matches!(name.crate_name().as_str(), "core" | "excore"))
+                            }),
+                        };
                     match default {
+                        _ if missing_is_default && !plan.names.is_empty() => {
+                            out.wln(format!("var l_v{i} = {value};"));
+                        }
                         _ if plan.flatten || (!plan.names.is_empty() && plan.default.is_none()) => {
                             out.wln(format!("var l_v{i} = {value};"));
                         }

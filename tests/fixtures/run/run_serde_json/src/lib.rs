@@ -524,3 +524,35 @@ pub fn test_visit_kinds() {
     let error = serde_json::from_str::<Kinds>("[1]").unwrap_err();
     assert!(same_error(error, "a string", "invalid type: integer `1`, expected a string at line 1 column 2"));
 }
+
+// missing and null fields whose default is that of reading `None`
+mod null_as_default {
+    use serde::{Deserialize, Deserializer};
+
+    fn default_if_none<'de, D, T>(de: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de> + Default,
+    {
+        <Option<T>>::deserialize(de).map(|x| x.unwrap_or_default())
+    }
+
+    #[derive(Deserialize)]
+    struct Fields {
+        #[serde(default)]
+        option: Option<u32>,
+        #[serde(default, deserialize_with = "default_if_none")]
+        list: Vec<u32>,
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_null_as_default() {
+        let missing: Fields = serde_json::from_str("{}").unwrap();
+        assert!(missing.option.is_none() && missing.list.is_empty());
+        let null: Fields = serde_json::from_str("{\"option\":null,\"list\":null}").unwrap();
+        assert!(null.option.is_none() && null.list.is_empty());
+        let given: Fields = serde_json::from_str("{\"option\":1,\"list\":[2]}").unwrap();
+        assert!(given.option == Some(1) && given.list == vec![2]);
+        assert!(serde_json::from_str::<Fields>("{\"list\":1}").is_err());
+    }
+}
