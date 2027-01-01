@@ -131,12 +131,15 @@ pub struct Deserializer {
     error: Option<Error>,
     /// a missing field (serde's `MissingFieldDeserializer`): `None` for an `Option`
     missing: bool,
+    /// an optional field that fails to be read is its default (vrc-get's `LooseManifest`, which
+    /// is read by the code of the strict manifest; see `r2cs-attrs-json.toml`)
+    lenient: bool,
 }
 
 impl Deserializer {
     /// The deserializer of the value (a `&Value` in C# too: it is not changed).
     pub fn of_value(value: Value) -> Self {
-        Self { value, error: None, missing: false }
+        Self { value, error: None, missing: false, lenient: false }
     }
 
     /// The deserializer of the JSON input (serde_json's `Deserializer::from_slice`, whose type is
@@ -144,13 +147,24 @@ impl Deserializer {
     pub fn from_slice(input: &[u8]) -> Self {
         match parse(input) {
             Ok(value) => Self::of_value(value),
-            Err(e) => Self { value: Value::Null, error: Some(e), missing: false },
+            Err(e) => Self { value: Value::Null, error: Some(e), missing: false, lenient: false },
         }
+    }
+
+    /// With the leniency of the deserializer that the value is from.
+    pub fn lenient(mut self, lenient: bool) -> Self {
+        self.lenient = lenient;
+        self
     }
 
     /// The deserializer of a missing field (serde's `MissingFieldDeserializer`).
     pub fn missing(field: Name) -> Self {
-        Self { value: Value::Null, error: Some(error_of_name(Name("missing field"), field)), missing: true }
+        Self {
+            value: Value::Null,
+            error: Some(error_of_name(Name("missing field"), field)),
+            missing: true,
+            lenient: false,
+        }
     }
 }
 
@@ -303,6 +317,7 @@ impl Deserializer {
 /// serde_derive's visitor: each field takes its entry (`value`).
 pub struct Fields {
     entries: Object,
+    lenient: bool,
 }
 
 impl Deserializer {
@@ -311,7 +326,7 @@ impl Deserializer {
         if !self.is_map() {
             return Err(self.invalid(Name("an object")));
         }
-        Ok(Fields { entries: Fields::copy(object_of(self.value)) })
+        Ok(Fields { entries: Fields::copy(object_of(self.value)), lenient: self.lenient })
     }
 
     /// The variant of an externally tagged enum: a string, or an object of one entry.
@@ -377,12 +392,21 @@ impl Fields {
     /// error of the others) without an entry.
     #[cfg_attr(
         r2cs,
-        r2cs_cs = "{self}.f_entries.Remove({name}, out var r2cs_v) ? crt_R2csJson.s_Deserializer.m_OfValue(r2cs_v) : crt_R2csJson.s_Deserializer.m_Missing({name})"
+        r2cs_cs = "{self}.f_entries.Remove({name}, out var r2cs_v) ? crt_R2csJson.s_Deserializer.m_OfValue(r2cs_v).m_Lenient({self}.f_lenient) : crt_R2csJson.s_Deserializer.m_Missing({name})"
     )]
     pub fn value(&mut self, name: Name) -> Deserializer {
         match self.entries.shift_remove(name.0) {
-            Some(value) => Deserializer::of_value(value),
+            Some(value) => Deserializer::of_value(value).lenient(self.lenient),
             None => Deserializer::missing(name),
+        }
+    }
+
+    /// The value of the field, or the default without an entry (`#[serde(default)]`).
+    pub fn value_or_default<'de, T: Deserialize<'de> + Default>(&mut self, name: Name) -> Result<T, Error> {
+        if self.contains(Self::same(&name)) {
+            T::deserialize(self.value(name))
+        } else {
+            Ok(T::default())
         }
     }
 

@@ -643,9 +643,30 @@ impl<'db> CodeGenerator<'db> {
                             out.wln(format!("var l_v{i} = {default};"));
                         }
                         Some(default) => {
+                            // the usual one: one call with the witnesses
+                            let helper = match (plan.default.as_ref(), plan.with) {
+                                (Some(DefaultValue::Trait(trait_)), None) => {
+                                    let deserialize = self.witness_cs(&WitnessGoal::new(deserialize, vec![ty.clone()]));
+                                    let default = self.witness_cs(&WitnessGoal::new(*trait_, vec![ty.clone()]));
+                                    Some(format!("l_fields.m_ValueOrDefault<{ty_cs}, {deserialize}, {default}>({name})"))
+                                }
+                                _ => None,
+                            };
                             out.wln(format!("{ty_cs} l_v{i};"));
-                            out.wln(format!("if (!l_fields.m_Contains({name})) l_v{i} = {default};"));
-                            out.wln(format!("else l_v{i} = {value};"));
+                            let read_it = match helper {
+                                Some(helper) => format!("l_v{i} = {helper};"),
+                                None => format!(
+                                    "if (!l_fields.m_Contains({name})) l_v{i} = {default}; else l_v{i} = {value};"
+                                ),
+                            };
+                            // see `Deserializer::lenient` of r2cs_json
+                            if crate::codegen::item_exclusion::has_attr(adt, "r2cs_lenient_defaults", db) {
+                                out.wln(format!(
+                                    "try {{ {read_it} }} catch (Anatawa12.SimpleJson.JsonException) when ({deserializer}.f_lenient) {{ l_v{i} = {default}; }}"
+                                ));
+                            } else {
+                                out.wln(read_it);
+                            }
                         }
                         None => unreachable!(),
                     }

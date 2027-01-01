@@ -144,6 +144,12 @@
 "version::identifier::{impl Debug for Identifier}::fmt" = ['r2cs_cs = "default(crt_Core.mod_Fmt.Impl_Core_Fmt_Display_for_str).m_Fmt({self}.m_AsStr(), {f})"']
 "utils::crlf_json_formatter::*" = ["r2cs_skip"]
 "utils::crlf_json_formatter::to_vec_pretty_os_eol" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVecPrettyOsEol<P_T, W_T_Serialize>({value})"']
+# `LooseManifest` (user packages) is the strict manifest read leniently: the same code reads both.
+# An optional field that fails to be read is its default; the others fail as in the strict one.
+"package_manifest::{impl Deserialize for LooseManifest}::deserialize" = ['r2cs_cs = "crt_VrcGetVpm.mod_PackageManifest.s_LooseManifest.ctor(default(crt_VrcGetVpm.mod_PackageManifest.block_7_0_0_d0_0_0_0_m_30_0.Impl_SerdeCore_De_Deserialize_for_PackageManifest).m_Deserialize({deserializer}.m_Lenient(true)))"']
+"package_manifest::default_if_none" = ['r2cs_cs = "{{ try {{ return {de}.f_missing || {de}.m_IsNull() ? default(W_T_Default).m_Default() : default(W_T_Deserialize_T).m_Deserialize({de}); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return default(W_T_Default).m_Default(); }} }}"', 'r2cs_null_is_default']
+"package_manifest::none_if_none_or_empty" = ['r2cs_cs = "{{ try {{ var r2cs_s = {de}.f_missing || {de}.m_IsNull() ? null : default(crt_SerdeCore.mod_De.mod_Impls.Impl_SerdeCore_De_Deserialize_for_String).m_Deserialize({de}); return string.IsNullOrWhiteSpace(r2cs_s) ? crt_Core.mod_Option.s_Option<System.Uri>.None : crt_Core.mod_Option.s_Option<System.Uri>.Some(default(crt_Url.Impl_SerdeCore_De_Deserialize_for_Url).m_Deserialize({de})); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return crt_Core.mod_Option.s_Option<System.Uri>.None; }} }}"', 'r2cs_null_is_default']
+"package_manifest::VrcGetMeta" = ['r2cs_lenient_defaults']
 "utils::deup_deserializer::DedupForwarder" = ['r2cs_to_fixed = "({}).f_inner"']
 "utils::deup_deserializer::{impl DedupForwarder<T>}" = []
 "utils::deup_deserializer::Meta" = []
