@@ -42,8 +42,10 @@ pub fn test_path_key() {
     map.insert(Path::new("Repos/a.json").into(), 1);
     map.insert(PathBuf::from("Repos/b.json").into_boxed_path(), 2);
     assert!(map.get(Path::new("Repos/a.json")) == Some(&1));
-    // the same components
-    assert!(map.get(Path::new("Repos//b.json")) == Some(&2));
+    // the same components; with `r2cs_default_keys`, the paths are compared as strings
+    if !cfg!(r2cs_default_keys) {
+        assert!(map.get(Path::new("Repos//b.json")) == Some(&2));
+    }
     assert!(map.get(Path::new("Repos/c.json")).is_none());
     map.insert(Path::new("Repos/a.json").into(), 3);
     assert!(map.len() == 2);
@@ -686,9 +688,12 @@ pub fn test_path_non_ascii() {
     assert!(path.with_extension("é") == Path::new("日本/𠮟る.テスト.é"));
 }
 
-// the keys are compared by the components of the paths
+// the keys are compared by the components of the paths (not with `r2cs_default_keys`)
 #[cfg_attr(test, test)]
 pub fn test_hash_map_path_keys() {
+    if cfg!(r2cs_default_keys) {
+        return;
+    }
     let mut map = std::collections::HashMap::<PathBuf, Vec<i32>>::new();
     assert!(map.get(Path::new("a")).is_none());
     assert!(map.remove(Path::new("a")).is_none());

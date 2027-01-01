@@ -26,15 +26,20 @@ cargo build --release
 # - R2CS_CS_LISTS: slices and `Vec` are the lists of C#, which cannot take a part of themselves;
 #   with 0 they are the runtime's own (`--no-cs-lists`).
 # - R2CS_INT_SIZES: `usize` and `isize` are C#'s `int`; with 0, `nuint` and `nint` (`--no-int-sizes`).
+# - R2CS_DEFAULT_KEYS: the keys of maps and sets are compared by the equality of C# (paths as
+#   strings); with 0, by the witnesses of Rust (`--no-default-keys`).
 option_args=()
 [ "${R2CS_SERDE_JSON:-1}" = 1 ] || option_args+=(--no-serde-json)
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || option_args+=(--no-cs-lists)
 [ "${R2CS_INT_SIZES:-1}" = 1 ] || option_args+=(--no-int-sizes)
+[ "${R2CS_DEFAULT_KEYS:-1}" = 1 ] || option_args+=(--no-default-keys)
 # tells the C# build (dotnet/Directory.Build.targets)
 rm -f dotnet/r2CsRuntime/no-cs-lists.marker
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-cs-lists.marker
 rm -f dotnet/r2CsRuntime/no-int-sizes.marker
 [ "${R2CS_INT_SIZES:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-int-sizes.marker
+rm -f dotnet/r2CsRuntime/no-default-keys.marker
+[ "${R2CS_DEFAULT_KEYS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-default-keys.marker
 
 # Transpiles a crate into $3. The transpiler exits with 1 when it reported unsupported constructs:
 # the output is still written (the C# build fails at them), and this script exits with 1 at the

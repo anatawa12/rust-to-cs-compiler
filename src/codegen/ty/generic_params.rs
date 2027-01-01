@@ -1,3 +1,4 @@
+use crate::codegen::item_exclusion;
 use crate::codegen::CodeGenerator;
 use crate::codegen::simple_extensions::*;
 use crate::codegen::ty::trait_assoc_types::{self, non_self_args, super_traits_with_args};
@@ -270,10 +271,15 @@ impl<'db> CodeGenerator<'db> {
             }
             _ => {}
         }
+        let default_keys = self.default_key_collection(def);
         let mut seen = std::collections::HashSet::new();
         let mut result = vec![];
         for (goals, args) in groups {
             for goal in self.elaborate_witness_goals(goals) {
+                // the keys are compared by the equality of C# (`r2cs_default_key_equality`)
+                if default_keys && self.is_key_equality_trait(goal.trait_) {
+                    continue;
+                }
                 // the goals on fixed type parameters are of their types (see `fixed`)
                 if goal.args.iter().any(|arg| self.map_fixed(arg).is_some()) {
                     continue;
@@ -287,6 +293,28 @@ impl<'db> CodeGenerator<'db> {
             }
         }
         result
+    }
+
+    /// Whether `def` is a method of an inherent impl of a map or set that compares and hashes its
+    /// keys by the equality of C# (`r2cs_default_key_equality`).
+    fn default_key_collection(&self, def: hir::GenericDef) -> bool {
+        let db = self.db;
+        if let hir::GenericDef::Function(f) = def
+            && let hir::ItemContainer::Impl(impl_) = f.container(db)
+            && impl_.trait_(db).is_none()
+            && let Some(adt) = impl_.self_ty(db).as_adt()
+        {
+            item_exclusion::has_attr(adt, "r2cs_default_key_equality", db)
+        } else {
+            false
+        }
+    }
+
+    fn is_key_equality_trait(&self, trait_: hir::Trait) -> bool {
+        matches!(
+            trait_.name(self.db).as_str(),
+            "Eq" | "PartialEq" | "Hash" | "Borrow" | "Equivalent"
+        )
     }
 
     /// The witnesses that a default method of the trait can use: `Self: Trait` with its

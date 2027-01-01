@@ -19,6 +19,7 @@ fn load_workspace_from_cargo(
     serde_json: bool,
     cs_lists: bool,
     int_sizes: bool,
+    default_keys: bool,
 ) -> (RootDatabase, Vfs, Vec<Crate>) {
     let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert(path.into())).unwrap();
 
@@ -37,6 +38,9 @@ fn load_workspace_from_cargo(
     }
     if cs_lists {
         cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_cs_lists")));
+    }
+    if default_keys {
+        cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_default_keys")));
     }
     if int_sizes {
         cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_int_sizes")));
@@ -106,6 +110,9 @@ struct Args {
     /// (`r2cs-attrs-lists.toml` of this repository is read too, and `cfg(r2cs_cs_lists)` is set;
     /// see CLAUDE.md). On unless `--no-cs-lists`.
     cs_lists: bool,
+    /// The keys of the maps and sets are compared by the equality of C#, without witnesses
+    /// (`r2cs-attrs-keys.toml`, `cfg(r2cs_default_keys)`). On unless `--no-default-keys`.
+    default_keys: bool,
     /// `usize` and `isize` are C#'s `int`, as the lengths of C# are, and not `nuint` / `nint`
     /// (`cfg(r2cs_int_sizes)` is set). On unless `--no-int-sizes`.
     int_sizes: bool,
@@ -121,6 +128,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut serde_json = true;
     let mut cs_lists = true;
     let mut int_sizes = true;
+    let mut default_keys = true;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -142,6 +150,9 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             }
             Long("no-cs-lists") => {
                 cs_lists = false;
+            }
+            Long("no-default-keys") => {
+                default_keys = false;
             }
             Long("no-int-sizes") => {
                 int_sizes = false;
@@ -165,6 +176,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         serde_json,
         cs_lists,
         int_sizes,
+        default_keys,
     })
 }
 
@@ -198,6 +210,7 @@ fn main() {
         args.serde_json,
         args.cs_lists,
         args.int_sizes,
+        args.default_keys,
     );
     let db: &dyn HirDatabase = &db;
 
@@ -212,6 +225,9 @@ fn main() {
     }
     if args.cs_lists {
         attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs-lists.toml").into());
+    }
+    if args.default_keys {
+        attrs_files.push(concat!(env!("CARGO_MANIFEST_DIR"), "/r2cs-attrs-keys.toml").into());
     }
     let manifest_dir = if manifest_path.is_dir() { manifest_path.as_path() } else { manifest_path.parent().unwrap() };
     let local = manifest_dir.join("r2cs-attrs.toml");
@@ -255,6 +271,7 @@ fn main() {
             let mut generator = codegen::CodeGenerator::new(db, &vfs, krate);
             generator.cs_lists = args.cs_lists;
             generator.int_sizes = args.int_sizes;
+            generator.default_keys = args.default_keys;
             generator.emit_crate(krate, &mut code);
         }
     });

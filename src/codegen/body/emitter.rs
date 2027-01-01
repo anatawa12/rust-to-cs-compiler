@@ -1139,6 +1139,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     }
 
     fn emit_expr_str_ast_uncoerced(&self, expr: &eir::Expr, statement: bool) -> Code {
+        if matches!(expr, eir::Expr::CallExpr(_))
+            && let Some(ty) = self.eir_sem.type_of_expr_opt(expr)
+            && let Some(message) = self.cg.unsupported_key_equality(&ty.original)
+        {
+            return self.unsupported(
+                crate::codegen::key_equality::ERROR_ID,
+                message,
+                self.eir_sem.location(expr),
+            );
+        }
         match expr {
             //Expr::Missing => "/* missing */default!".into(),
             eir::Expr::Literal(lit) => {

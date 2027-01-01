@@ -150,7 +150,11 @@ public sealed class PackageInstallerTest : IDisposable
         new Random(1).NextBytes(content);
         var http = new FakeHttp(content);
         var headers = crt_Indexmap.mod_Map.s_IndexMap<string, string>.m_New();
+#if R2CS_DEFAULT_KEYS
+        headers.m_Insert("Authorization", "token");
+#else
         headers.m_Insert<StrHash, StrEq>("Authorization", "token");
+#endif
         var url = new Uri("https://example.com/pkg.zip");
 
         var (file, hash) = Run(() => PackageInstaller.m_DownloadPackageZip<IHttpClient, HttpClientWitness>(

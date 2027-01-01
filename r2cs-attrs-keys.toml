@@ -1,0 +1,9 @@
+# Read with the keys compared by the equality of C# (see CLAUDE.md, `--no-default-keys`): the
+# inherent methods of these maps and sets take no witnesses to compare and hash keys. The ex crates
+# have the same attribute in their sources.
+[std]
+"collections::hash::map::HashMap" = ["r2cs_default_key_equality"]
+"collections::hash::set::HashSet" = ["r2cs_default_key_equality"]
+
+[indexmap]
+"map::IndexMap" = ["r2cs_default_key_equality"]

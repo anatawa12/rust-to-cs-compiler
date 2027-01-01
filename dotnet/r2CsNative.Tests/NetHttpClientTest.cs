@@ -26,7 +26,11 @@ public sealed class NetHttpClientTest : IDisposable
     internal static Headers H(params (string name, string value)[] pairs)
     {
         var headers = Headers.m_New();
+#if R2CS_DEFAULT_KEYS
+        foreach (var (name, value) in pairs) headers.m_Insert(name, value);
+#else
         foreach (var (name, value) in pairs) headers.m_Insert<StrHash, StrEq>(name, value);
+#endif
         return headers;
     }
 

@@ -3,6 +3,7 @@ use excore::hash::Hash;
 use exindexmap::IndexMap;
 
 /// `std::collections::HashMap`, a thin wrapper over `IndexMap`.
+#[cfg_attr(r2cs_default_keys, r2cs_default_key_equality)]
 pub struct HashMap<K, V> {
     map: IndexMap<K, V>,
 }

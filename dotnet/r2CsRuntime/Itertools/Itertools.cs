@@ -60,7 +60,11 @@ public static class ItertoolsWitnessExt
 #endif
         using var inner = self;
         while (inner.MoveNext())
+#if R2CS_DEFAULT_KEYS
+            map.m_Entry(keySelector(inner.Current)).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current);
+#else
             map.m_Entry<W_K_Eq, W_K_Hash>(keySelector(inner.Current)).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current);
+#endif
         return map;
     }
 
@@ -81,7 +85,11 @@ public static class ItertoolsWitnessExt
 #endif
         using var inner = self;
         while (inner.MoveNext())
+#if R2CS_DEFAULT_KEYS
+            map.m_Entry(inner.Current.Item1).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current.Item2);
+#else
             map.m_Entry<W_K_Eq, W_K_Hash>(inner.Current.Item1).m_OrDefault<crt_Alloc.mod_Vec.Impl_Core_Default_Default_for_Vec_T<V>>().m_Push(inner.Current.Item2);
+#endif
         return map;
     }
 }

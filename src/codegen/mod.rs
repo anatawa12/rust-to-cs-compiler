@@ -19,6 +19,7 @@ pub mod item_exclusion;
 pub mod names;
 pub mod serde_deserialize_with;
 mod serde_derive_json;
+mod key_equality;
 mod str_offsets;
 mod subslices;
 pub mod serde_identifier;
@@ -67,6 +68,10 @@ pub struct CodeGenerator<'db> {
     pub cs_lists: bool,
     /// `usize` and `isize` are `int` (`--no-int-sizes` for `nuint` and `nint`)
     pub int_sizes: bool,
+    /// See `--no-default-keys`.
+    pub default_keys: bool,
+    /// The key types reported by `unsupported_key_equality`.
+    reported_keys: std::cell::RefCell<std::collections::HashSet<String>>,
     trait_first_traits: Vec<hir::Trait>,
     /// Traits with `r2cs_disposable`: their interfaces extend `IDisposable`.
     disposable_traits: Vec<hir::Trait>,
@@ -191,6 +196,8 @@ impl<'db> CodeGenerator<'db> {
             lang_items,
             cs_lists: false,
             int_sizes: false,
+            default_keys: false,
+            reported_keys: Default::default(),
             trait_first_traits,
             disposable_traits,
 
@@ -373,12 +380,36 @@ impl<'db> CodeGenerator<'db> {
             self.core_cmp_trait_name(trait_).is_some_and(|name| name != "Eq")
                 || self.is_core_display_trait(trait_)
                 || self.is_core_deref_trait(trait_)
+                || self.default_keys && self.is_core_hash_trait(trait_)
         }) && generic_types(&hir::GenericDef::from(impl_).params0(db))
                 .all(|param| param.is_ignored(db))
             // nor does the class (`impl PartialEq for Map<String, Value>` of `Map<K, V>`)
             && impl_.self_ty(db).as_adt().is_some_and(|adt| {
                 generic_types(&hir::GenericDef::from(adt).params0(db)).all(|param| param.is_ignored(db))
             })
+    }
+
+    /// `Equals` and `GetHashCode` of a class with a `Hash` impl, for the maps and sets that
+    /// compare their keys by the equality of C# (`--no-default-keys`). PostProcess stubs them
+    /// unless the type is given to such a collection.
+    fn emit_key_equality(&self, out: &mut Code, impls: &[Impl], hash: Impl) {
+        let db = self.db;
+        let self_ty = hash.self_ty(db);
+        let Some(eq) = impls.iter().find_map(|&impl_| {
+            let trait_ref = impl_.trait_ref(db)?;
+            let args = trait_ref.generic_types(db).map(Option::unwrap).collect::<Vec<_>>();
+            (self.core_cmp_trait_name(trait_ref.trait_()) == Some("PartialEq") && args[1] == args[0])
+                .then(|| self.witness_call_type_cs(&witness::WitnessGoal::new(trait_ref.trait_(), args)))
+        }) else {
+            return;
+        };
+        let self_cs = self.rust_type_to_cs(&self_ty);
+        let hash_witness = self.witness_call_type_cs(&witness::WitnessGoal::new(
+            hash.trait_(db).unwrap(),
+            vec![self_ty],
+        ));
+        out.wln(fcode!("public override bool Equals(object? obj) => obj is {self_cs} other && default({eq}).m_Eq(this, other);"));
+        out.wln(fcode!("public override int GetHashCode() => (int)crt_Indexmap.mod_Map.m_HashKey<{self_cs}, {hash_witness}>(this);"));
     }
 
     /// The C# operators and `CompareTo` of a class, which call the witnesses of the
@@ -420,6 +451,8 @@ impl<'db> CodeGenerator<'db> {
                 }
             } else if trait_name == Some("Ord") {
                 out.wln(fcode!("public int CompareTo({self_cs} other) => default({witness}).m_Cmp(this, other);"));
+            } else if self.is_core_hash_trait(trait_) {
+                self.emit_key_equality(out, impls, impl_);
             } else if self.is_core_display_trait(trait_) {
                 out.wln(fcode!("public override string ToString() => FmtHelper.Display<{self_cs}, {witness}>(this);"));
             } else {

@@ -60,13 +60,22 @@ public class DebugTest
 #endif
 
         var map = crt_Indexmap.mod_Map.s_IndexMap<string, int>.m_New();
+#if R2CS_DEFAULT_KEYS
+        map.m_Insert("x", 1);
+        map.m_Insert("y", 2);
+#else
         map.m_Insert<StrHash, StrEq>("x", 1);
         map.m_Insert<StrHash, StrEq>("y", 2);
+#endif
         Assert.Equal("{\"x\": 1, \"y\": 2}", Debug<crt_Indexmap.mod_Map.s_IndexMap<string, int>,
             crt_Indexmap.mod_Map.Impl_Core_Fmt_Debug_for_IndexMap_K_V<string, int, StrDebug, I32Debug>>(map));
 
         var set = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>.m_New();
+#if R2CS_DEFAULT_KEYS
+        set.m_Insert(3);
+#else
         set.m_Insert<U32Eq, U32Hash>(3);
+#endif
         Assert.Equal("{3}", Debug<crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<uint>,
             crt_Std.mod_Collections.mod_Hash.mod_Set.Impl_Core_Fmt_Debug_for_HashSet_T<uint, U32Debug>>(set));
 

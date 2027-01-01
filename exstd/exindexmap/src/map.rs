@@ -9,6 +9,7 @@ pub use self::iter::{IntoIter, IntoKeys, IntoValues, Iter, IterMut, Keys, Values
 pub use crate::inner::{OccupiedEntry, VacantEntry};
 
 /// A hash map that keeps the insertion order of the entries.
+#[cfg_attr(r2cs_default_keys, r2cs_default_key_equality)]
 pub struct IndexMap<K, V> {
     pub(crate) entries: Vec<Bucket<K, V>>,
     indices: RawIndex<K>,
@@ -413,6 +414,7 @@ impl Hasher for KeyHasher {
 
 /// Key -> the index in `entries`: a `Dictionary` of C# that hashes and compares the keys with the
 /// witnesses given to `init` (`new` has no bounds). It must be called before `insert`.
+#[cfg_attr(r2cs_default_keys, r2cs_default_key_equality)]
 struct RawIndex<K> {
     #[cfg(not(r2cs))]
     _f: core::marker::PhantomData<K>,
