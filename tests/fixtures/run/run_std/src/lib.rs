@@ -732,3 +732,18 @@ pub fn test_vec_deque() {
     let mut empty = std::collections::VecDeque::<String>::new();
     assert!(empty.pop_front().is_none() && empty.pop_back().is_none() && empty.is_empty());
 }
+
+// `.ok()?` of a function that throws returns `None`, also inside `Some(..)`
+#[cfg_attr(test, test)]
+pub fn test_ok_try() {
+    fn pair(a: &str, b: &str) -> Option<(u8, Option<u16>)> {
+        let first = a.parse::<u8>().ok()?;
+        let second = Some(b.parse::<u16>().ok()?);
+        Some((first, second))
+    }
+    assert!(pair("1", "2") == Some((1, Some(2))));
+    assert!(pair("x", "2").is_none());
+    assert!(pair("1", "x").is_none());
+    let closure = |a: &str| -> Option<u8> { Some(a.parse().ok()?) };
+    assert!(closure("3") == Some(3) && closure("") == None);
+}

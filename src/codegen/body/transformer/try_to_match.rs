@@ -31,10 +31,14 @@ impl MutatingEirVisitor for TryToMatch<'_, '_> {
             return ControlFlow::Continue(());
         };
         let returning = (def.async_ret_type(self.db)).unwrap_or_else(|| def.ret_ty(self.db));
-        f.accept_children_mut(&mut TryToMatchImpl {
+        let mut lowering = TryToMatchImpl {
             transformer: self,
             returning: vec![returning],
-        })
+        };
+        if let Some(body) = &mut f.as_mut().body {
+            lowering.unwrap_rewrapped(body.as_mut().tail_expr.as_mut());
+        }
+        f.accept_children_mut(&mut lowering)
     }
 }
 
@@ -42,27 +46,13 @@ impl<'db> MutatingEirVisitor for TryToMatchImpl<'_, 'db> {
     type Break = Infallible;
 
     fn visit_expr(&mut self, expr: &mut Expr) -> ControlFlow<Self::Break> {
-        // `Ok(e?)` (`Some(e?)`) is `e` when it has the type of the whole: the error is returned
-        // as it is (`Ok(__DeserializeWith { value: f(d)? })` of serde_derive, with the wrapper as
-        // its value)
-        if self.is_rewrapped_try(expr) {
-            replace_node!(
-                expr as Expr::CallExpr(call_expr) = {
-                    let arg = call_expr.into_inner().arg_list.into_inner().args.into_iter().next().unwrap();
-                    let arg = match arg {
-                        Expr::RecordExpr(record) => (record.into_inner().record_expr_field_list.into_inner().fields)
-                            .into_iter()
-                            .find(|field| field.field_name().is_some_and(|name| name.text() == "value"))
-                            .unwrap()
-                            .into_inner()
-                            .expr,
-                        arg => arg,
-                    };
-                    let Expr::TryExpr(try_expr) = arg else { unreachable!() };
-                    try_expr.into_inner().expr
-                }
-            );
-            return self.visit_expr(expr);
+        match expr {
+            Expr::ReturnExpr(return_expr) => self.unwrap_rewrapped(return_expr.as_mut().expr.as_mut()),
+            Expr::ClosureExpr(closure) => self.unwrap_rewrapped(Some(&mut closure.as_mut().body)),
+            Expr::BlockExpr(block) if matches!(block.modifier(), Some(BlockModifier::Async)) => {
+                self.unwrap_rewrapped(block.as_mut().tail_expr.as_mut())
+            }
+            _ => {}
         }
 
         let returning = self.returning_of(expr);
@@ -83,6 +73,54 @@ impl<'db> MutatingEirVisitor for TryToMatchImpl<'_, 'db> {
 }
 
 impl<'db> TryToMatchImpl<'_, 'db> {
+    /// `Ok(e?)` (`Some(e?)`) that is the returned value is `e` when it has the type of the whole:
+    /// the error is returned as it is (`Ok(__DeserializeWith { value: f(d)? })` of serde_derive,
+    /// with the wrapper as its value). Elsewhere the `?` returns where `e` would go on.
+    fn unwrap_rewrapped(&self, returned: Option<&mut Expr>) {
+        let Some(expr) = returned else { return };
+        if !self.is_rewrapped_try(expr) {
+            match expr {
+                Expr::BlockExpr(block) if block.modifier().is_none() => {
+                    self.unwrap_rewrapped(block.as_mut().tail_expr.as_mut())
+                }
+                Expr::IfExpr(if_expr) => self.unwrap_rewrapped_if(if_expr),
+                Expr::MatchExpr(match_expr) => {
+                    for arm in match_expr.as_mut().match_arm_list.as_mut().arms.as_mut() {
+                        self.unwrap_rewrapped(Some(&mut arm.as_mut().expr));
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        replace_node!(
+            expr as Expr::CallExpr(call_expr) = {
+                let arg = call_expr.into_inner().arg_list.into_inner().args.into_iter().next().unwrap();
+                let arg = match arg {
+                    Expr::RecordExpr(record) => (record.into_inner().record_expr_field_list.into_inner().fields)
+                        .into_iter()
+                        .find(|field| field.field_name().is_some_and(|name| name.text() == "value"))
+                        .unwrap()
+                        .into_inner()
+                        .expr,
+                    arg => arg,
+                };
+                let Expr::TryExpr(try_expr) = arg else { unreachable!() };
+                try_expr.into_inner().expr
+            }
+        );
+    }
+
+    fn unwrap_rewrapped_if(&self, if_expr: &mut IfExpr) {
+        let node = if_expr.as_mut();
+        self.unwrap_rewrapped(node.then_branch.as_mut().tail_expr.as_mut());
+        match &mut node.else_branch {
+            Some(ElseBranch::Block(block)) => self.unwrap_rewrapped(block.as_mut().tail_expr.as_mut()),
+            Some(ElseBranch::IfExpr(inner)) => self.unwrap_rewrapped_if(inner),
+            None => {}
+        }
+    }
+
     /// `Ok(e?)` or `Some(e?)`, where `e` has the type of the whole.
     fn is_rewrapped_try(&self, expr: &Expr) -> bool {
         let t = self.transformer;
@@ -142,6 +180,38 @@ impl<'db> TryToMatchImpl<'_, 'db> {
         }
     }
 
+    /// `f().ok()?` of a call that throws, which `Results` made `try { Some(f()) } catch (e) {
+    /// None }`: `try { f() } catch (e) { return None }`.
+    fn lower_try_of_ok(
+        &self,
+        b: &SyntheticBuilder<'_, 'db>,
+        inner: &Expr,
+        returned_none: Expr,
+        output: hir::Type<'db>,
+    ) -> Option<Expr> {
+        let t = self.transformer;
+        let is_variant = |path: &Expr, variant: Option<hir::EnumVariant>| {
+            let Expr::PathExpr(path) = path else { return false };
+            matches!(t.eir_sem.resolve_path(path.path()),
+                Some(hir::PathResolution::Def(hir::ModuleDef::EnumVariant(v))) if Some(v) == variant)
+        };
+        let Expr::TryCatchExpr(try_catch) = inner else { return None };
+        let handled = try_catch.handler().tail_expr()?;
+        let Expr::CallExpr(some) = try_catch.try_block().tail_expr()? else { return None };
+        if !is_variant(handled, t.lang_items.OptionNone())
+            || try_catch.handler().statements().next().is_some()
+            || !is_variant(some.expr(), t.lang_items.OptionSome())
+        {
+            return None;
+        }
+        let mut try_block = try_catch.try_block().clone();
+        let Some(Expr::CallExpr(some)) = try_block.as_mut().tail_expr.take() else { unreachable!() };
+        try_block.as_mut().tail_expr = some.into_inner().arg_list.into_inner().args.into_iter().next();
+        let error = t.eir_sem.synthetic(try_catch.error()).ty?;
+        let handler = b.block(vec![], Some(b.return_expr(Some(returned_none))));
+        Some(b.try_catch(try_block, error, try_catch.pat().clone(), handler, output))
+    }
+
     fn lower_try(&self, expr: &Expr) -> Option<Expr> {
         let t = self.transformer;
         let db = t.db;
@@ -195,6 +265,9 @@ impl<'db> TryToMatchImpl<'_, 'db> {
             } else if Some(adt) == lang.Option().map(Into::into) {
                 let none = lang.OptionNone()?;
                 let err_value = b.path_expr(variant(none), None, Some(returning.clone()));
+                if let Some(lowered) = self.lower_try_of_ok(&b, try_expr.expr(), err_value.clone(), output_ty.clone()) {
+                    return Some(lowered);
+                }
                 (lang.OptionSome()?, none, vec![], err_value)
             } else {
                 return None;
