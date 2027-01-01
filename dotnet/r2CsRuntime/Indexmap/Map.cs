@@ -40,12 +40,12 @@ public static partial class crt_Indexmap
             public partial s_RawIndex<P_K> m_Copy() =>
                 new(_table == null ? null : new Dictionary<P_K, int>(_table, _table.Comparer));
 
-            public partial crt_Core.mod_Option.s_Option<nuint> m_Find<P_Q>(P_Q key) =>
+            public partial crt_Core.mod_Option.s_Option<usize> m_Find<P_Q>(P_Q key) =>
                 _table != null && _table.TryGetValue((P_K)(object)key!, out var index)
-                    ? crt_Core.mod_Option.s_Option<nuint>.Some((nuint)index)
-                    : crt_Core.mod_Option.s_Option<nuint>.None;
+                    ? crt_Core.mod_Option.s_Option<usize>.Some((usize)index)
+                    : crt_Core.mod_Option.s_Option<usize>.None;
 
-            public partial void m_Insert(P_K key, nuint index) => _table![key] = (int)index;
+            public partial void m_Insert(P_K key, usize index) => _table![key] = (int)index;
             public partial void m_Erase(P_K key) => _table!.Remove(key);
             public partial void m_Clear() => _table?.Clear();
         }

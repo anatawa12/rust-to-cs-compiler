@@ -72,7 +72,7 @@ public static partial class StreamExt
     public static async RustTask<ValueTuple> m_TryForEachConcurrent<T, E, P_Limit, W_Limit_Into>(
         this crt_FuturesCore.mod_Stream.t_Stream<crt_Core.mod_Result.s_Result<T, E>> self,
         P_Limit l_limit_0, Func<T, RustTask<crt_Core.mod_Result.s_Result<ValueTuple, E>>> f)
-        where W_Limit_Into : struct, crt_Core.mod_Convert.t_Into<P_Limit, crt_Core.mod_Option.s_Option<nuint>>
+        where W_Limit_Into : struct, crt_Core.mod_Convert.t_Into<P_Limit, crt_Core.mod_Option.s_Option<usize>>
     {
         var limit = default(W_Limit_Into).m_Into(l_limit_0);
         var max = limit is { has: true, f_0: var l and not 0 } ? (ulong)l : ulong.MaxValue;
@@ -166,7 +166,7 @@ public static partial class crt_FuturesUtil
 
                 public void m_Push(P_Fut future) => _pushed.Add(future);
 
-                public nuint m_Len() => (nuint)(_set.Count + _pushed.Count);
+                public usize m_Len() => (usize)(_set.Count + _pushed.Count);
                 public bool m_IsEmpty() => m_Len() == 0;
 
                 public async RustTask<crt_Core.mod_Option.s_Option<P_T>> m_Next()

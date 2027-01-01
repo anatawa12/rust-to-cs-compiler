@@ -2,14 +2,6 @@
 #nullable enable
 namespace VrcGetVpm;
 
-internal static class NativeIntRange
-{
-    public static readonly nint NintMin = System.IntPtr.Size == 8 ? unchecked((nint)long.MinValue) : int.MinValue;
-    public static readonly nint NintMax = System.IntPtr.Size == 8 ? unchecked((nint)long.MaxValue) : int.MaxValue;
-    public static readonly nuint NuintMin = 0;
-    public static readonly nuint NuintMax = System.IntPtr.Size == 8 ? unchecked((nuint)ulong.MaxValue) : uint.MaxValue;
-}
-
 public static class SbyteArithExt
 {
     public static (sbyte, bool) m_OverflowingAdd(this sbyte a, sbyte b)
@@ -538,6 +530,73 @@ public static class UlongArithExt
     }
 }
 
+#if R2CS_INT_SIZES
+public static class UsizeArithExt
+{
+    public static (int, bool) m_OverflowingAddUsize(this int a, int b)
+    {
+        var r = (long)a + b;
+        return (unchecked((int)r) & int.MaxValue, r < 0 || r > int.MaxValue);
+    }
+    public static int m_WrappingAddUsize(this int a, int b) => a.m_OverflowingAddUsize(b).Item1;
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedAddUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingAddUsize(b);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
+    }
+    public static int m_SaturatingAddUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingAddUsize(b);
+        return o ? int.MaxValue : r;
+    }
+    public static (int, bool) m_OverflowingSubUsize(this int a, int b)
+    {
+        var r = (long)a - b;
+        return (unchecked((int)r) & int.MaxValue, r < 0 || r > int.MaxValue);
+    }
+    public static int m_WrappingSubUsize(this int a, int b) => a.m_OverflowingSubUsize(b).Item1;
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedSubUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingSubUsize(b);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
+    }
+    public static int m_SaturatingSubUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingSubUsize(b);
+        return o ? 0 : r;
+    }
+    public static (int, bool) m_OverflowingMulUsize(this int a, int b)
+    {
+        var r = (long)a * b;
+        return (unchecked((int)r) & int.MaxValue, r < 0 || r > int.MaxValue);
+    }
+    public static int m_WrappingMulUsize(this int a, int b) => a.m_OverflowingMulUsize(b).Item1;
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedMulUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingMulUsize(b);
+        return o ? crt_Core.mod_Option.s_Option<int>.None : crt_Core.mod_Option.s_Option<int>.Some(r);
+    }
+    public static int m_SaturatingMulUsize(this int a, int b)
+    {
+        var (r, o) = a.m_OverflowingMulUsize(b);
+        return o ? int.MaxValue : r;
+    }
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedNegUsize(this int a) => a == 0 ? crt_Core.mod_Option.s_Option<int>.Some(a) : crt_Core.mod_Option.s_Option<int>.None;
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedDivUsize(this int a, int b) => a.m_CheckedDiv(b);
+    public static crt_Core.mod_Option.s_Option<int> m_CheckedRemUsize(this int a, int b) => a.m_CheckedRem(b);
+    public static int m_WrappingNegUsize(this int a) => unchecked(-a) & int.MaxValue;
+    public static int m_WrappingDivUsize(this int a, int b) => a / b;
+    public static int m_WrappingRemUsize(this int a, int b) => a % b;
+}
+#else
+internal static class NativeIntRange
+{
+    public static readonly nint NintMin = System.IntPtr.Size == 8 ? unchecked((nint)long.MinValue) : int.MinValue;
+    public static readonly nint NintMax = System.IntPtr.Size == 8 ? unchecked((nint)long.MaxValue) : int.MaxValue;
+    public static readonly nuint NuintMin = 0;
+    public static readonly nuint NuintMax = System.IntPtr.Size == 8 ? unchecked((nuint)ulong.MaxValue) : uint.MaxValue;
+}
+
 public static class NintArithExt
 {
     public static (nint, bool) m_OverflowingAdd(this nint a, nint b)
@@ -684,3 +743,4 @@ public static class NuintArithExt
         public static nuint c_MAX => NativeIntRange.NuintMax;
     }
 }
+#endif

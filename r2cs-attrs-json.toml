@@ -76,7 +76,7 @@
 "value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_DeserializeOwned>(crt_R2csJson.s_Deserializer.m_OfValue({value}))"']
 "map::Map" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonObj"', 'r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
 "map::{impl Map<String, Value>}::new" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonObj()"']
-"map::{impl Map<String, Value>}::len" = ['r2cs_cs = "(nuint){self}.Count"']
+"map::{impl Map<String, Value>}::len" = ['r2cs_cs = "(usize){self}.Count"']
 "map::{impl Map<String, Value>}::is_empty" = ['r2cs_cs = "{self}.Count == 0"']
 "map::{impl Map<String, Value>}::contains_key" = ['r2cs_cs = "{self}.TryGet({key}!.ToString()!, out _)"']
 "map::{impl Map<String, Value>}::get" = ['r2cs_cs = "{self}.TryGet({key}!.ToString()!, out var r2cs_v) ? crt_Core.mod_Option.s_Option<object>.Some(r2cs_v) : crt_Core.mod_Option.s_Option<object>.None"']

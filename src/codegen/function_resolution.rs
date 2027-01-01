@@ -267,9 +267,18 @@ impl<'db> CodeGenerator<'db> {
                     {
                         generic_sources.insert(0, CsTypeParamSource::Type(element));
                     }
+                    // with `int_sizes`, `usize` is `int`, as `i32` is: the methods that differ
+                    // for the unsigned type have their own names (`Core/IntArith.cs`)
+                    let mut function_name = self.function_name(f);
+                    if self.int_sizes
+                        && self_ty.as_builtin().is_some_and(|b| b.name().as_str() == "usize")
+                        && differs_for_unsigned(f.name(db).as_str())
+                    {
+                        function_name.push_str("Usize");
+                    }
                     ResolvedFunction::Method {
                         trait_: None,
-                        function_name: self.function_name(f),
+                        function_name,
                         generic_sources,
                         generic_args: f_args,
                         explicit_generics: self.is_transpiled_here(f) || self.has_witness(f),
@@ -394,4 +403,11 @@ fn resolve_trait_impl<'db>(
     } else {
         None
     }
+}
+
+/// The inherent methods of the integers whose results differ between `usize` and the `int` it is
+/// in C# with `int_sizes`, for the values of `usize`.
+fn differs_for_unsigned(name: &str) -> bool {
+    ["saturating_", "checked_", "overflowing_", "wrapping_"].iter().any(|prefix| name.starts_with(prefix))
+        || matches!(name, "leading_zeros" | "is_power_of_two" | "next_power_of_two")
 }

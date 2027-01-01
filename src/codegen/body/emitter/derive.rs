@@ -219,6 +219,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let state = param_name(0);
                 // the discriminant is hashed as an `isize`, by `Hasher::write_isize` of the
                 // witness of `H: Hasher`
+                let isize_cs = if self.cg.int_sizes { "int" } else { "nint" };
                 let write_isize = |vi: usize| -> String {
                     let h = generic_types(&hir::GenericDef::from(base_method).params0(db)).next();
                     let hasher = h.and_then(|h| h.trait_bounds_with_args(db).into_iter().next());
@@ -229,9 +230,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                                 vec![generics[trait_arg_count].clone()],
                             );
                             let receiver = self.cg.witness_receiver_cs(&goal, "m_WriteIsize");
-                            format!("{receiver}.m_WriteIsize({state}, (nint){vi});")
+                            format!("{receiver}.m_WriteIsize({state}, ({isize_cs}){vi});")
                         }
-                        _ => format!("{state}.m_WriteIsize((nint){vi});"),
+                        _ => format!("{state}.m_WriteIsize(({isize_cs}){vi});"),
                     }
                 };
                 for (vi, v) in variants.iter().enumerate() {

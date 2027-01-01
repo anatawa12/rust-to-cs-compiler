@@ -2,9 +2,19 @@ using System.Collections.Generic;
 using VrcGetVpm;
 using s_ErrorKind = VrcGetVpm.crt_Core.mod_Io.mod_Error.s_ErrorKind;
 using IoResult = VrcGetVpm.crt_Core.mod_Result.s_Result<int, System.Exception>;
+// a using alias cannot name `usize`, another alias
+#if R2CS_INT_SIZES
+using OptUsize = VrcGetVpm.crt_Core.mod_Option.s_Option<int>;
+#else
 using OptUsize = VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>;
+#endif
 // `Into<Option<usize>>` of `Option<usize>`
+// a using alias cannot name `usize`, another alias
+#if R2CS_INT_SIZES
+using OptUsizeInto = VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_Into_U_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<int>, VrcGetVpm.crt_Core.mod_Option.s_Option<int>, VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_From_T_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<int>>>;
+#else
 using OptUsizeInto = VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_Into_U_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>, VrcGetVpm.crt_Core.mod_Convert.Impl_Core_Convert_From_T_for_T<VrcGetVpm.crt_Core.mod_Option.s_Option<nuint>>>;
+#endif
 using UnitResult = VrcGetVpm.crt_Core.mod_Result.s_Result<System.ValueTuple, System.Exception>;
 
 namespace r2CsRuntime.Tests;
@@ -47,7 +57,7 @@ public class FuturesTest
     private static string ThrownMessage<T>(Func<RustTask<T>> task) =>
         Assert.Throws<IoErrorException>(() => TestTasks.Run(task)).Message;
 
-    private static crt_Core.mod_Option.s_Option<nuint> NoLimit => crt_Core.mod_Option.s_Option<nuint>.None;
+    private static crt_Core.mod_Option.s_Option<usize> NoLimit => crt_Core.mod_Option.s_Option<usize>.None;
 
     private sealed class ListStream<T>(params T[] items) : crt_FuturesCore.mod_Stream.t_Stream<T>
     {
@@ -190,7 +200,7 @@ public class FuturesTest
         var done = new List<int>();
         var stream = new ListStream<IoResult>(Ok(1), Ok(2), Ok(3), Ok(4), Ok(5));
         TestTasks.Run(() => stream.m_TryForEachConcurrent<int, Exception, OptUsize, OptUsizeInto>(
-            crt_Core.mod_Option.s_Option<nuint>.Some((nuint)limit),
+            crt_Core.mod_Option.s_Option<usize>.Some((usize)limit),
             x => RustTask.New(async () =>
             {
                 maxRunning = Math.Max(maxRunning, ++running);

@@ -41,7 +41,7 @@ public static partial class crt_Alloc
             }
 
             public static partial s_Vec<P_T> m_New() => new s_Vec<P_T>(Array.Empty<P_T>());
-            public static s_Vec<P_T> m_WithCapacity(nuint len) => new(new P_T[len], 0);
+            public static s_Vec<P_T> m_WithCapacity(usize len) => new(new P_T[len], 0);
             
             public static s_Vec<P_T> m_FromIter(IEnumerator<P_T> iterator)
             {
@@ -50,7 +50,7 @@ public static partial class crt_Alloc
                 return result;
             }
 
-            public partial nuint m_Len() => (nuint)length;
+            public partial usize m_Len() => (usize)length;
             public partial Slice<P_T> m_AsSlice() => Slice<P_T>.Of(body, 0, length);
             public bool m_IsEmpty() => length == 0;
             //public static implicit operator Slice<T>(s_Vec<T> self) => self.m_AsSlice();
@@ -74,9 +74,9 @@ public static partial class crt_Alloc
                 body[length++] = value;
             }
 
-            public void m_Reserve(nuint count)
+            public void m_Reserve(usize count)
             {
-                if ((nuint)length + count > int.MaxValue) throw new PanicException("Size Exceeds");
+                if ((usize)length + count > int.MaxValue) throw new PanicException("Size Exceeds");
                 if (length + (int)count > body.Length)
                 {
                     var newLen = Math.Max(length + (int)count, body.Length == 0 ? 16 : body.Length * 2);
@@ -114,7 +114,7 @@ public static partial class crt_Alloc
                 }
             }
             
-            public P_T m_SwapRemove(nuint index)
+            public P_T m_SwapRemove(usize index)
             {
                 if (index >= m_Len()) throw new PanicException("Index out of range");
                 var result = body[index];
@@ -127,7 +127,7 @@ public static partial class crt_Alloc
             // elements are passed by value; mutation of value-type elements is not reflected
             public void m_RetainMut(Func<P_T, bool> cond) => m_Retain(cond);
 
-            public void m_Insert(nuint index, P_T element)
+            public void m_Insert(usize index, P_T element)
             {
                 if (index > m_Len()) throw new PanicException("insertion index should be <= len");
                 m_Reserve(1);
@@ -136,7 +136,7 @@ public static partial class crt_Alloc
                 length += 1;
             }
 
-            public P_T m_Remove(nuint index)
+            public P_T m_Remove(usize index)
             {
                 if (index >= m_Len()) throw new PanicException("Index out of range");
                 var result = body[index];
@@ -154,19 +154,19 @@ public static partial class crt_Alloc
 
             public void m_ExtendFromSlice<W_T_Clone>(Slice<P_T> body) where W_T_Clone : struct, crt_Core.mod_Clone.t_Clone<P_T>
             {
-                m_Reserve((nuint)body.Length);
+                m_Reserve((usize)body.Length);
                 foreach (var item in body) m_Push(default(W_T_Clone).m_Clone(item));
             }
 
             public void ExtendFromSlice(Slice<P_T> data)
             {
                 var (array, offset, len) = data.AsArrayWithOffsets();
-                m_Reserve((nuint)len);
+                m_Reserve((usize)len);
                 Array.Copy(array, offset, body, length, len);
                 length += len;
             }
 
-            public IEnumerator<P_T> m_ExtractIf(Range<nuint> range, Func<P_T, bool> pred) => new ExtractIf(this, range, pred);
+            public IEnumerator<P_T> m_ExtractIf(Range<usize> range, Func<P_T, bool> pred) => new ExtractIf(this, range, pred);
 
             class ExtractIf : IEnumerator<P_T>
             {
@@ -177,7 +177,7 @@ public static partial class crt_Alloc
                 private int _old_len;
                 private Func<P_T, bool> _pred;
 
-                public ExtractIf(s_Vec<P_T> vec, Range<nuint> range, Func<P_T, bool> pred)
+                public ExtractIf(s_Vec<P_T> vec, Range<usize> range, Func<P_T, bool> pred)
                 {
                     _vec = vec;
                     _del = 0;
@@ -227,7 +227,7 @@ public static partial class crt_Alloc
                 length = 0;
             }
 
-            public void m_Truncate(nuint len)
+            public void m_Truncate(usize len)
             {
                 if (len > m_Len()) throw new PanicException("Length out of range");
                 length = (int)len;
@@ -242,8 +242,8 @@ public static partial class crt_Alloc
             }
 
             // slice functions
-            public Slice<P_T> Index(Range<nuint> range) => m_AsSlice().Index(range);
-            public ref P_T Index(nuint index) => ref m_AsSlice().Index(index);
+            public Slice<P_T> Index(Range<usize> range) => m_AsSlice().Index(range);
+            public ref P_T Index(usize index) => ref m_AsSlice().Index(index);
         }
     }
 }

@@ -25,12 +25,16 @@ cargo build --release
 #   serde is transpiled generic over them, as the real one is (`--no-serde-json`).
 # - R2CS_CS_LISTS: slices and `Vec` are the lists of C#, which cannot take a part of themselves;
 #   with 0 they are the runtime's own (`--no-cs-lists`).
+# - R2CS_INT_SIZES: `usize` and `isize` are C#'s `int`; with 0, `nuint` and `nint` (`--no-int-sizes`).
 option_args=()
 [ "${R2CS_SERDE_JSON:-1}" = 1 ] || option_args+=(--no-serde-json)
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || option_args+=(--no-cs-lists)
+[ "${R2CS_INT_SIZES:-1}" = 1 ] || option_args+=(--no-int-sizes)
 # tells the C# build (dotnet/Directory.Build.targets)
 rm -f dotnet/r2CsRuntime/no-cs-lists.marker
 [ "${R2CS_CS_LISTS:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-cs-lists.marker
+rm -f dotnet/r2CsRuntime/no-int-sizes.marker
+[ "${R2CS_INT_SIZES:-1}" = 1 ] || : > dotnet/r2CsRuntime/no-int-sizes.marker
 
 # Transpiles a crate into $3. The transpiler exits with 1 when it reported unsupported constructs:
 # the output is still written (the C# build fails at them), and this script exits with 1 at the

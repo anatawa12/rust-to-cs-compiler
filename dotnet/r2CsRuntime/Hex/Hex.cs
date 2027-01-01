@@ -26,12 +26,12 @@ public static partial class crt_Hex
             throw new RustError<mod_Error.s_FromHexError>(mod_Error.s_FromHexError.v_InvalidStringLength.instance);
         for (var i = 0; i < l_out_0.Length; i++)
         {
-            var high = m_Val(data[2 * i], (nuint)(2 * i));
-            var low = m_Val(data[2 * i + 1], (nuint)(2 * i + 1));
+            var high = m_Val(data[2 * i], (usize)(2 * i));
+            var low = m_Val(data[2 * i + 1], (usize)(2 * i + 1));
 #if R2CS_CS_LISTS
             ((IList<byte>)l_out_0)[i] = (byte)(high << 4 | low);
 #else
-            l_out_0.Index((nuint)i) = (byte)(high << 4 | low);
+            l_out_0.Index((usize)i) = (byte)(high << 4 | low);
 #endif
         }
     }

@@ -935,7 +935,7 @@ pub mod cs_calls {
             self.text.push_str(s);
         }
 
-        #[cfg_attr(r2cs, r2cs_cs = "(nuint){self}.Length")]
+        #[cfg_attr(r2cs, r2cs_cs = "(usize){self}.Length")]
         pub fn len(&self) -> usize {
             self.text.len()
         }
@@ -1103,7 +1103,10 @@ pub mod const_literals {
     const MAX: u64 = u64::MAX;
     const NEG: i8 = -5;
     const SMALL: usize = 3 + 4;
+    // out of the range of `int`, which `usize` is with `int_sizes`
+    #[cfg(not(r2cs_int_sizes))]
     const BIG: usize = 1 << 40;
+        #[cfg(not(r2cs_int_sizes))]
     const NEG_SIZE: isize = -(1 << 40);
     const FLAG: bool = !false;
     const HALF: f32 = 0.5;
@@ -1119,7 +1122,9 @@ pub mod const_literals {
         assert!(MAX == 18446744073709551615);
         assert!(NEG + 5 == 0);
         assert!(SMALL == 7);
+                #[cfg(not(r2cs_int_sizes))]
         assert!(BIG == 1099511627776);
+                #[cfg(not(r2cs_int_sizes))]
         assert!(NEG_SIZE == -1099511627776);
         assert!(FLAG);
         assert!(HALF * 2.0 == 1.0);

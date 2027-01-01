@@ -10,3 +10,4 @@
 /vrc-get-ws/Cargo.lock
 /vrc-get-ws/target
 dotnet/r2CsRuntime/no-cs-lists.marker
+dotnet/r2CsRuntime/no-int-sizes.marker

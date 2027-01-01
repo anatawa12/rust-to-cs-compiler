@@ -18,6 +18,7 @@ fn load_workspace_from_cargo(
     env: &FxHashMap<String, Option<String>>,
     serde_json: bool,
     cs_lists: bool,
+    int_sizes: bool,
 ) -> (RootDatabase, Vfs, Vec<Crate>) {
     let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert(path.into())).unwrap();
 
@@ -36,6 +37,9 @@ fn load_workspace_from_cargo(
     }
     if cs_lists {
         cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_cs_lists")));
+    }
+    if int_sizes {
+        cfgs.push(CfgAtom::Flag(Symbol::intern("r2cs_int_sizes")));
     }
     cargo_config.cfg_overrides.global = CfgDiff::new(cfgs, vec![]);
     let mut ws = ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).unwrap();
@@ -102,6 +106,9 @@ struct Args {
     /// (`r2cs-attrs-lists.toml` of this repository is read too, and `cfg(r2cs_cs_lists)` is set;
     /// see CLAUDE.md). On unless `--no-cs-lists`.
     cs_lists: bool,
+    /// `usize` and `isize` are C#'s `int`, as the lengths of C# are, and not `nuint` / `nint`
+    /// (`cfg(r2cs_int_sizes)` is set). On unless `--no-int-sizes`.
+    int_sizes: bool,
 }
 
 fn parse_args() -> Result<Args, lexopt::Error> {
@@ -113,6 +120,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
     let mut attrs = vec![];
     let mut serde_json = true;
     let mut cs_lists = true;
+    let mut int_sizes = true;
 
     let mut parser = lexopt::Parser::from_env();
     while let Some(arg) = parser.next()? {
@@ -135,6 +143,9 @@ fn parse_args() -> Result<Args, lexopt::Error> {
             Long("no-cs-lists") => {
                 cs_lists = false;
             }
+            Long("no-int-sizes") => {
+                int_sizes = false;
+            }
             Long("help") => {
                 println!(
                     "Usage: {} --manifest-path=MANIFEST-PATH",
@@ -153,6 +164,7 @@ fn parse_args() -> Result<Args, lexopt::Error> {
         attrs,
         serde_json,
         cs_lists,
+        int_sizes,
     })
 }
 
@@ -185,6 +197,7 @@ fn main() {
         &FxHashMap::default(),
         args.serde_json,
         args.cs_lists,
+        args.int_sizes,
     );
     let db: &dyn HirDatabase = &db;
 
@@ -241,6 +254,7 @@ fn main() {
 
             let mut generator = codegen::CodeGenerator::new(db, &vfs, krate);
             generator.cs_lists = args.cs_lists;
+            generator.int_sizes = args.int_sizes;
             generator.emit_crate(krate, &mut code);
         }
     });

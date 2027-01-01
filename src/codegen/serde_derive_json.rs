@@ -533,7 +533,8 @@ impl<'db> CodeGenerator<'db> {
                 out.wln("");
                 out.open_brace();
                 out.wln(format!(
-                    "var l_elements = {deserializer}.m_Elements((nuint){});",
+                    "var l_elements = {deserializer}.m_Elements(({}){});",
+                    if self.int_sizes { "int" } else { "nuint" },
                     fields.len()
                 ));
                 let mut args = Vec::new();

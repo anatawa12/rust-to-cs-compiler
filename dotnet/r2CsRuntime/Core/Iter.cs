@@ -42,12 +42,12 @@ public static class IteratorExt
             ? slice.NextBack()
             : throw new NotSupportedException($"next_back of {self.GetType()}");
 
-        public nuint m_Len() => self is SliceIter<T> slice
+        public usize m_Len() => self is SliceIter<T> slice
             ? slice.Len
             : throw new NotSupportedException($"len of {self.GetType()}");
 
-        public (nuint, crt_Core.mod_Option.s_Option<nuint>) m_SizeHint() =>
-            (0, crt_Core.mod_Option.s_Option<nuint>.None);
+        public (usize, crt_Core.mod_Option.s_Option<usize>) m_SizeHint() =>
+            (0, crt_Core.mod_Option.s_Option<usize>.None);
 
         public crt_Core.mod_Option.s_Option<T> m_Next() => self.MoveNext()
             ? crt_Core.mod_Option.s_Option<T>.Some(self.Current)
@@ -57,26 +57,26 @@ public static class IteratorExt
         // and loops that consume it
         public IEnumerator<T> m_ByRef() => IterHelper.Borrowed(self);
 
-        public nuint m_Count()
+        public usize m_Count()
         {
-            nuint count = 0;
+            usize count = 0;
             while (self.MoveNext()) count++;
             return count;
         }
 
         // adapters
 
-        public IEnumerator<T> m_Skip(nuint n)
+        public IEnumerator<T> m_Skip(usize n)
         {
             using var inner = self;
-            for (nuint i = 0; i < n; i++)
+            for (usize i = 0; i < n; i++)
                 if (!inner.MoveNext())
                     yield break;
             while (inner.MoveNext()) yield return inner.Current;
         }
 
         // the first item, then every `step`-th one
-        public IEnumerator<T> m_StepBy(nuint step)
+        public IEnumerator<T> m_StepBy(usize step)
         {
             if (step == 0) throw new PanicException("assertion failed: step != 0");
             using var inner = self;
@@ -84,7 +84,7 @@ public static class IteratorExt
             yield return inner.Current;
             while (true)
             {
-                for (nuint i = 0; i < step; i++)
+                for (usize i = 0; i < step; i++)
                     if (!inner.MoveNext())
                         yield break;
                 yield return inner.Current;
@@ -100,10 +100,10 @@ public static class IteratorExt
         }
 
         // takes no more than `n` from the iterator, as the rest may be used by `by_ref`
-        public IEnumerator<T> m_Take(nuint n)
+        public IEnumerator<T> m_Take(usize n)
         {
             using var inner = self;
-            for (nuint i = 0; i < n && inner.MoveNext(); i++)
+            for (usize i = 0; i < n && inner.MoveNext(); i++)
                 yield return inner.Current;
         }
 
@@ -169,8 +169,8 @@ public static class IteratorExt
             while (inner.MoveNext()) yield return inner.Current;
         }
 
-        public IEnumerator<(nuint, T)> m_Enumerate() =>
-            Enumerable.Select(new Once<T>(self), (x, index) => ((nuint)index, x)).GetEnumerator();
+        public IEnumerator<(usize, T)> m_Enumerate() =>
+            Enumerable.Select(new Once<T>(self), (x, index) => ((usize)index, x)).GetEnumerator();
 
         public crt_Core.mod_Option.s_Option<R> m_FindMap<R>(Func<T, crt_Core.mod_Option.s_Option<R>> f)
         {
@@ -221,16 +221,16 @@ public static class IteratorExt
             return crt_Core.mod_Option.s_Option<T>.None;
         }
 
-        public crt_Core.mod_Option.s_Option<nuint> m_Position(Func<T, bool> predicate)
+        public crt_Core.mod_Option.s_Option<usize> m_Position(Func<T, bool> predicate)
         {
-            nuint index = 0;
+            usize index = 0;
             while (self.MoveNext())
             {
                 if (predicate(self.Current))
-                    return crt_Core.mod_Option.s_Option<nuint>.Some(index);
+                    return crt_Core.mod_Option.s_Option<usize>.Some(index);
                 index++;
             }
-            return crt_Core.mod_Option.s_Option<nuint>.None;
+            return crt_Core.mod_Option.s_Option<usize>.None;
         }
 
         public bool m_Any(Func<T, bool> predicate)
@@ -390,22 +390,24 @@ public static class IteratorSumExt
         }
     }
 
-    extension(IEnumerator<nint> self)
+#if !R2CS_INT_SIZES
+    extension(IEnumerator<isize> self)
     {
-        public nint m_Sum()
+        public isize m_Sum()
         {
-            nint result = 0;
+            isize result = 0;
             while (self.MoveNext()) result = result + self.Current;
             return result;
         }
 
-        public nint m_Product()
+        public isize m_Product()
         {
-            nint result = 1;
+            isize result = 1;
             while (self.MoveNext()) result = result * self.Current;
             return result;
         }
     }
+#endif
 
     extension(IEnumerator<byte> self)
     {
@@ -475,22 +477,24 @@ public static class IteratorSumExt
         }
     }
 
-    extension(IEnumerator<nuint> self)
+#if !R2CS_INT_SIZES
+    extension(IEnumerator<usize> self)
     {
-        public nuint m_Sum()
+        public usize m_Sum()
         {
-            nuint result = 0;
+            usize result = 0;
             while (self.MoveNext()) result = result + self.Current;
             return result;
         }
 
-        public nuint m_Product()
+        public usize m_Product()
         {
-            nuint result = 1;
+            usize result = 1;
             while (self.MoveNext()) result = result * self.Current;
             return result;
         }
     }
+#endif
 
     extension(IEnumerator<float> self)
     {
@@ -552,7 +556,7 @@ public sealed class SliceIter<T> : IEnumerator<T>
         _back = offset + length;
     }
 
-    public nuint Len => (nuint)(_back - _front);
+    public usize Len => (usize)(_back - _front);
 
     public bool MoveNext()
     {

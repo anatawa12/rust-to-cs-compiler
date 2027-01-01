@@ -14,7 +14,7 @@ public static partial class crt_SerdeJson
             // or (if forbidden) control character, from the one after the current
             public partial void m_SkipToEscape(bool forbidControlCharacters)
             {
-                var length = (nuint)f_slice.Length;
+                var length = (usize)f_slice.Length;
                 if (f_index == length || IsEscape(f_slice[(int)f_index], forbidControlCharacters))
                     return;
                 f_index += 1;

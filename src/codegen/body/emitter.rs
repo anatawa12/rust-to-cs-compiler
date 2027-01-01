@@ -2040,8 +2040,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                         ">(",
                         val,
                         ", ",
+                        // the lengths out of the range of `int` of the impls for arrays (`hex`)
+                        if self.cg.int_sizes { "unchecked(" } else { "(" },
                         len,
-                        ")"
+                        "))"
                     ),
                     None => self.unsupported(
                         "r2cs_unsupported_array_repeat",

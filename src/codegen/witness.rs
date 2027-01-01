@@ -787,7 +787,7 @@ impl<'db> CodeGenerator<'db> {
     }
 
     /// The one witness of the comparison traits of the types that are `IComparable<T>` in C#
-    /// with the order of Rust (integers but the 128 bit and pointer sized ones, `bool` and `char`), and the references
+    /// with the order of Rust (integers but the 128 bit ones, and without `int_sizes` the pointer sized ones, `bool` and `char`), and the references
     /// to them, which are the values. Not the floats, which are not `Ord`.
     fn comparable_witness_cs(&self, trait_: hir::Trait, args: &[hir::Type<'db>]) -> Option<String> {
         self.core_cmp_trait_name(trait_)?;
@@ -803,8 +803,9 @@ impl<'db> CodeGenerator<'db> {
         let self_ty = values.first()?;
         let builtin = self_ty.as_builtin()?;
         if !(builtin.is_int() || builtin.is_uint() || builtin.is_bool() || builtin.is_char())
+            || matches!(builtin.name().as_str(), "i128" | "u128")
             // `nint` and `nuint` are not `IComparable` in netstandard2.0
-            || matches!(builtin.name().as_str(), "i128" | "u128" | "isize" | "usize")
+            || !self.int_sizes && matches!(builtin.name().as_str(), "isize" | "usize")
             || values.iter().any(|arg| arg != self_ty)
         {
             return None;

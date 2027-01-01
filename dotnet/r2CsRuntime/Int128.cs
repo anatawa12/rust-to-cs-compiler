@@ -33,12 +33,16 @@ public readonly struct I128 : System.IEquatable<I128>
     public static explicit operator I128(short v) => new(v);
     public static explicit operator I128(int v) => new(v);
     public static explicit operator I128(long v) => new(v);
-    public static explicit operator I128(nint v) => new((long)v);
+#if !R2CS_INT_SIZES
+    public static explicit operator I128(isize v) => new((long)v);
+#endif
     public static explicit operator I128(byte v) => new(v);
     public static explicit operator I128(ushort v) => new(v);
     public static explicit operator I128(uint v) => new(v);
     public static explicit operator I128(ulong v) => new(v);
-    public static explicit operator I128(nuint v) => new((ulong)v);
+#if !R2CS_INT_SIZES
+    public static explicit operator I128(usize v) => new((ulong)v);
+#endif
     public static explicit operator I128(U128 v) => new(v.Value);
 
     private ulong Low => (ulong)(Value & ulong.MaxValue);
@@ -46,12 +50,16 @@ public readonly struct I128 : System.IEquatable<I128>
     public static explicit operator short(I128 v) => unchecked((short)v.Low);
     public static explicit operator int(I128 v) => unchecked((int)v.Low);
     public static explicit operator long(I128 v) => unchecked((long)v.Low);
-    public static explicit operator nint(I128 v) => unchecked((nint)(long)v.Low);
+#if !R2CS_INT_SIZES
+    public static explicit operator isize(I128 v) => unchecked((isize)(long)v.Low);
+#endif
     public static explicit operator byte(I128 v) => unchecked((byte)v.Low);
     public static explicit operator ushort(I128 v) => unchecked((ushort)v.Low);
     public static explicit operator uint(I128 v) => unchecked((uint)v.Low);
     public static explicit operator ulong(I128 v) => v.Low;
-    public static explicit operator nuint(I128 v) => unchecked((nuint)v.Low);
+#if !R2CS_INT_SIZES
+    public static explicit operator usize(I128 v) => unchecked((usize)v.Low);
+#endif
     public static explicit operator double(I128 v) => (double)v.Value;
     public static explicit operator float(I128 v) => (float)v.Value;
 
@@ -79,12 +87,16 @@ public readonly struct U128 : System.IEquatable<U128>
     public static explicit operator U128(short v) => new(v);
     public static explicit operator U128(int v) => new(v);
     public static explicit operator U128(long v) => new(v);
-    public static explicit operator U128(nint v) => new((long)v);
+#if !R2CS_INT_SIZES
+    public static explicit operator U128(isize v) => new((long)v);
+#endif
     public static explicit operator U128(byte v) => new(v);
     public static explicit operator U128(ushort v) => new(v);
     public static explicit operator U128(uint v) => new(v);
     public static explicit operator U128(ulong v) => new(v);
-    public static explicit operator U128(nuint v) => new((ulong)v);
+#if !R2CS_INT_SIZES
+    public static explicit operator U128(usize v) => new((ulong)v);
+#endif
     public static explicit operator U128(I128 v) => new(v.Value);
 
     private ulong Low => (ulong)(Value & ulong.MaxValue);
@@ -92,12 +104,16 @@ public readonly struct U128 : System.IEquatable<U128>
     public static explicit operator short(U128 v) => unchecked((short)v.Low);
     public static explicit operator int(U128 v) => unchecked((int)v.Low);
     public static explicit operator long(U128 v) => unchecked((long)v.Low);
-    public static explicit operator nint(U128 v) => unchecked((nint)(long)v.Low);
+#if !R2CS_INT_SIZES
+    public static explicit operator isize(U128 v) => unchecked((isize)(long)v.Low);
+#endif
     public static explicit operator byte(U128 v) => unchecked((byte)v.Low);
     public static explicit operator ushort(U128 v) => unchecked((ushort)v.Low);
     public static explicit operator uint(U128 v) => unchecked((uint)v.Low);
     public static explicit operator ulong(U128 v) => v.Low;
-    public static explicit operator nuint(U128 v) => unchecked((nuint)v.Low);
+#if !R2CS_INT_SIZES
+    public static explicit operator usize(U128 v) => unchecked((usize)v.Low);
+#endif
     public static explicit operator double(U128 v) => (double)v.Value;
     public static explicit operator float(U128 v) => (float)v.Value;
 

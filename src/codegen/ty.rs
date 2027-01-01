@@ -352,12 +352,14 @@ impl<'db> CodeGenerator<'db> {
             "i64" => "long",
             // no Int128 in netstandard2.0. i128 is only in signatures (serde), not computed.
             "i128" => "r2CsRuntime.I128",
+            "isize" if self.int_sizes => "int",
             "isize" => "nint",
             "u8" => "byte",
             "u16" => "ushort",
             "u32" => "uint",
             "u64" => "ulong",
             "u128" => "r2CsRuntime.U128",
+            "usize" if self.int_sizes => "int",
             "usize" => "nuint",
             "f16" => "global::System.Half",
             "f32" => "float",
@@ -984,6 +986,14 @@ impl<'db> CodeGenerator<'db> {
 
     pub fn const_path_cs(&self, const_: hir::Const) -> String {
         match const_.container(self.db) {
+            // `int.c_MIN` is the one of `i32`
+            ItemContainer::Impl(i)
+                if self.int_sizes
+                    && i.self_ty(self.db).as_builtin().is_some_and(|b| b.name().as_str() == "usize")
+                    && const_.name(self.db).is_some_and(|n| n.as_str() == "MIN") =>
+            {
+                "0".into()
+            }
             ItemContainer::Impl(i) => {
                 let mut path = self.rust_type_to_cs(&i.self_ty(self.db));
                 path.push('.');

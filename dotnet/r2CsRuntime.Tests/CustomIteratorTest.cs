@@ -60,7 +60,7 @@ public class SliceSplitnTest
     [InlineData("abc", 2, new[] { "abc" })]
     [InlineData("a/", 2, new[] { "a", "" })]
     public void Splitn(string input, int n, string[] expected) =>
-        Assert.Equal(expected, Pieces(Bytes(input).m_Splitn((nuint)n, b => b == '/')));
+        Assert.Equal(expected, Pieces(Bytes(input).m_Splitn((usize)n, b => b == '/')));
 
     [Theory]
     [InlineData("a/b/c", 2, new[] { "c", "a/b" })]
@@ -69,6 +69,6 @@ public class SliceSplitnTest
     [InlineData("abc", 2, new[] { "abc" })]
     [InlineData("/a", 2, new[] { "a", "" })]
     public void Rsplitn(string input, int n, string[] expected) =>
-        Assert.Equal(expected, Pieces(Bytes(input).m_Rsplitn((nuint)n, b => b == '/')));
+        Assert.Equal(expected, Pieces(Bytes(input).m_Rsplitn((usize)n, b => b == '/')));
 }
 #endif

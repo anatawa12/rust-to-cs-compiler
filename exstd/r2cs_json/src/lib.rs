@@ -84,7 +84,7 @@ impl Items {
         Value::Array(self.0)
     }
 
-    #[cfg_attr(r2cs, r2cs_cs = "(nuint){self}.Count")]
+    #[cfg_attr(r2cs, r2cs_cs = "(usize){self}.Count")]
     fn len(&self) -> usize {
         self.0.len()
     }

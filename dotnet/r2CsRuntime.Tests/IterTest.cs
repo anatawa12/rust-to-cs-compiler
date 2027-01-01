@@ -50,7 +50,7 @@ public class IterTest
         Assert.Equal(3, iter.m_Find(x => x == 3).m_Unwrap());
         Assert.Equal(4, iter.m_Next().m_Unwrap());
         Assert.True(iter.m_Any(x => x == 6));
-        Assert.Equal(0u, iter.m_Position(x => x == 7).m_Unwrap());
+        Assert.Equal((usize)0, iter.m_Position(x => x == 7).m_Unwrap());
         Assert.False(iter.m_All(x => x < 9));
         Assert.False(iter.m_Next().has);
     }
@@ -108,16 +108,16 @@ public class IterTest
     [Fact]
     public void Itertools()
     {
-        var groups = new List<string> { "aa", "b", "cc" }.m_Iter().m_IntoGroupMapBy<string, nuint, string, UsizeHash, UsizeEq>(x => (nuint)x.Length);
+        var groups = new List<string> { "aa", "b", "cc" }.m_Iter().m_IntoGroupMapBy<string, usize, string, UsizeHash, UsizeEq>(x => (usize)x.Length);
 #if R2CS_CS_LISTS
-        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
+        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<usize, usize, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<usize>, UsizeEq, UsizeHash>).m_Index(groups, (usize)2).m_Len());
 #else
-        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)2).m_Len());
+        Assert.Equal(2u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<usize, usize, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<usize>, UsizeEq, UsizeHash>).m_Index(groups, (usize)2).m_Len());
 #endif
 #if R2CS_CS_LISTS
-        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
+        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<usize, usize, List<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<usize>, UsizeEq, UsizeHash>).m_Index(groups, (usize)1).m_Len());
 #else
-        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<nuint, nuint, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<nuint>, UsizeEq, UsizeHash>).m_Index(groups, (nuint)1).m_Len());
+        Assert.Equal(1u, (uint)default(crt_Std.mod_Collections.mod_Hash.mod_Map.Impl_Core_Ops_Index_Index_Ref_Q_for_HashMap_K_V<usize, usize, crt_Alloc.mod_Vec.s_Vec<string>, UsizeEq, UsizeHash, crt_Core.mod_Borrow.Impl_Core_Borrow_Borrow_T_for_T<usize>, UsizeEq, UsizeHash>).m_Index(groups, (usize)1).m_Len());
 #endif
 
         var mapped = ToList(new List<Res.s_Result<int, string>> { Ok(1), Err<int>("e") }.m_Iter().m_MapOk(x => x + 1));

@@ -17,6 +17,11 @@ public static class FloatCast
     public static uint ToU32(double v) => double.IsNaN(v) ? 0u : v >= 4294967296.0 ? uint.MaxValue : v <= 0.0 ? 0u : (uint)v;
     public static long ToI64(double v) => double.IsNaN(v) ? 0L : v >= 9223372036854775808.0 ? long.MaxValue : v <= -9223372036854775808.0 ? long.MinValue : (long)v;
     public static ulong ToU64(double v) => double.IsNaN(v) ? 0UL : v >= 18446744073709551616.0 ? ulong.MaxValue : v <= 0.0 ? 0UL : (ulong)v;
-    public static nint ToIsize(double v) => IntPtr.Size == 8 ? (nint)ToI64(v) : ToI32(v);
-    public static nuint ToUsize(double v) => IntPtr.Size == 8 ? (nuint)ToU64(v) : ToU32(v);
+#if R2CS_INT_SIZES
+    public static isize ToIsize(double v) => ToI32(v);
+    public static usize ToUsize(double v) => v <= 0.0 ? 0 : ToI32(v);
+#else
+    public static isize ToIsize(double v) => IntPtr.Size == 8 ? (isize)ToI64(v) : ToI32(v);
+    public static usize ToUsize(double v) => IntPtr.Size == 8 ? (usize)ToU64(v) : ToU32(v);
+#endif
 }

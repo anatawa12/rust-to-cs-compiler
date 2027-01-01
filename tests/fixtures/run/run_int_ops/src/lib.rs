@@ -12,6 +12,9 @@ pub fn test_wrapping() {
     assert!(i32::MIN.wrapping_div(-1) == i32::MIN);
     assert!(i32::MIN.wrapping_rem(-1) == 0);
     assert!(0usize.wrapping_sub(1) == usize::MAX);
+    assert!(0usize.saturating_sub(1) == 0);
+    assert!(0usize.checked_sub(1) == None);
+    assert!(usize::MIN == 0 && usize::MAX > 0);
     assert!(isize::MAX.wrapping_add(1) == isize::MIN);
 }
 

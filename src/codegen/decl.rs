@@ -1318,7 +1318,7 @@ impl<'db> CodeGenerator<'db> {
             ("i8" | "i16" | "i32" | "i64", ConstValueKind::Int(v)) => v.to_string(),
             ("isize", ConstValueKind::Int(v)) if i32::try_from(v).is_ok() => v.to_string(),
             ("u8" | "u16" | "u32" | "u64", ConstValueKind::Uint(v)) => v.to_string(),
-            ("usize", ConstValueKind::Uint(v)) if u32::try_from(v).is_ok() => v.to_string(),
+            ("usize", ConstValueKind::Uint(v)) if u32::try_from(v).is_ok_and(|v| !self.int_sizes || i32::try_from(v).is_ok()) => v.to_string(),
             ("f32", ConstValueKind::F32(v)) if v.is_finite() => format!("{v:?}f"),
             ("f64", ConstValueKind::F64(v)) if v.is_finite() => format!("{v:?}"),
             _ => return None,

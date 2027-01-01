@@ -105,7 +105,7 @@ public class IoTest
         var buf = new crt_Alloc.mod_Vec.s_Vec<byte>("ab"u8.ToArray());
 #endif
         var read = TestTasks.Run(() => ((crt_FuturesIo.mod_IfStd.t_AsyncRead)new ChunkedStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
-        Assert.Equal(5u, read);
+        Assert.Equal((usize)5, read);
         Assert.Equal("abcdefg"u8.ToArray(), buf.m_AsSlice().ToArray());
     }
 
@@ -117,7 +117,7 @@ public class IoTest
         IReadOnlyList<byte> data = "23456789"u8.ToArray();
 #else
         // a part of a slice
-        var data = ((Slice<byte>)"0123456789"u8.ToArray()).Index(Range<nuint>.NewRangeFrom(2));
+        var data = ((Slice<byte>)"0123456789"u8.ToArray()).Index(Range<usize>.NewRangeFrom(2));
 #endif
         TestTasks.Run(async () =>
         {
@@ -154,7 +154,7 @@ public class IoTest
 #endif
         var threads = TestTasks.Run(async () =>
         {
-            Assert.Equal(5u, await new NetworkBody(new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
+            Assert.Equal((usize)5, await new NetworkBody(new NetworkStream("cdefg"u8.ToArray())).m_ReadToEnd(buf));
             var seen = Environment.CurrentManagedThreadId;
             var content = new byte[20000];
             new Random(1).NextBytes(content);

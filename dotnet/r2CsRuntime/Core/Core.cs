@@ -141,7 +141,7 @@ public static partial class crt_Core
         // TODO: the size of a reference for every type (`Unsafe.SizeOf` is not in the Unity profile):
         // only used as a hint for now (serde's `size_hint::cautious` caps the capacity it
         // preallocates by it), and never 0 as for a Rust zero-sized type
-        public static nuint m_SizeOf<T>() => (nuint)System.IntPtr.Size;
+        public static usize m_SizeOf<T>() => (usize)System.IntPtr.Size;
 
         public static T m_Replace<T>(ref T dest, T src)
         {
@@ -175,14 +175,14 @@ public static class ArrayExt
 #endif
         // `a[i]` of an array: a place, as of a slice
 #if R2CS_CS_LISTS
-        public ref T Index(nuint index) => ref self[(int)index];
+        public ref T Index(usize index) => ref self[(int)index];
 #else
-        public ref T Index(nuint index) => ref ((Slice<T>)self).Index(index);
+        public ref T Index(usize index) => ref ((Slice<T>)self).Index(index);
 #endif
 #if R2CS_CS_LISTS
-        public IReadOnlyList<T> Index(Range<nuint> range) => ((IReadOnlyList<T>)self).Index(range);
+        public IReadOnlyList<T> Index(Range<usize> range) => ((IReadOnlyList<T>)self).Index(range);
 #else
-        public Slice<T> Index(Range<nuint> range) => ((Slice<T>)self).Index(range);
+        public Slice<T> Index(Range<usize> range) => ((Slice<T>)self).Index(range);
 #endif
     }
 }

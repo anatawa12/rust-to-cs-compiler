@@ -65,6 +65,8 @@ pub struct CodeGenerator<'db> {
     lang_items: &'db LangItems,
     /// `--cs-lists` (see `subslices`)
     pub cs_lists: bool,
+    /// `usize` and `isize` are `int` (`--no-int-sizes` for `nuint` and `nint`)
+    pub int_sizes: bool,
     trait_first_traits: Vec<hir::Trait>,
     /// Traits with `r2cs_disposable`: their interfaces extend `IDisposable`.
     disposable_traits: Vec<hir::Trait>,
@@ -188,6 +190,7 @@ impl<'db> CodeGenerator<'db> {
             eir_sem: EirSemantics::new(db, vfs, LangItems::new(db, krate), krate),
             lang_items,
             cs_lists: false,
+            int_sizes: false,
             trait_first_traits,
             disposable_traits,
 

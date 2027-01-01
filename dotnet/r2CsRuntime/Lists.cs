@@ -12,29 +12,29 @@ public static class ListExtensions
     {
         public int Length => self.Count;
         public bool m_IsEmpty() => self.Count == 0;
-        public nuint m_Len() => (nuint)self.Count;
+        public usize m_Len() => (usize)self.Count;
         public IReadOnlyList<T> m_Deref() => self;
         public IReadOnlyList<T> m_AsSlice() => self;
 
         public (T[] array, int offset, int len) AsArrayWithOffsets() => (self as T[] ?? self.ToArray(), 0, self.Count);
 
         // `a[..]`: the only range (see the transpiler)
-        public IReadOnlyList<T> Index(Range<nuint> range)
+        public IReadOnlyList<T> Index(Range<usize> range)
         {
-            var (start, end) = range.GetIndexRage((nuint)self.Count);
-            if (start != 0 || end != (nuint)self.Count) throw new NotSupportedException("a part of a slice");
+            var (start, end) = range.GetIndexRage((usize)self.Count);
+            if (start != 0 || end != (usize)self.Count) throw new NotSupportedException("a part of a slice");
             return self;
         }
 
-        public crt_Core.mod_Option.s_Option<T> m_Get(nuint index) =>
-            index < (nuint)self.Count
+        public crt_Core.mod_Option.s_Option<T> m_Get(usize index) =>
+            index < (usize)self.Count
                 ? crt_Core.mod_Option.s_Option<T>.Some(self[(int)index])
                 : crt_Core.mod_Option.s_Option<T>.None;
 
-        public crt_Core.mod_Option.s_Option<T> m_GetMut(nuint index) => self.m_Get(index);
+        public crt_Core.mod_Option.s_Option<T> m_GetMut(usize index) => self.m_Get(index);
         public crt_Core.mod_Option.s_Option<T> m_First() => self.m_Get(0);
         public crt_Core.mod_Option.s_Option<T> m_Last() =>
-            self.Count == 0 ? crt_Core.mod_Option.s_Option<T>.None : self.m_Get((nuint)(self.Count - 1));
+            self.Count == 0 ? crt_Core.mod_Option.s_Option<T>.None : self.m_Get((usize)(self.Count - 1));
 
         // the slices that are written to are arrays or `Vec`s
         public void m_Reverse()

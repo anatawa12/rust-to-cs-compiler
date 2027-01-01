@@ -9,7 +9,12 @@ global using I32Eq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<int, VrcGetVpm.crt_Core.mod
 global using I32PartialEq = VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_i32;
 global using I32Ord = VrcGetVpm.crt_Core.mod_Cmp.w_Ord<int, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Ord_for_i32, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Eq_for_i32, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_i32, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialOrd_for_i32>;
 global using I32PartialOrd = VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialOrd_for_i32;
+// a using alias cannot name `usize`, another alias
+#if R2CS_INT_SIZES
+global using UsizeEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<int, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Eq_for_usize, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_usize>;
+#else
 global using UsizeEq = VrcGetVpm.crt_Core.mod_Cmp.w_Eq<nuint, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_Eq_for_usize, VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_usize>;
+#endif
 global using UsizePartialEq = VrcGetVpm.crt_Core.mod_Cmp.mod_Impls.Impl_Core_Cmp_PartialEq_for_usize;
 global using StrHash = VrcGetVpm.crt_Core.mod_Hash.mod_Impls.Impl_Core_Hash_Hash_for_str;
 global using StringHash = VrcGetVpm.crt_Alloc.mod_String.Impl_Core_Hash_Hash_for_String;

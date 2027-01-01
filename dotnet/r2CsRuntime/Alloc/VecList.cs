@@ -9,7 +9,7 @@ public static class VecExtensions
     extension<T>(List<T> self)
     {
         public static List<T> m_New() => new();
-        public static List<T> m_WithCapacity(nuint capacity) => new((int)capacity);
+        public static List<T> m_WithCapacity(usize capacity) => new((int)capacity);
         public static List<T> m_Default() => new();
 
         public static List<T> m_FromIter(IEnumerator<T> iterator)
@@ -39,13 +39,13 @@ public static class VecExtensions
         }
 
         public void m_Push(T value) => self.Add(value);
-        public void m_Reserve(nuint count) => self.Capacity = Math.Max(self.Capacity, checked(self.Count + (int)count));
+        public void m_Reserve(usize count) => self.Capacity = Math.Max(self.Capacity, checked(self.Count + (int)count));
 
         public void m_Retain(Func<T, bool> cond) => self.RemoveAll(x => !cond(x));
         // elements are passed by value; mutation of value-type elements is not reflected
         public void m_RetainMut(Func<T, bool> cond) => self.m_Retain(cond);
 
-        public T m_SwapRemove(nuint index)
+        public T m_SwapRemove(usize index)
         {
             var result = self[(int)index];
             self[(int)index] = self[self.Count - 1];
@@ -53,9 +53,9 @@ public static class VecExtensions
             return result;
         }
 
-        public void m_Insert(nuint index, T element) => self.Insert((int)index, element);
+        public void m_Insert(usize index, T element) => self.Insert((int)index, element);
 
-        public T m_Remove(nuint index)
+        public T m_Remove(usize index)
         {
             var result = self[(int)index];
             self.RemoveAt((int)index);
@@ -71,17 +71,17 @@ public static class VecExtensions
         public void ExtendFromSlice(IReadOnlyList<T> data) => self.AddRange(data);
 
         // `extract_if`: the elements the predicate takes, removed as they are yielded
-        public IEnumerator<T> m_ExtractIf(Range<nuint> range, Func<T, bool> pred)
+        public IEnumerator<T> m_ExtractIf(Range<usize> range, Func<T, bool> pred)
         {
-            var (start, end) = range.GetIndexRage((nuint)self.Count);
+            var (start, end) = range.GetIndexRage((usize)self.Count);
             return ExtractIf(self, (int)start, (int)(end - start), pred);
         }
 
         public void m_Clear() => self.Clear();
 
-        public void m_Truncate(nuint length)
+        public void m_Truncate(usize length)
         {
-            if (length > (nuint)self.Count) throw new PanicException("Length out of range");
+            if (length > (usize)self.Count) throw new PanicException("Length out of range");
             self.RemoveRange((int)length, self.Count - (int)length);
         }
 

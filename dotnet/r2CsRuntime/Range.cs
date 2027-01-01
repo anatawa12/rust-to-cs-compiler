@@ -143,37 +143,39 @@ public static class RangeExt
         public IEnumerator<ulong> GetEnumerator() => Iterate(self, (a, b) => a < b, x => x + 1, ulong.MinValue, ulong.MaxValue);
     }
 
-    extension(Range<nuint> self)
+    extension(Range<usize> self)
     {
-        public IEnumerator<nuint> GetEnumerator() => Iterate<nuint>(self, (a, b) => a < b, x => x + 1, 0, unchecked((nuint)(-1)));
+#if !R2CS_INT_SIZES
+        public IEnumerator<usize> GetEnumerator() => Iterate<usize>(self, (a, b) => a < b, x => x + 1, 0, unchecked((usize)(-1)));
+#endif
 
-        internal (nuint begin, nuint end) GetIndexRage(nuint len)
+        internal (usize begin, usize end) GetIndexRage(usize len)
         {
-            nuint lower;
+            usize lower;
             switch (self.LowerBound)
             {
-                case Range<nuint>.Bound.Unbounded:
+                case Range<usize>.Bound.Unbounded:
                     lower = 0;
                     break;
-                case Range<nuint>.Bound.Inclusive:
+                case Range<usize>.Bound.Inclusive:
                     lower = self.Lower;
                     break;
-                case Range<nuint>.Bound.Exclusive:
+                case Range<usize>.Bound.Exclusive:
                     lower = self.Lower + 1;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();
             }
-            nuint upper;
+            usize upper;
             switch (self.UpperBound)
             {
-                case Range<nuint>.Bound.Unbounded:
+                case Range<usize>.Bound.Unbounded:
                     upper = len;
                     break;
-                case Range<nuint>.Bound.Inclusive:
+                case Range<usize>.Bound.Inclusive:
                     upper = self.Upper + 1;
                     break;
-                case Range<nuint>.Bound.Exclusive:
+                case Range<usize>.Bound.Exclusive:
                     upper = self.Upper;
                     break;
                 default:

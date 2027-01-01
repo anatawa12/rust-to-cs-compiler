@@ -55,9 +55,9 @@ public static class Helpers
 #endif
     /// The string of the first `length` bytes
 #if R2CS_CS_LISTS
-    public static string Utf8(IReadOnlyList<byte> bytes, nuint length)
+    public static string Utf8(IReadOnlyList<byte> bytes, usize length)
 #else
-    public static string Utf8(Slice<byte> bytes, nuint length)
+    public static string Utf8(Slice<byte> bytes, usize length)
 #endif
     {
         var (array, offset, _) = bytes.AsArrayWithOffsets();
@@ -66,9 +66,9 @@ public static class Helpers
 
     /// Copies `source` into `destination` at `at`
 #if R2CS_CS_LISTS
-    public static void CopyAt(IReadOnlyList<byte> destination, nuint at, IReadOnlyList<byte> source)
+    public static void CopyAt(IReadOnlyList<byte> destination, usize at, IReadOnlyList<byte> source)
 #else
-    public static void CopyAt(Slice<byte> destination, nuint at, Slice<byte> source)
+    public static void CopyAt(Slice<byte> destination, usize at, Slice<byte> source)
 #endif
     {
         var (array, offset, length) = source.AsArrayWithOffsets();
@@ -95,7 +95,7 @@ public static class Helpers
 #endif
 
     // `[value; len]`: the value is `Copy` or a const
-    public static T[] RepeatArray<T>(T value, nuint len)
+    public static T[] RepeatArray<T>(T value, usize len)
     {
         var array = new T[len];
         for (var i = 0; i < array.Length; i++) array[i] = value;

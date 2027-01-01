@@ -22,9 +22,9 @@ public class StdStubsTest
 #endif
 
     // Range is not IEnumerable; `for` uses the GetEnumerator extension
-    private static List<nuint> ToList(Range<nuint> range)
+    private static List<usize> ToList(Range<usize> range)
     {
-        var list = new List<nuint>();
+        var list = new List<usize>();
         foreach (var i in range) list.Add(i);
         return list;
     }
@@ -32,13 +32,16 @@ public class StdStubsTest
     [Fact]
     public void RangeEnumerates()
     {
-        Assert.Equal(new nuint[] { 2, 3, 4 }, ToList(Range<nuint>.NewRange(2, 5)));
-        Assert.Equal(new nuint[] { 2, 3, 4, 5 }, ToList(Range<nuint>.NewRangeInclusive(2, 5)));
-        Assert.Empty(ToList(Range<nuint>.NewRange(5, 5)));
-        Assert.Equal(new nuint[] { 0, 1 }, ToList(Range<nuint>.NewRangeTo(2)));
-        Range<nuint> full = RangeFull.NewRangeFull();
-        Assert.Equal(Range<nuint>.Bound.Unbounded, full.LowerBound);
-        Assert.Equal(Range<nuint>.Bound.Unbounded, full.UpperBound);
+        Assert.Equal(new usize[] { 2, 3, 4 }, ToList(Range<usize>.NewRange(2, 5)));
+        Assert.Equal(new usize[] { 2, 3, 4, 5 }, ToList(Range<usize>.NewRangeInclusive(2, 5)));
+        Assert.Empty(ToList(Range<usize>.NewRange(5, 5)));
+#if !R2CS_INT_SIZES
+        // from `int.MinValue` for `usize` as `int`; Rust does not iterate `..n`
+        Assert.Equal(new usize[] { 0, 1 }, ToList(Range<usize>.NewRangeTo(2)));
+#endif
+        Range<usize> full = RangeFull.NewRangeFull();
+        Assert.Equal(Range<usize>.Bound.Unbounded, full.LowerBound);
+        Assert.Equal(Range<usize>.Bound.Unbounded, full.UpperBound);
     }
 
     [Fact]

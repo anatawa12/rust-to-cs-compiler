@@ -10,4 +10,13 @@
   <PropertyGroup>
     <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-cs-lists.marker')">$(DefineConstants);R2CS_CS_LISTS</DefineConstants>
   </PropertyGroup>
+  <!-- Unless R2CS_INT_SIZES=0, `usize` and `isize` are `int`. The hand-written code names them
+       `usize` and `isize`, aliases that every project compiling it declares (Sizes.cs). -->
+  <PropertyGroup>
+    <DefineConstants Condition="!Exists('$(MSBuildThisFileDirectory)r2CsRuntime/no-int-sizes.marker')">$(DefineConstants);R2CS_INT_SIZES</DefineConstants>
+  </PropertyGroup>
+  <!-- the projects that compile the hand-written code: not the stubs and the tools -->
+  <ItemGroup Condition="$(MSBuildProjectName.StartsWith('r2Cs')) Or $(MSBuildProjectName.StartsWith('Vpai'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Sizes.cs" Link="Sizes.cs" />
+  </ItemGroup>
 </Project>

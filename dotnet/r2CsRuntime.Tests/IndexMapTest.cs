@@ -106,7 +106,7 @@ public class IndexMapTest
     {
         var map = Sample();
         var keys = map.m_Keys();
-        Assert.Equal((nuint)4, keys.m_Len());
+        Assert.Equal((usize)4, keys.m_Len());
         Assert.Equal("d", keys.m_NextBack().m_Unwrap());
         Assert.Equal(new[] { "a", "b", "c" }, Enumerate(keys));
         Assert.Empty(Enumerate(Map.s_IndexMap<string, uint>.m_New().m_Iter()));
