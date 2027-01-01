@@ -132,6 +132,44 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
+    /// The method of the deserializer that the hand-written body of the impl only calls
+    /// (`{deserializer}.m_ReadVec<P_T>(readT)` of `Vec`), with the type arguments of the use:
+    /// `.m_ReadVec<string>`. The calls are written as that call (see `delegate_call`).
+    fn delegate_impl_method(&self, impl_: hir::Impl, type_args: &[String]) -> Option<String> {
+        let db = self.db;
+        let f = self.delegate_function(impl_.trait_(db)?);
+        let f = (impl_.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .find(|g| g.name(db) == f.name(db))?;
+        let body = crate::codegen::item_exclusion::r2cs_cs(f, db)?;
+        let [receiver] = f.params_without_self(db).try_into().ok()?;
+        let call = body.strip_prefix(&format!("{{{}}}.", receiver.name(db)?.as_str()))?;
+        let (method, args) = call.strip_suffix(')')?.split_once('(')?;
+        let _defaults = self.ignored_impl_params_as_defaults(impl_);
+        let goals = self.witness_goals(impl_.into(), &[], &[]);
+        // the arguments must be the delegates, which the caller gives after the receiver
+        if args != self.delegate_param_names(&goals).join(", ") {
+            return None;
+        }
+        let Some((name, params)) = method.strip_suffix('>').and_then(|m| m.split_once('<')) else {
+            return Some(format!(".{method}"));
+        };
+        let (type_params, _) = self.generic_def_params_cs(impl_.into());
+        let params = (params.split(", "))
+            .map(|p| Some(type_args[type_params.iter().position(|q| q == p)?].clone()))
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!(".{}", crate::codegen::generic_args(name.to_string(), params.into_iter())))
+    }
+
+    /// The call of `callee` (a method, a delegate, or `.method` of the first argument) with the
+    /// arguments, including the delegates.
+    pub fn delegate_call(callee: &str, args: &[String]) -> String {
+        match args {
+            [receiver, rest @ ..] if callee.starts_with('.') => format!("{receiver}{callee}({})", rest.join(", ")),
+            _ => format!("{callee}({})", args.join(", ")),
+        }
+    }
+
     /// The static method of an impl of a delegate trait, with its type arguments.
     pub fn delegate_impl_path(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> (String, Vec<CsTypeParamSource<'db>>) {
         let impl_ = super::serde_deserialize_with::canonical_impl(impl_, self.db);
@@ -143,7 +181,12 @@ impl<'db> CodeGenerator<'db> {
             None => format!("{}.{}", self.module_class_cs(impl_.module(self.db)), self.impl_witness_name(impl_)),
         };
         let sources = self.generic_params_cs_sources(impl_.into(), &[], args);
-        (crate::codegen::generic_args(path, self.map_cs_type_param_source(&sources, args)), sources)
+        let type_args = self.map_cs_type_param_source(&sources, args).collect::<Vec<_>>();
+        let path = match self.delegate_impl_method(impl_, &type_args) {
+            Some(method) => method,
+            None => crate::codegen::generic_args(path, type_args.into_iter()),
+        };
+        (path, sources)
     }
 
     /// The delegate of an impl of a delegate trait: its method, or a lambda that gives it the
@@ -151,13 +194,14 @@ impl<'db> CodeGenerator<'db> {
     pub fn delegate_impl_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
         let (path, sources) = self.delegate_impl_path(impl_, args);
         let values = self.delegate_args(&sources);
-        if values.is_empty() {
+        if values.is_empty() && !path.starts_with('.') {
             return path;
         }
         let trait_ref = impl_.trait_ref(self.db).expect("trait impl");
         let self_ty = impl_.self_ty(self.db).instantiate(self.db, args);
         let ty = self.delegate_type_cs(&WitnessGoal::new(trait_ref.trait_(), vec![self_ty]));
-        let lambda = format!("new {ty}(r2cs_d => {path}(r2cs_d, {}))", values.join(", "));
+        let args = std::iter::once("r2cs_d".to_string()).chain(values.iter().cloned()).collect::<Vec<_>>();
+        let lambda = format!("new {ty}(r2cs_d => {})", Self::delegate_call(&path, &args));
         self.delegate_lambdas.borrow_mut().insert(lambda.clone(), (path, values));
         lambda
     }

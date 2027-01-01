@@ -520,13 +520,13 @@ impl<'db> CodeGenerator<'db> {
             Some(with) => {
                 let (path, delegates) = self.generic_function_cs(with, ty).unwrap();
                 let args = std::iter::once(value.to_string()).chain(delegates).collect::<Vec<_>>();
-                format!("{path}({})", args.join(", "))
+                Self::delegate_call(&path, &args)
             }
             None => {
                 let goal = WitnessGoal::new(deserialize, vec![ty.clone()]);
                 let (path, delegates) = self.delegate_callee(self.witness_cs(&goal));
                 let args = std::iter::once(value.to_string()).chain(delegates).collect::<Vec<_>>();
-                format!("{path}({})", args.join(", "))
+                Self::delegate_call(&path, &args)
             }
         };
         let literal = |name: &str| format!("\"{}\"", crate::codegen::body::escape_cs(name));

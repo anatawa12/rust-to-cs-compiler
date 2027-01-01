@@ -2959,7 +2959,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 code!(witness, ".", reference, "(", join(args.chain(delegates), ", "), ")")
             }
             ResolvedFunction::Delegate { callee, delegates } => {
-                code!(callee, "(", join(args.chain(delegates.into_iter().map(Code::from)), ", "), ")")
+                let mut args = args.chain(delegates.into_iter().map(Code::from));
+                if callee.starts_with('.') {
+                    let receiver = args.next().expect("the deserializer");
+                    code!(receiver, callee, "(", join(args, ", "), ")")
+                } else {
+                    code!(callee, "(", join(args, ", "), ")")
+                }
             }
             ResolvedFunction::OmitCall { comment } => {
                 let value = args.next().unwrap();
