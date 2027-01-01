@@ -19,6 +19,9 @@
 use serde_core::de::{self, Deserialize, DeserializeSeed, Error as _, Visitor};
 pub use serde_json::Error;
 use serde_json::Value;
+use indexmap::IndexMap;
+use std::collections::HashMap;
+use std::hash::Hash;
 
 pub mod ser;
 
@@ -290,6 +293,43 @@ impl Deserializer {
             values.push(T::deserialize(Self::of_value(items.at(index)))?);
         }
         Ok(values)
+    }
+
+    /// `deserialize` of `HashMap` (serde's visitor is generic over `Deserialize`, which a witness
+    /// struct cannot take).
+    pub fn read_hash_map<'de, K, V>(self) -> Result<HashMap<K, V>, Error>
+    where
+        K: Deserialize<'de> + Eq + Hash,
+        V: Deserialize<'de>,
+    {
+        if !self.is_map() {
+            return Err(self.invalid(Name("a map")));
+        }
+        let entries = object_of(self.value);
+        let mut map = HashMap::new();
+        for index in 0..entries.len() {
+            let key = K::deserialize(Self::of_value(Name::of_key(&entries, index).into_value()))?;
+            map.insert(key, V::deserialize(Self::of_value(value_at(&entries, index)))?);
+        }
+        Ok(map)
+    }
+
+    /// `deserialize` of `IndexMap` (see `read_hash_map`).
+    pub fn read_index_map<'de, K, V>(self) -> Result<IndexMap<K, V>, Error>
+    where
+        K: Deserialize<'de> + Eq + Hash,
+        V: Deserialize<'de>,
+    {
+        if !self.is_map() {
+            return Err(self.invalid(Name("a map")));
+        }
+        let entries = object_of(self.value);
+        let mut map = IndexMap::new();
+        for index in 0..entries.len() {
+            let key = K::deserialize(Self::of_value(Name::of_key(&entries, index).into_value()))?;
+            map.insert(key, V::deserialize(Self::of_value(value_at(&entries, index)))?);
+        }
+        Ok(map)
     }
 
     /// serde_json's `Value` (a copy in C#, where `of_value` does not copy a `&Value`).
@@ -636,6 +676,19 @@ impl<'de> de::SeqAccess<'de> for SeqAccess {
         seed.deserialize(Deserializer::of_value(self.items.at(self.index - 1))).map(Some)
     }
 
+    // without the seed: serde's default method gives `PhantomData`, whose `DeserializeSeed` is
+    // generic over `Deserialize`
+    fn next_element<T>(&mut self) -> Result<Option<T>, Error>
+    where
+        T: Deserialize<'de>,
+    {
+        if self.index >= self.items.len() {
+            return Ok(None);
+        }
+        self.index += 1;
+        T::deserialize(Deserializer::of_value(self.items.at(self.index - 1))).map(Some)
+    }
+
     fn size_hint(&self) -> Option<usize> {
         Some(self.items.len() - self.index)
     }
@@ -724,6 +777,13 @@ impl<'de> de::EnumAccess<'de> for Variant {
     {
         Ok((seed.deserialize(Deserializer::of_value(self.name().into_value()))?, self))
     }
+
+    fn variant<V>(self) -> Result<(V, Variant), Error>
+    where
+        V: Deserialize<'de>,
+    {
+        Ok((V::deserialize(Deserializer::of_value(self.name().into_value()))?, self))
+    }
 }
 
 impl<'de> de::VariantAccess<'de> for Variant {
@@ -738,6 +798,13 @@ impl<'de> de::VariantAccess<'de> for Variant {
         T: DeserializeSeed<'de>,
     {
         seed.deserialize(self.value()?)
+    }
+
+    fn newtype_variant<T>(self) -> Result<T, Error>
+    where
+        T: Deserialize<'de>,
+    {
+        T::deserialize(self.value()?)
     }
 
     fn tuple_variant<V>(self, _len: usize, visitor: V) -> Result<V::Value, Error>

@@ -456,7 +456,9 @@ impl<'db> CodeGenerator<'db> {
         params: &[CsTypeParamSource<'db>],
         instances: &[hir::Type<'db>],
     ) -> impl Iterator<Item = String> {
-        (params.iter()).map(|x| match x {
+        (params.iter())
+            .filter(|x| !matches!(x, CsTypeParamSource::Witness(g) if self.is_delegate_trait(g.trait_)))
+            .map(|x| match x {
             CsTypeParamSource::Witness(goal) => self.witness_cs(goal),
             _ => self.rust_type_to_cs(&resolve_cs_type_param_source(x, instances, self.db)),
         })

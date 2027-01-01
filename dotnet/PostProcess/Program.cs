@@ -19,6 +19,7 @@ using PostProcess;
 // --monomorphize: Monomorphize (needs --stub-unreached), but the --keep-public namespaces and the
 //   --keep-method methods. See Monomorphize.cs.
 // --static-witnesses: StaticWitnesses, but the --keep-public namespaces. See StaticWitnesses.cs.
+// --uncache-delegates: UncacheDelegates. See UncacheDelegates.cs.
 // --tree-shake: TreeShake, from the --keep-public namespaces. See TreeShake.cs.
 // --strip-empty-layouts: StripEmptyLayouts. See StripEmptyLayouts.cs.
 // --merge-locals: MergeLocals. See MergeLocals.cs.
@@ -41,6 +42,7 @@ if (options.FoldCompletedAwaits) passes.Add(new FoldCompletedAwaits(options.Keep
 if (options.SyncStateMachines) passes.Add(new SyncStateMachines(options.KeepPublic));
 if (options.Inline) passes.Add(new Inline(options.KeepPublic, options.KeepMethods));
 if (options.StaticWitnesses) passes.Add(new StaticWitnesses(options.KeepPublic));
+if (options.UncacheDelegates) passes.Add(new UncacheDelegates());
 if (options.TreeShake) passes.Add(new TreeShake(options.KeepPublic));
 if (options.UnitVariants) passes.Add(new UnitVariants(options.KeepPublic));
 if (options.StripEmptyLayouts) passes.Add(new StripEmptyLayouts());

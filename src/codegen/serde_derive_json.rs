@@ -231,6 +231,13 @@ fn is_serialization_item(key: &str, value: &Option<String>) -> bool {
 impl<'db> CodeGenerator<'db> {
     /// The plan of `deserialize` of `#[derive(Deserialize)]`, if the transpiler writes it (see the
     /// module documentation): None if the function is not one, the error if it is not covered.
+    /// Whether the impl is of `#[derive(Deserialize)]`, which is written (or reported) here.
+    pub(crate) fn is_derived_deserialize(&self, impl_: hir::Impl) -> bool {
+        (impl_.items(self.db).into_iter())
+            .filter_map(|item| item.as_function())
+            .any(|f| self.derived_plan(f, impl_).is_some())
+    }
+
     fn derived_plan(&self, f: hir::Function, impl_: hir::Impl) -> Option<(hir::Adt, Result<Shape, Unsupported>)> {
         let db = self.db;
         if f.name(db).as_str() != "deserialize" || self.fixed_type_of_trait(impl_.trait_(db)?).is_some() {
@@ -425,7 +432,11 @@ impl<'db> CodeGenerator<'db> {
     /// parameter fixed to it, the type of the value for the type parameter that the function returns
     /// (`T` of `fn f<D, T>(de: D) -> Result<T, D::Error>` or `fn g<T>() -> T`). None if it has
     /// another type parameter.
-    fn generic_function_cs(&self, f: hir::Function, value: &hir::Type<'db>) -> Option<String> {
+    fn generic_function_cs(
+        &self,
+        f: hir::Function,
+        value: &hir::Type<'db>,
+    ) -> Option<(String, Vec<String>)> {
         let db = self.db;
         let ret = f.ret_ty(db);
         let returned = match ret.as_adt() {
@@ -448,7 +459,8 @@ impl<'db> CodeGenerator<'db> {
         let sources = self.generic_params_cs_sources(f.into(), &[], &instances);
         let path = format!("{}.{}", self.module_class_cs(f.module(db)), self.function_name(f));
         let args = self.map_cs_type_param_source(&sources, &instances).collect::<Vec<_>>();
-        Some(if args.is_empty() { path } else { format!("{path}<{}>", args.join(", ")) })
+        let path = if args.is_empty() { path } else { format!("{path}<{}>", args.join(", ")) };
+        Some((path, self.delegate_args(&sources)))
     }
 
     /// r2cs_json's `Deserializer`, if serde's `Deserializer` is fixed to it.
@@ -505,11 +517,17 @@ impl<'db> CodeGenerator<'db> {
         let self_cs = self.rust_type_to_cs(&adt.ty(db));
         let [deserializer] = self.param_names_cs(f).try_into().unwrap_or_else(|_| panic!("deserialize takes one parameter"));
         let read = |ty: &hir::Type<'db>, with: Option<hir::Function>, value: &str| match with {
-            Some(with) => format!("{}({value})", self.generic_function_cs(with, ty).unwrap()),
-            None => format!(
-                "default({}).m_Deserialize({value})",
-                self.witness_cs(&WitnessGoal::new(deserialize, vec![ty.clone()]))
-            ),
+            Some(with) => {
+                let (path, delegates) = self.generic_function_cs(with, ty).unwrap();
+                let args = std::iter::once(value.to_string()).chain(delegates).collect::<Vec<_>>();
+                format!("{path}({})", args.join(", "))
+            }
+            None => {
+                let goal = WitnessGoal::new(deserialize, vec![ty.clone()]);
+                let (path, delegates) = self.delegate_callee(self.witness_cs(&goal));
+                let args = std::iter::once(value.to_string()).chain(delegates).collect::<Vec<_>>();
+                format!("{path}({})", args.join(", "))
+            }
         };
         let literal = |name: &str| format!("\"{}\"", crate::codegen::body::escape_cs(name));
         match shape {
@@ -610,7 +628,10 @@ impl<'db> CodeGenerator<'db> {
                         DefaultValue::Trait(trait_) => {
                             format!("default({}).m_Default()", self.witness_cs(&WitnessGoal::new(*trait_, vec![ty.clone()])))
                         }
-                        DefaultValue::Function(f) => format!("{}()", self.generic_function_cs(*f, &ty).unwrap()),
+                        DefaultValue::Function(f) => {
+                            let (path, delegates) = self.generic_function_cs(*f, &ty).unwrap();
+                            format!("{path}({})", delegates.join(", "))
+                        }
                     });
                     let name = plan.names.first().map(|name| literal(name)).unwrap_or_default();
                     for alias in plan.names.iter().skip(1) {
@@ -648,7 +669,7 @@ impl<'db> CodeGenerator<'db> {
                                 (Some(DefaultValue::Trait(trait_)), None) => {
                                     let deserialize = self.witness_cs(&WitnessGoal::new(deserialize, vec![ty.clone()]));
                                     let default = self.witness_cs(&WitnessGoal::new(*trait_, vec![ty.clone()]));
-                                    Some(format!("l_fields.m_ValueOrDefault<{ty_cs}, {deserialize}, {default}>({name})"))
+                                    Some(format!("l_fields.m_ValueOrDefault<{ty_cs}, {default}>({name}, {deserialize})"))
                                 }
                                 _ => None,
                             };

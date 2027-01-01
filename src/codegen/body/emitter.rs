@@ -2807,6 +2807,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 generic_args: generics,
                 args_map,
             } => {
+                let delegates = self.cg.delegate_args(&generic_sources);
                 let mut path = self.static_access_cs(&self_ty);
                 path.push('.');
                 path.push_str(&function_name);
@@ -2816,14 +2817,14 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 );
                 match args_map {
                     None => {
-                        code!(path, "(", join(args, ", "), ")")
+                        code!(path, "(", join(args.chain(delegates.into_iter().map(Code::from)), ", "), ")")
                     }
                     Some(map) => {
                         let args = args.collect::<Vec<_>>();
                         code!(
                             path,
                             "(",
-                            join(map.iter().map(code_solver(&args)), ", "),
+                            join(map.iter().map(code_solver(&args)).cloned().chain(delegates.into_iter().map(Code::from)), ", "),
                             ")"
                         )
                     }
@@ -2837,6 +2838,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 explicit_generics,
                 args_map,
             } => {
+                let delegates = self.cg.delegate_args(&generic_sources).into_iter().map(Code::from);
                 let reference = if explicit_generics || matches!(
                     function_name.as_str(),
                     "m_VisitStr"
@@ -2897,11 +2899,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 match args_map {
                     None if range_iterator => {
                         let receiver = args.next().unwrap();
-                        code!(receiver, ".GetEnumerator().", reference, "(", join(args, ", "), ")")
+                        code!(receiver, ".GetEnumerator().", reference, "(", join(args.chain(delegates), ", "), ")")
                     }
                     None => {
                         let receiver = args.next().unwrap();
-                        code!(receiver, ".", reference, "(", join(args, ", "), ")")
+                        code!(receiver, ".", reference, "(", join(args.chain(delegates), ", "), ")")
                     }
                     Some((self_i, map)) => {
                         let args = args.collect::<Vec<_>>();
@@ -2910,7 +2912,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             ".",
                             reference,
                             "(",
-                            join(map.iter().map(code_solver(&args)), ", "),
+                            join(map.iter().map(code_solver(&args)).cloned().chain(delegates), ", "),
                             ")"
                         )
                     }
@@ -2923,20 +2925,21 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 args_map,
                 ..
             } => {
+                let delegates = self.cg.delegate_args(&generic_sources).into_iter().map(Code::from);
                 let path = generic_args(
                     function_path,
                     self.map_cs_type_param_source(&generic_sources, &generics),
                 );
                 match args_map {
                     None => {
-                        code!(path, "(", join(args, ", "), ")")
+                        code!(path, "(", join(args.chain(delegates), ", "), ")")
                     }
                     Some(map) => {
                         let args = args.collect::<Vec<_>>();
                         code!(
                             path,
                             "(",
-                            join(map.iter().map(code_solver(&args)), ", "),
+                            join(map.iter().map(code_solver(&args)).cloned().chain(delegates), ", "),
                             ")"
                         )
                     }
@@ -2948,11 +2951,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 generic_sources,
                 generic_args: generics,
             } => {
+                let delegates = self.cg.delegate_args(&generic_sources).into_iter().map(Code::from);
                 let reference = generic_args(
                     function_name,
                     self.map_cs_type_param_source(&generic_sources, &generics),
                 );
-                code!(witness, ".", reference, "(", join(args, ", "), ")")
+                code!(witness, ".", reference, "(", join(args.chain(delegates), ", "), ")")
+            }
+            ResolvedFunction::Delegate { callee, delegates } => {
+                code!(callee, "(", join(args.chain(delegates.into_iter().map(Code::from)), ", "), ")")
             }
             ResolvedFunction::OmitCall { comment } => {
                 let value = args.next().unwrap();

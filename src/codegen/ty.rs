@@ -468,12 +468,13 @@ impl<'db> CodeGenerator<'db> {
         // the declaration names the witness type parameters
         let mut witness_names = self.witness_source_names(&sources).into_iter();
         let type_params = (sources.iter())
-            .map(|source| match source {
-                generic_params::CsTypeParamSource::Witness(_) => witness_names.next().unwrap(),
-                _ => self
-                    .map_cs_type_param_source(std::slice::from_ref(source), &instances)
-                    .next()
-                    .unwrap(),
+            .filter_map(|source| match source {
+                generic_params::CsTypeParamSource::Witness(goal) => {
+                    let name = witness_names.next().unwrap();
+                    // a delegate parameter (see `delegate`)
+                    (!self.is_delegate_trait(goal.trait_)).then_some(name)
+                }
+                _ => self.map_cs_type_param_source(std::slice::from_ref(source), &instances).next(),
             })
             .collect();
         let constraints = self.generic_params_cs_constraints(&sources, params);
@@ -679,6 +680,9 @@ impl<'db> CodeGenerator<'db> {
                     continue;
                 };
                 let name = witness_names.next().unwrap();
+                if self.is_delegate_trait(goal.trait_) {
+                    continue;
+                }
                 witness_constraints.push(self.witness_constraint_cs(&name, goal));
                 continue;
             };

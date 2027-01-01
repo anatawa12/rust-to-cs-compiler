@@ -676,6 +676,9 @@ impl<'db> CodeGenerator<'db> {
             return class;
         }
         let (witness, from_env) = self.witness_base_cs(&goal);
+        if self.is_delegate_trait(goal.trait_) {
+            return witness;
+        }
         if from_env
             && let Some(proven) = (self.witness_env_goals.borrow().iter().rev())
                 .find_map(|env| env.get(&witness).cloned())
@@ -1093,6 +1096,9 @@ impl<'db> CodeGenerator<'db> {
     /// the bundle `w_Trait` of a trait with `r2cs_split_defaults` (`split_default_methods`).
     pub fn impl_witness_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
         let db = self.db;
+        if impl_.trait_(db).is_some_and(|t| self.is_delegate_trait(t)) {
+            return self.delegate_impl_cs(impl_, args);
+        }
         // an impl of `Display` whose body is in the class (`is_to_string_adt`)
         if let Some(trait_) = impl_.trait_(db)
             && let Some(witness) = self.to_string_witness_cs(trait_, &[impl_.self_ty(db)])

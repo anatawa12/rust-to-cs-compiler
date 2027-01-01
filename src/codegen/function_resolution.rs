@@ -43,6 +43,9 @@ pub enum ResolvedFunction<'db> {
         generic_sources: Vec<CsTypeParamSource<'db>>,
         generic_args: Vec<hir::Type<'db>>,
     },
+    /// A call of a delegate of a bound of a delegate trait, or of the static method of its impl
+    /// with the delegates of its bounds after the arguments (see `delegate`).
+    Delegate { callee: String, delegates: Vec<String> },
     OmitCall {
         comment: String,
     },
@@ -189,6 +192,31 @@ impl<'db> CodeGenerator<'db> {
             return ResolvedFunction::OmitCall {
                 comment: "/*omit Box::as_ref method*/".into(),
             };
+        }
+
+        // a function of a delegate trait: the delegate of the bound, or the method of the impl
+        match f.container(db) {
+            hir::ItemContainer::Trait(trait_) if self.is_delegate_trait(trait_) => {
+                let goal = WitnessGoal::new(trait_, parent_args.clone().unwrap());
+                let (callee, delegates) = self.delegate_callee(self.witness_cs(&goal));
+                return ResolvedFunction::Delegate { callee, delegates };
+            }
+            // an impl for an `r2cs_fixed` ADT is that of the type (see below)
+            hir::ItemContainer::Impl(impl_)
+                if let Some(trait_) = impl_.trait_(db)
+                    && self.is_delegate_trait(trait_)
+                    && let Some(fixed) = impl_.self_ty(db).as_adt().and_then(|adt| self.fixed_type_of_adt(adt)) =>
+            {
+                let goal = WitnessGoal::new(trait_, vec![fixed]);
+                let (callee, delegates) = self.delegate_callee(self.witness_cs(&goal));
+                return ResolvedFunction::Delegate { callee, delegates };
+            }
+            hir::ItemContainer::Impl(impl_) if impl_.trait_(db).is_some_and(|t| self.is_delegate_trait(t)) => {
+                let args = parent_args.clone().unwrap_or_default();
+                let (function_path, sources) = self.delegate_impl_path(impl_, &args);
+                return ResolvedFunction::Delegate { callee: function_path, delegates: self.delegate_args(&sources) };
+            }
+            _ => {}
         }
 
         // a function of a witness trait, or of an impl of one

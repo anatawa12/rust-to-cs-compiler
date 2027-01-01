@@ -130,6 +130,10 @@ impl<'db> CodeGenerator<'db> {
     /// `Self` and of the parameters of the trait.
     fn emit_witness_trait(&self, out: &mut Code, t: Trait) {
         let db = self.db;
+        // and the traits with such a supertrait (`DeserializeOwned`), which is all they are
+        if self.is_delegate_trait(t) || self.trait_env_goals(t).iter().any(|g| self.is_delegate_trait(g.trait_)) {
+            return;
+        }
 
         let cs_iface = names::trait_name(t.name(db).as_str());
         let (all_params, constraints) = self.generic_def_params_cs(t.into());
@@ -601,6 +605,7 @@ impl<'db> CodeGenerator<'db> {
                     .map(|n| names::local_name(n.as_str(), 0))
                     .unwrap_or_else(|| format!("p_{i}"))
             })
+            .chain(self.delegate_param_names(&self.witness_goals(f.into(), &[], &[])))
             .collect()
     }
 
@@ -887,6 +892,11 @@ impl<'db> CodeGenerator<'db> {
             tp_names.insert(0, name);
             constraints.insert(0, constraint);
         }
+        let delegate_impl = self.delegate_impl.borrow_mut().take();
+        if let Some(d) = &delegate_impl {
+            tp_names.splice(0..0, d.type_params.iter().cloned());
+            constraints.splice(0..0, d.constraints.iter().cloned());
+        }
         let generics = self.format_generics(&tp_names);
 
         let ret_ty = self.emitted_ret_ty(f);
@@ -897,7 +907,7 @@ impl<'db> CodeGenerator<'db> {
             .try_instantiate(db, instanciate.map(|x| x.0))
             .try_with_owner(instanciate.map(|x| x.1));
         let cs_ret = self.cs_ret_type(f, &ret_ty);
-        let m_name = self.function_name(f);
+        let m_name = delegate_impl.as_ref().map_or_else(|| self.function_name(f), |d| d.name.clone());
         let has_self = f.has_self_param(db);
         let is_static = match function_type {
             CsFunctionType::Normal => !has_self,
@@ -906,7 +916,13 @@ impl<'db> CodeGenerator<'db> {
             CsFunctionType::Extension => true,
         };
         let is_static_kw = if is_static { "static " } else { "" };
-        let params = self.build_param_list(f, function_type, instanciate);
+        let mut params = self.build_param_list(f, function_type, instanciate);
+        for delegate in delegate_impl.iter().flat_map(|d| &d.params) {
+            if !params.is_empty() {
+                params.push_str(", ");
+            }
+            params.push_str(delegate);
+        }
 
         write!(
             out,
@@ -1169,6 +1185,17 @@ impl<'db> CodeGenerator<'db> {
     }
 
     fn build_param_list(
+        &self,
+        f: hir::Function,
+        function_type: CsFunctionType,
+        instanciate: Option<(&[Type<'db>], hir::GenericDef)>,
+    ) -> String {
+        let values = self.build_value_param_list(f, function_type, instanciate);
+        let delegates = self.delegate_params(&self.witness_goals(f.into(), &[], &[]));
+        (std::iter::once(values).chain(delegates)).filter(|x| !x.is_empty()).join(", ")
+    }
+
+    fn build_value_param_list(
         &self,
         f: hir::Function,
         function_type: CsFunctionType,

@@ -1,7 +1,6 @@
 using Anatawa12.SimpleJson;
 using VrcGetVpm;
 using Deserializer = VrcGetVpm.crt_R2csJson.s_Deserializer;
-using Loose = VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest.Impl_SerdeCore_De_Deserialize_for_LooseManifest;
 
 namespace r2CsNative.Tests;
 
@@ -9,7 +8,8 @@ namespace r2CsNative.Tests;
 public sealed class LooseManifestTest
 {
     private static VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest.s_PackageManifest Load(string json) =>
-        default(Loose).m_Deserialize(Deserializer.m_OfValue(JsonParser.Parse(json))).f_0;
+        VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest
+            .Impl_SerdeCore_De_Deserialize_for_LooseManifest(Deserializer.m_OfValue(JsonParser.Parse(json))).f_0;
 
     [Fact]
     public void BadOptionalFieldsAreDefaults()

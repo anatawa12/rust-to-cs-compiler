@@ -32,6 +32,7 @@ sealed class Options
     public bool StaticWitnesses { get; private set; }
 
     public bool TreeShake { get; private set; }
+    public bool UncacheDelegates { get; private set; }
 
     public bool MergeLocals { get; private set; }
 
@@ -89,6 +90,9 @@ sealed class Options
                     break;
                 case "--merge-locals":
                     options.MergeLocals = true;
+                    break;
+                case "--uncache-delegates":
+                    options.UncacheDelegates = true;
                     break;
                 case "--tree-shake":
                     options.TreeShake = true;

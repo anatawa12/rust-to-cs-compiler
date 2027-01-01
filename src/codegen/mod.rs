@@ -6,6 +6,7 @@ mod impl_from;
 mod body;
 mod constructable;
 pub mod decl;
+mod delegate;
 mod errors;
 mod exceptions;
 pub mod diagnostics;
@@ -101,6 +102,10 @@ pub struct CodeGenerator<'db> {
     /// first: `W_Self` of a default method of a trait with `r2cs_split_defaults` (see
     /// `split_default_methods`).
     next_signature_generic: RefCell<Option<(String, String)>>,
+    /// The signature of the next function, of an impl of a delegate trait (see `delegate`).
+    delegate_impl: RefCell<Option<delegate::DelegateImpl>>,
+    /// The lambdas written for delegates, with the method and delegates that they call.
+    delegate_lambdas: RefCell<std::collections::HashMap<String, (String, Vec<String>)>>,
     /// The functions of the root module of the crate `r2cs_serde` (`exstd/r2cs_serde`), which
     /// stand in for parts of the expansions of serde_derive; empty without the crate in the
     /// crate graph. Filled at the first use.
@@ -212,6 +217,8 @@ impl<'db> CodeGenerator<'db> {
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
             next_signature_generic: RefCell::new(None),
+            delegate_impl: RefCell::new(None),
+            delegate_lambdas: Default::default(),
             r2cs_serde_functions: std::cell::OnceCell::new(),
             extension_methods: RefCell::new(BTreeMap::new()),
             extension_blocks: RefCell::new(BTreeMap::new()),
@@ -561,6 +568,14 @@ impl<'db> CodeGenerator<'db> {
         let self_ty = impl_.self_ty(db);
         if is_r2cs_native(impl_, db) {
             out.wln(format!("// [r2cs_native] {name}: hand-written"));
+            return;
+        }
+        if self.is_delegate_trait(trait_) {
+            self.emit_delegate_impl(out, impl_);
+            return;
+        }
+        if self.is_impl_with_delegate_bound(impl_) {
+            out.wln(format!("// {name}: a bound of a delegate trait"));
             return;
         }
         // the body of `cmp` is in the class (see `emit_cmp_operators`)
@@ -1419,6 +1434,7 @@ impl<'db> CodeGenerator<'db> {
                         .unwrap_or_else(|| format!("p_{}", i - (f.has_self_param(db) as usize)))
                 }
             })
+            .chain(self.delegate_param_names(&self.witness_goals(f.into(), &[], &[])))
             .collect::<Vec<_>>()
             .join(", ");
         self.emit_function_signature(out, f, "", function_type, Some((&type_args, impl_.into())));

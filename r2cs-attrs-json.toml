@@ -23,6 +23,16 @@
 "ser::SerializeStruct" = ['r2cs_fixed = "r2cs_json::ser::Map"']
 "ser::SerializeStructVariant" = ['r2cs_fixed = "r2cs_json::ser::StructVariant"']
 "ser::Error" = ['r2cs_fixed = "serde_json::error::Error"']
+# `Deserialize` is not a witness: its impls are static methods, and its bounds delegates
+"de::Deserialize" = ["r2cs_delegate"]
+'de::impls::{impl Deserialize for HashMap<K, V, S>}::deserialize' = ['r2cs_cs = "{deserializer}.m_ReadHashMap<P_K, P_V, W_K_Eq, W_K_Hash>(W_K_Deserialize_K, W_V_Deserialize_V)"']
+# the default methods with `PhantomData` as the seed: r2cs_json has its own
+"de::SeqAccess::next_element" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"de::MapAccess::next_key" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"de::MapAccess::next_value" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"de::MapAccess::next_entry" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"de::EnumAccess::variant" = ['r2cs_cs = "throw new System.NotSupportedException()"']
+"de::VariantAccess::newtype_variant" = ['r2cs_cs = "throw new System.NotSupportedException()"']
 # the deserializers of values (`IntoDeserializer`), and the impls for `&mut A`, which is `A` in C#
 "de::value" = ["r2cs_skip"]
 "de::IntoDeserializer" = ["r2cs_skip"]
@@ -38,8 +48,8 @@
 "de::impls::{impl Deserialize for String}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadString()"']
 "de::impls::{impl Deserialize for &str}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadStr()"']
 "de::impls::{impl Deserialize for Box<str>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadStr()"']
-"de::impls::{impl Deserialize for Option<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadOption<P_T, W_T_Deserialize_T>()"']
-"de::impls::{impl Deserialize for Vec<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadVec<P_T, W_T_Deserialize_T>()"']
+"de::impls::{impl Deserialize for Option<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadOption<P_T>(W_T_Deserialize_T)"']
+"de::impls::{impl Deserialize for Vec<T>}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadVec<P_T>(W_T_Deserialize_T)"']
 "de::ignored_any::{impl Deserialize for IgnoredAny}::deserialize" = ['r2cs_cs = "crt_SerdeCore.mod_De.mod_IgnoredAny.s_IgnoredAny.instance"']
 
 [serde_json]
@@ -73,7 +83,7 @@
 "value::de::{impl Deserialize for Value}::deserialize" = ['r2cs_cs = "{deserializer}.m_ReadValue()"']
 "value::ser::{impl Serialize for Value}::serialize" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_SerializeValue({self}, {serializer})"']
 "value::to_value" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToValue<P_T, W_T_Serialize>({value})"']
-"value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>(crt_R2csJson.s_Deserializer.m_OfValue({value}))"']
+"value::from_value" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T>(crt_R2csJson.s_Deserializer.m_OfValue({value}), W_T_Deserialize_T)"']
 "map::Map" = ['r2cs_cs_type = "Anatawa12.SimpleJson.JsonObj"', 'r2cs_to_fixed = "crt_R2csJson.s_Deserializer.m_OfValue({})"']
 "map::{impl Map<String, Value>}::new" = ['r2cs_cs = "new Anatawa12.SimpleJson.JsonObj()"']
 "map::{impl Map<String, Value>}::len" = ['r2cs_cs = "(usize){self}.Count"']
@@ -108,8 +118,8 @@
 "error::{impl de::Error for Error}::invalid_value" = ['r2cs_cs = "crt_R2csJson.m_Unexpected({exp})"']
 # the deserializer is made as that of r2cs_json (its `from_slice`)
 "de::Deserializer" = ['r2cs_fixed = "r2cs_json::Deserializer"']
-"de::from_slice" = ['r2cs_cs = "crt_R2csJson.m_FromSlice<P_T, W_T_Deserialize_T>({v})"']
-"de::from_str" = ['r2cs_cs = "crt_R2csJson.m_FromStr<P_T, W_T_Deserialize_T>({s})"']
+"de::from_slice" = ['r2cs_cs = "crt_R2csJson.m_FromSlice<P_T>({v}, W_T_Deserialize_T)"']
+"de::from_str" = ['r2cs_cs = "crt_R2csJson.m_FromStr<P_T>({s}, W_T_Deserialize_T)"']
 "ser::to_string" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToString<P_T, W_T_Serialize>({value})"']
 "ser::to_string_pretty" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToStringPretty<P_T, W_T_Serialize>({value})"']
 "ser::to_vec" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVec<P_T, W_T_Serialize>({value})"']
@@ -132,12 +142,15 @@
 # transpiler writes itself
 "private::de" = ["r2cs_skip"]
 
+[exindexmap]
+'serde::{impl Deserialize for IndexMap<K, V>}::deserialize' = ['r2cs_cs = "{deserializer}.m_ReadIndexMap<P_K, P_V, W_K_Eq, W_K_Hash>(W_K_Deserialize_K, W_V_Deserialize_V)"']
+
 [serde_path_to_error]
 # only `deserialize`, of the original error: the reader does not track the path (TODO: it knows it).
 # `inner` and `into_inner` are r2cs_json's `ErrorWithPath`
 "Error" = ['r2cs_fixed = "serde_json::error::Error"']
 "*" = ["r2cs_skip"]
-"de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T, W_T_Deserialize_T>({deserializer})"']
+"de::deserialize" = ['r2cs_cs = "crt_R2csJson.m_Deserialize<P_T>({deserializer}, W_T_Deserialize_T)"']
 
 [vrc_get_vpm]
 # `f.serialize_str(..)` of serde's serializer of a `Formatter`, which is left out: `Display` of `str`
@@ -146,9 +159,9 @@
 "utils::crlf_json_formatter::to_vec_pretty_os_eol" = ['r2cs_cs = "crt_R2csJson.mod_Ser.m_ToVecPrettyOsEol<P_T, W_T_Serialize>({value})"']
 # `LooseManifest` (user packages) is the strict manifest read leniently: the same code reads both.
 # An optional field that fails to be read is its default; the others fail as in the strict one.
-"package_manifest::{impl Deserialize for LooseManifest}::deserialize" = ['r2cs_cs = "crt_VrcGetVpm.mod_PackageManifest.s_LooseManifest.ctor(default(crt_VrcGetVpm.mod_PackageManifest.block_7_0_0_d0_0_0_0_m_30_0.Impl_SerdeCore_De_Deserialize_for_PackageManifest).m_Deserialize({deserializer}.m_Lenient(true)))"']
-"package_manifest::default_if_none" = ['r2cs_cs = "{{ try {{ return {de}.f_missing || {de}.m_IsNull() ? default(W_T_Default).m_Default() : default(W_T_Deserialize_T).m_Deserialize({de}); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return default(W_T_Default).m_Default(); }} }}"', 'r2cs_null_is_default']
-"package_manifest::none_if_none_or_empty" = ['r2cs_cs = "{{ try {{ var r2cs_s = {de}.f_missing || {de}.m_IsNull() ? null : default(crt_SerdeCore.mod_De.mod_Impls.Impl_SerdeCore_De_Deserialize_for_String).m_Deserialize({de}); return string.IsNullOrWhiteSpace(r2cs_s) ? crt_Core.mod_Option.s_Option<System.Uri>.None : crt_Core.mod_Option.s_Option<System.Uri>.Some(default(crt_Url.Impl_SerdeCore_De_Deserialize_for_Url).m_Deserialize({de})); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return crt_Core.mod_Option.s_Option<System.Uri>.None; }} }}"', 'r2cs_null_is_default']
+"package_manifest::{impl Deserialize for LooseManifest}::deserialize" = ['r2cs_cs = "crt_VrcGetVpm.mod_PackageManifest.s_LooseManifest.ctor(crt_VrcGetVpm.mod_PackageManifest.block_7_0_0_d0_0_0_0_m_30_0.Impl_SerdeCore_De_Deserialize_for_PackageManifest({deserializer}.m_Lenient(true)))"']
+"package_manifest::default_if_none" = ['r2cs_cs = "{{ try {{ return {de}.f_missing || {de}.m_IsNull() ? default(W_T_Default).m_Default() : W_T_Deserialize_T({de}); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return default(W_T_Default).m_Default(); }} }}"', 'r2cs_null_is_default']
+"package_manifest::none_if_none_or_empty" = ['r2cs_cs = "{{ try {{ var r2cs_s = {de}.f_missing || {de}.m_IsNull() ? null : crt_SerdeCore.mod_De.mod_Impls.Impl_SerdeCore_De_Deserialize_for_String({de}); return string.IsNullOrWhiteSpace(r2cs_s) ? crt_Core.mod_Option.s_Option<System.Uri>.None : crt_Core.mod_Option.s_Option<System.Uri>.Some(crt_Url.Impl_SerdeCore_De_Deserialize_for_Url({de})); }} catch (Anatawa12.SimpleJson.JsonException) when ({de}.f_lenient) {{ return crt_Core.mod_Option.s_Option<System.Uri>.None; }} }}"', 'r2cs_null_is_default']
 "package_manifest::VrcGetMeta" = ['r2cs_lenient_defaults']
 "utils::deup_deserializer::DedupForwarder" = ['r2cs_to_fixed = "({}).f_inner"']
 "utils::deup_deserializer::{impl DedupForwarder<T>}" = []

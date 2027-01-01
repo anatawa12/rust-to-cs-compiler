@@ -1,0 +1,153 @@
+//! `r2cs_delegate` of a witness trait with one function without `self` (serde's `Deserialize` with
+//! `--serde-json`): the trait has no interface and its impls no witness structs. The function of an
+//! impl is a static method of the class of its module, with the name that the witness struct would
+//! have, and a bound `T: Trait` is a delegate parameter (`System.Func<.., T>`) after the others,
+//! with the name that the witness type parameter would have. The other impls with such a bound
+//! cannot be written (a witness struct has no values) and are not emitted.
+
+use crate::codegen::CodeGenerator;
+use crate::codegen::decl::CsFunctionType;
+use crate::codegen::output::Code;
+use crate::codegen::ty::generic_params::CsTypeParamSource;
+use crate::codegen::witness::WitnessGoal;
+use hir::HasContainer;
+
+/// The signature of the function of the impl being emitted as a static method.
+pub struct DelegateImpl {
+    pub name: String,
+    pub type_params: Vec<String>,
+    pub constraints: Vec<String>,
+    pub params: Vec<String>,
+}
+
+impl<'db> CodeGenerator<'db> {
+    pub fn is_delegate_trait(&self, trait_: hir::Trait) -> bool {
+        crate::codegen::item_exclusion::has_attr(trait_, "r2cs_delegate", self.db)
+    }
+
+    /// The function of a delegate trait.
+    fn delegate_function(&self, trait_: hir::Trait) -> hir::Function {
+        (trait_.items(self.db).into_iter())
+            .filter_map(|item| item.as_function())
+            .find(|&f| crate::codegen::item_exclusion::should_emit(f, self.db))
+            .expect("a delegate trait has a function")
+    }
+
+    /// The C# delegate type of a bound of a delegate trait.
+    pub fn delegate_type_cs(&self, goal: &WitnessGoal<'db>) -> String {
+        let db = self.db;
+        let f = self.delegate_function(goal.trait_);
+        let params = (f.params_without_self(db).iter())
+            .map(|p| {
+                let fixed = p.ty().as_type_param(db).and_then(|p| self.fixed_type_of_param(p));
+                self.rust_type_to_cs(fixed.as_ref().unwrap_or(p.ty()))
+            })
+            .collect::<Vec<_>>();
+        let ret = self.rust_type_to_cs(goal.self_ty());
+        crate::codegen::generic_args("System.Func".to_string(), params.into_iter().chain([ret]))
+    }
+
+    /// The delegate parameters (type and name) of the goals.
+    pub fn delegate_params(&self, goals: &[WitnessGoal<'db>]) -> Vec<String> {
+        let names = self.witness_param_names(goals);
+        (goals.iter().zip(names))
+            .filter(|(goal, _)| self.is_delegate_trait(goal.trait_))
+            .map(|(goal, name)| format!("{} {name}", self.delegate_type_cs(goal)))
+            .collect()
+    }
+
+    /// The names of the delegate parameters of the goals.
+    pub fn delegate_param_names(&self, goals: &[WitnessGoal<'db>]) -> Vec<String> {
+        let names = self.witness_param_names(goals);
+        (goals.iter().zip(names))
+            .filter(|(goal, _)| self.is_delegate_trait(goal.trait_))
+            .map(|(_, name)| name)
+            .collect()
+    }
+
+    /// The delegate arguments of a use with the given sources.
+    pub fn delegate_args(&self, sources: &[CsTypeParamSource<'db>]) -> Vec<String> {
+        (sources.iter())
+            .filter_map(|source| match source {
+                CsTypeParamSource::Witness(goal) if self.is_delegate_trait(goal.trait_) => {
+                    Some(self.witness_cs(goal))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The static method of an impl of a delegate trait, with its type arguments.
+    pub fn delegate_impl_path(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> (String, Vec<CsTypeParamSource<'db>>) {
+        let impl_ = super::serde_deserialize_with::canonical_impl(impl_, self.db);
+        let mut path = self.module_class_cs(impl_.module(self.db));
+        path.push('.');
+        path.push_str(&self.impl_witness_name(impl_));
+        let sources = self.generic_params_cs_sources(impl_.into(), &[], args);
+        (crate::codegen::generic_args(path, self.map_cs_type_param_source(&sources, args)), sources)
+    }
+
+    /// The delegate of an impl of a delegate trait: its method, or a lambda that gives it the
+    /// delegates of its bounds.
+    pub fn delegate_impl_cs(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> String {
+        let (path, sources) = self.delegate_impl_path(impl_, args);
+        let values = self.delegate_args(&sources);
+        if values.is_empty() {
+            return path;
+        }
+        let trait_ref = impl_.trait_ref(self.db).expect("trait impl");
+        let self_ty = impl_.self_ty(self.db).instantiate(self.db, args);
+        let ty = self.delegate_type_cs(&WitnessGoal::new(trait_ref.trait_(), vec![self_ty]));
+        let lambda = format!("new {ty}(r2cs_d => {path}(r2cs_d, {}))", values.join(", "));
+        self.delegate_lambdas.borrow_mut().insert(lambda.clone(), (path, values));
+        lambda
+    }
+
+    /// The method to call and the delegates to give it after the arguments, for a call of the
+    /// delegate `callee`: the method of the impl itself when the delegate is a lambda of it.
+    pub fn delegate_callee(&self, callee: String) -> (String, Vec<String>) {
+        (self.delegate_lambdas.borrow().get(&callee).cloned()).unwrap_or((callee, Vec::new()))
+    }
+
+    /// Whether the impl is not emitted as it has a bound of a delegate trait, which a witness
+    /// struct cannot take.
+    pub fn is_impl_with_delegate_bound(&self, impl_: hir::Impl) -> bool {
+        impl_.trait_(self.db).is_some_and(|t| !self.is_delegate_trait(t))
+            && (self.witness_goals(impl_.into(), &[], &[]).iter()).any(|g| self.is_delegate_trait(g.trait_))
+    }
+
+    /// Emits the function of an impl of a delegate trait as a static method.
+    pub fn emit_delegate_impl(&self, out: &mut Code, impl_: hir::Impl) {
+        let db = self.db;
+        let goals = self.witness_goals(impl_.into(), &[], &[]);
+        // the generic impls of serde read with visitors that are generic over `Deserialize`, which
+        // cannot be written: they are written only with a hand-written body (`r2cs_cs`)
+        let generic = goals.iter().any(|g| self.is_delegate_trait(g.trait_));
+        let hand_written = (impl_.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .any(|f| crate::codegen::item_exclusion::r2cs_cs(f, db).is_some());
+        // (the unsupported `#[derive(Deserialize)]` of a generic type is reported below)
+        if generic && !hand_written && !self.is_derived_deserialize(impl_) {
+            out.wln(format!("// {}: a generic impl of a delegate trait", self.impl_witness_name(impl_)));
+            return;
+        }
+        let (type_params, constraints) = self.generic_def_params_cs(impl_.into());
+        let _env = self.witness_env_scope(&goals);
+        let f = self.delegate_function(impl_.trait_(db).expect("trait impl"));
+        let Some(f) = (impl_.items(db).into_iter())
+            .filter_map(|item| item.as_function())
+            .find(|g| g.name(db) == f.name(db))
+        else {
+            return;
+        };
+        debug_assert!(matches!(f.container(db), hir::ItemContainer::Impl(_)));
+        *self.delegate_impl.borrow_mut() = Some(DelegateImpl {
+            name: self.impl_witness_name(impl_),
+            type_params,
+            constraints,
+            params: self.delegate_params(&goals),
+        });
+        self.emit_function_inner(out, f, Some(impl_), CsFunctionType::TraitDefaultImpl);
+        self.delegate_impl.borrow_mut().take();
+    }
+}
