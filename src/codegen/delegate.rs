@@ -77,12 +77,71 @@ impl<'db> CodeGenerator<'db> {
             .collect()
     }
 
+    /// Whether the trait method is a default method with a bound of a delegate trait (serde's
+    /// `next_value`, which gives `PhantomData` as the seed): it cannot be written, and is not in
+    /// the interface. The impls that have the method write it (r2cs_json).
+    pub fn is_dropped_default(&self, f: hir::Function) -> bool {
+        matches!(f.container(self.db), hir::ItemContainer::Trait(t) if self.is_witness_trait(t))
+            && f.has_body(self.db)
+            && (self.witness_goals(f.into(), &[], &[]).iter()).any(|g| self.is_delegate_trait(g.trait_))
+    }
+
+    /// The type whose class has the function of the impl (`Foo.m_Deserialize`): a type of the
+    /// crate without type parameters that has a class of its own. The functions of the other impls
+    /// are in the classes of their modules.
+    fn delegate_class(&self, impl_: hir::Impl) -> Option<hir::Adt> {
+        let db = self.db;
+        let adt = impl_.self_ty(db).as_adt()?;
+        let has = |name| crate::codegen::item_exclusion::has_attr(adt, name, db);
+        let has_value = |name| crate::codegen::item_exclusion::attr_value(adt, name, db).is_some();
+        let has_class = adt.module(db).krate(db) == impl_.module(db).krate(db)
+            && hir::GenericDef::from(adt).type_or_const_params(db).is_empty()
+            && !has("r2cs_skip")
+            && !has("r2cs_flat_option")
+            && !has_value("r2cs_cs_type")
+            && !crate::codegen::exceptions::is_exception_enum(adt, db)
+            && self.fixed_type_of_adt(adt).is_none()
+            && crate::codegen::serde_identifier::serde_identifier_of_adt(adt, db).is_none()
+            && !matches!(adt, hir::Adt::Struct(s) if crate::codegen::serde_deserialize_with::is_deserialize_with_wrapper(s, db));
+        has_class.then_some(adt)
+    }
+
+    /// Emits the functions of the impls into the classes of their types (see `delegate_class`).
+    pub fn emit_delegate_class_methods(&self, out: &mut Code) {
+        for impl_ in std::mem::take(&mut *self.delegate_class_methods.borrow_mut()) {
+            let adt = self.delegate_class(impl_).expect("a class");
+            let mut chain = vec![adt.module(self.db)];
+            while let Some(parent) = chain.last().unwrap().parent(self.db) {
+                chain.push(parent);
+            }
+            for &module in chain.iter().rev() {
+                out.w(format!("public static partial class {} ", self.mod_simple_name(module)));
+                out.open_brace();
+            }
+            let class = self.adt_name_cs(adt);
+            // the items in the body go after the class, in the module
+            self.hoist_locals(out, adt.module(self.db), |out| {
+                out.w(format!("partial class {} ", class.rsplit('.').next().unwrap()));
+                out.open_brace();
+                self.emit_delegate_function(out, impl_);
+                out.close_brace();
+            });
+            for _ in &chain {
+                out.close_brace();
+            }
+        }
+    }
+
     /// The static method of an impl of a delegate trait, with its type arguments.
     pub fn delegate_impl_path(&self, impl_: hir::Impl, args: &[hir::Type<'db>]) -> (String, Vec<CsTypeParamSource<'db>>) {
         let impl_ = super::serde_deserialize_with::canonical_impl(impl_, self.db);
-        let mut path = self.module_class_cs(impl_.module(self.db));
-        path.push('.');
-        path.push_str(&self.impl_witness_name(impl_));
+        let path = match self.delegate_class(impl_) {
+            Some(adt) => {
+                let f = self.delegate_function(impl_.trait_(self.db).expect("trait impl"));
+                format!("{}.{}", self.adt_name_cs(adt), self.function_name(f))
+            }
+            None => format!("{}.{}", self.module_class_cs(impl_.module(self.db)), self.impl_witness_name(impl_)),
+        };
         let sources = self.generic_params_cs_sources(impl_.into(), &[], args);
         (crate::codegen::generic_args(path, self.map_cs_type_param_source(&sources, args)), sources)
     }
@@ -119,6 +178,17 @@ impl<'db> CodeGenerator<'db> {
     /// Emits the function of an impl of a delegate trait as a static method.
     pub fn emit_delegate_impl(&self, out: &mut Code, impl_: hir::Impl) {
         let db = self.db;
+        if self.delegate_class(impl_).is_some() {
+            out.wln(format!("// {}: in the class of the type", self.impl_witness_name(impl_)));
+            self.delegate_class_methods.borrow_mut().push(impl_);
+        } else {
+            self.emit_delegate_function(out, impl_);
+        }
+    }
+
+    fn emit_delegate_function(&self, out: &mut Code, impl_: hir::Impl) {
+        let db = self.db;
+        let _defaults = self.ignored_impl_params_as_defaults(impl_);
         let goals = self.witness_goals(impl_.into(), &[], &[]);
         // the generic impls of serde read with visitors that are generic over `Deserialize`, which
         // cannot be written: they are written only with a hand-written body (`r2cs_cs`)
@@ -142,7 +212,10 @@ impl<'db> CodeGenerator<'db> {
         };
         debug_assert!(matches!(f.container(db), hir::ItemContainer::Impl(_)));
         *self.delegate_impl.borrow_mut() = Some(DelegateImpl {
-            name: self.impl_witness_name(impl_),
+            name: match self.delegate_class(impl_) {
+                Some(_) => self.function_name(f),
+                None => self.impl_witness_name(impl_),
+            },
             type_params,
             constraints,
             params: self.delegate_params(&goals),

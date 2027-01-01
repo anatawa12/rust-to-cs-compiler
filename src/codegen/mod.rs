@@ -104,6 +104,8 @@ pub struct CodeGenerator<'db> {
     next_signature_generic: RefCell<Option<(String, String)>>,
     /// The signature of the next function, of an impl of a delegate trait (see `delegate`).
     delegate_impl: RefCell<Option<delegate::DelegateImpl>>,
+    /// The impls of delegate traits whose functions go to the classes of their types.
+    delegate_class_methods: RefCell<Vec<hir::Impl>>,
     /// The lambdas written for delegates, with the method and delegates that they call.
     delegate_lambdas: RefCell<std::collections::HashMap<String, (String, Vec<String>)>>,
     /// The functions of the root module of the crate `r2cs_serde` (`exstd/r2cs_serde`), which
@@ -218,6 +220,7 @@ impl<'db> CodeGenerator<'db> {
             witness_env_goals: RefCell::new(Vec::new()),
             next_signature_generic: RefCell::new(None),
             delegate_impl: RefCell::new(None),
+            delegate_class_methods: Default::default(),
             delegate_lambdas: Default::default(),
             r2cs_serde_functions: std::cell::OnceCell::new(),
             extension_methods: RefCell::new(BTreeMap::new()),
@@ -280,6 +283,7 @@ impl<'db> CodeGenerator<'db> {
         }
 
         self.emit_module(out, krate.root_module(db), &adt_impls);
+        self.emit_delegate_class_methods(out);
         self.emit_foreign_locals(out);
         self.emit_extension_classes(out);
         // the C# output names the error, for the build to fail
@@ -535,7 +539,7 @@ impl<'db> CodeGenerator<'db> {
     /// While an impl is emitted, its parameters that are given to an ignored parameter of its self
     /// type (the hasher `S` of `impl<K, V, S> Deserialize for HashMap<K, V, S>`), which C# does not
     /// have, are their defaults (`RandomState`), in the types and the witnesses of its bodies.
-    fn ignored_impl_params_as_defaults(&self, impl_: Impl) -> NewTypeMapScope<'db, '_> {
+    pub(crate) fn ignored_impl_params_as_defaults(&self, impl_: Impl) -> NewTypeMapScope<'db, '_> {
         let db = self.db;
         let mut scope = self.type_map.modify();
         for param in generic_types(&hir::GenericDef::from(impl_).params0(db)) {
@@ -681,7 +685,7 @@ impl<'db> CodeGenerator<'db> {
         for f in (trait_.items(db).iter())
             .filter_map(|x| x.as_function())
             .filter(|f| !implemented_fns.contains(f.name(db).symbol()))
-            .filter(|&f| should_emit(f, db))
+            .filter(|&f| should_emit(f, db) && !self.is_dropped_default(f))
             // the unstable methods of another crate, which its ex crate does not have (it has the
             // private API, `#[doc(hidden)]`, which the code of the crate may call)
             .filter(|&f| {

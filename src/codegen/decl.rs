@@ -74,7 +74,7 @@ impl<'db> CodeGenerator<'db> {
 
         for item in t.items(db) {
             match item {
-                AssocItem::Function(f) if !should_emit(f, db) => {}
+                AssocItem::Function(f) if !should_emit(f, db) || self.is_dropped_default(f) => {}
                 AssocItem::Function(f) => {
                     if f.has_self_param(db) {
                         self.emit_function_signature(out, f, "", CsFunctionType::Normal, None);
@@ -153,7 +153,7 @@ impl<'db> CodeGenerator<'db> {
 
         for item in t.items(db) {
             match item {
-                AssocItem::Function(f) if !should_emit(f, db) => {}
+                AssocItem::Function(f) if !should_emit(f, db) || self.is_dropped_default(f) => {}
                 AssocItem::Function(f) => {
                     let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
                     self.emit_function_signature(out, f, "", CsFunctionType::Witness, None);
@@ -188,7 +188,7 @@ impl<'db> CodeGenerator<'db> {
                 let AssocItem::Function(f) = item else {
                     continue;
                 };
-                if !f.has_body(db) {
+                if !f.has_body(db) || self.is_dropped_default(f) {
                     continue;
                 }
                 self.emit_function_inner(out, f, None, CsFunctionType::TraitDefaultImpl);
@@ -232,7 +232,7 @@ impl<'db> CodeGenerator<'db> {
         out.dedent();
         out.open_brace();
         for f in (t.items(db).into_iter()).filter_map(|item| item.as_function()) {
-            if !should_emit(f, db) {
+            if !should_emit(f, db) || self.is_dropped_default(f) {
                 continue;
             }
             let _env = self.witness_env_scope(&self.witness_goals(f.into(), &[], &[]));
@@ -417,6 +417,7 @@ impl<'db> CodeGenerator<'db> {
                 // the unstable methods of a trait of another crate are not in its ex crate (as in
                 // the impls)
                 if !should_emit(f, db)
+                    || self.is_dropped_default(f)
                     || hir::HasCrate::krate(&goal.trait_, db) != hir::HasCrate::krate(&t, db) && f.is_unstable(db)
                 {
                     continue;

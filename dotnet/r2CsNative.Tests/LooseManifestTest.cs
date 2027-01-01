@@ -9,7 +9,7 @@ public sealed class LooseManifestTest
 {
     private static VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest.s_PackageManifest Load(string json) =>
         VrcGetVpm.crt_VrcGetVpm.mod_PackageManifest
-            .Impl_SerdeCore_De_Deserialize_for_LooseManifest(Deserializer.m_OfValue(JsonParser.Parse(json))).f_0;
+            .s_LooseManifest.m_Deserialize(Deserializer.m_OfValue(JsonParser.Parse(json))).f_0;
 
     [Fact]
     public void BadOptionalFieldsAreDefaults()

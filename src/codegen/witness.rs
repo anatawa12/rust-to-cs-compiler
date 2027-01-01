@@ -527,7 +527,13 @@ impl<'db> CodeGenerator<'db> {
         'db: 'a,
     {
         let goals = goals.into_iter().collect::<Vec<_>>();
-        let names = goals.iter().map(|g| self.witness_param_name(g)).collect::<Vec<_>>();
+        // a delegate is a value: `readT` (see `delegate`)
+        let names = (goals.iter())
+            .map(|g| match self.is_delegate_trait(g.trait_) {
+                true => format!("read{}", self.mangle_type(g.self_ty())),
+                false => self.witness_param_name(g),
+            })
+            .collect::<Vec<_>>();
         let keys = goals.iter().map(|g| self.witness_key(g)).collect::<Vec<_>>();
         (names.iter().enumerate())
             .map(|(i, name)| {
