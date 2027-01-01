@@ -36,7 +36,6 @@ sealed class Options
     public bool MergeLocals { get; private set; }
 
     public bool Rename { get; private set; }
-    public bool FlattenModules { get; private set; }
 
     public bool StripConstraints { get; private set; }
 
@@ -92,9 +91,6 @@ sealed class Options
                     break;
                 case "--tree-shake":
                     options.TreeShake = true;
-                    break;
-                case "--flatten-modules":
-                    options.FlattenModules = true;
                     break;
                 case "--rename":
                     options.Rename = true;
