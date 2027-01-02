@@ -515,6 +515,8 @@ pub enum ResultConv {
     /// The `Option` of parsing the string as the unsigned integer of the `Result`, without the
     /// exception of its error.
     ParseUnsigned,
+    /// `.ok()` of a call of a function of `r2cs_ok_variant`.
+    OkVariant,
 }
 
 /// A disposal declared by [`DropDeclExpr`].

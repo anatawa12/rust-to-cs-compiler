@@ -757,9 +757,57 @@ impl<'db> CodeGenerator<'db> {
             emitter.emit_function_body(eir_fn, out);
             out.close_brace();
 
+            if crate::codegen::item_exclusion::is_ok_variant(f, db) {
+                self.emit_ok_variant(out, f, cs_type);
+            }
+
             self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         }
         out.blank_line();
+    }
+
+    fn option_cs(&self, value: &hir::Type<'db>) -> String {
+        format!("crt_Core.mod_Option.s_Option<{}>", self.rust_type_to_cs(value))
+    }
+
+    fn is_match_of_results(&self, f: hir::Function) -> bool {
+        use syntax::ast::{self, HasArgList, HasName};
+        let db = self.db;
+        let Some(source) = self.eir_sem.source(f) else { return false };
+        let Some(ast::Expr::MatchExpr(tail)) = source.value.body().and_then(|b| b.tail_expr()) else {
+            return false;
+        };
+        tail.match_arm_list().into_iter().flat_map(|l| l.arms()).all(|arm| {
+            matches!(arm.expr(), Some(ast::Expr::CallExpr(call))
+                if call.expr().is_some_and(|c| matches!(c.to_string().as_str(), "Ok" | "Err")))
+        })
+    }
+
+    /// `m_OkF` of a function of `r2cs_ok_variant`: its body with `Some` for `return` and `None`
+    /// for the errors.
+    fn emit_ok_variant(&self, out: &mut Code, f: hir::Function, cs_type: CsFunctionType) {
+        let db = self.db;
+        let eir_fn = self.eir_sem.eir_node(f).unwrap();
+        // each arm of the tail `match` is `Ok(..)` or `Err(..)`: an error of a call in the body
+        // (`?`) would be thrown instead of being `None`
+        if f.is_async(db) || !self.is_match_of_results(f) {
+            crate::codegen::diagnostics::error(
+                "r2cs_unsupported_ok_variant",
+                "`r2cs_ok_variant` is for a function whose body is a `match` with `Ok(..)` and `Err(..)` arms",
+                f.name(db).as_str(),
+            );
+            return;
+        }
+        let option = self.option_cs(&self.emitted_ret_ty(f));
+        out.blank_line();
+        self.next_signature_ok_variant.set(true);
+        self.emit_function_signature(out, f, "", cs_type, None);
+        out.wln("");
+        out.open_brace();
+        let mut emitter = EirEmitter::new(self, false, cs_type);
+        emitter.ok_variant_option = Some(option);
+        emitter.emit_function_body(eir_fn, out);
+        out.close_brace();
     }
 
     /// The overload returning the `Option` of a function of `r2cs_try_pattern`. False if the
@@ -952,7 +1000,11 @@ impl<'db> CodeGenerator<'db> {
             cs_ret = "bool".to_string();
             out_param = Some(format!("out {} r2cs_value", self.rust_type_to_cs(&value)));
         }
-        let m_name = delegate_impl.as_ref().map_or_else(|| self.function_name(f), |d| d.name.clone());
+        let mut m_name = delegate_impl.as_ref().map_or_else(|| self.function_name(f), |d| d.name.clone());
+        if self.next_signature_ok_variant.replace(false) {
+            cs_ret = self.option_cs(&ret_ty);
+            m_name = m_name.replacen("m_", "m_Ok", 1);
+        }
         let has_self = f.has_self_param(db);
         let is_static = match function_type {
             CsFunctionType::Normal => !has_self,

@@ -1,3 +1,5 @@
+use hir::HasContainer;
+use crate::codegen::item_exclusion::is_ok_variant;
 use crate::codegen::CodeGenerator;
 use crate::codegen::errors::CsError;
 use crate::codegen::body::eir::*;
@@ -87,13 +89,52 @@ impl MutatingEirVisitor for Results<'_, '_> {
 }
 
 /// The types of a call that throws.
-struct ThrowingCall<'db> {
+pub(crate) struct ThrowingCall<'db> {
     result: hir::Type<'db>,
     ok: hir::Type<'db>,
     error: hir::Type<'db>,
 }
 
 impl<'db> CodeGenerator<'db> {
+    /// `U8` of `u8` (up to `U64`), `NonZeroU8` of `NonZero<u8>`: the types `m_OkParse..` is written for.
+    pub(crate) fn unsigned_parse_name(&self, ty: &hir::Type<'db>) -> Option<String> {
+        let unsigned = |ty: &hir::Type<'db>| {
+            let name = ty.as_builtin()?.name().as_str().to_string();
+            matches!(name.as_str(), "u8" | "u16" | "u32" | "u64").then(|| name.to_uppercase())
+        };
+        if let Some((adt, args)) = ty.as_adt_with_args() {
+            let non_zero = adt.name(self.db).as_str() == "NonZero";
+            let name = non_zero.then(|| args.into_iter().next().flatten()).flatten();
+            // the runtime has only `NonZeroU8Inner`
+            return (unsigned(&name?)? == "U8").then(|| "NonZeroU8".to_string());
+        }
+        unsigned(ty)
+    }
+
+    /// The function of `r2cs_ok_variant` a call of a function calls: itself, or that of the impl
+    /// for a method of a trait that makes `Self` (`ReleaseType::try_from(byte)`).
+    pub(crate) fn ok_variant_function(&self, expr: &Expr, call: &ThrowingCall<'db>) -> Option<hir::Function> {
+        let db = self.db;
+        let Expr::CallExpr(call_expr) = expr else { return None };
+        let f = self.throwing_callee(expr)?;
+        if is_ok_variant(f, db) {
+            return Some(f);
+        }
+        let hir::ItemContainer::Trait(trait_) = f.container(db) else { return None };
+        let args = (call_expr.arg_list().args())
+            .map(|arg| self.eir_sem.type_of_expr_opt(arg).map(|ty| ty.original))
+            .collect::<Option<Vec<_>>>()?;
+        (hir::Impl::all_for_type(db, call.ok.clone()).into_iter())
+            .filter(|impl_| impl_.trait_(db) == Some(trait_))
+            .flat_map(|impl_| impl_.items(db))
+            .filter_map(|item| item.as_function())
+            .find(|g| {
+                g.name(db) == f.name(db)
+                    && is_ok_variant(*g, db)
+                    && (g.params_without_self(db).iter().map(|p| p.ty())).eq(args.iter())
+            })
+    }
+
     /// The function, if the expression is a call of a function that throws.
     fn throwing_callee(&self, expr: &Expr) -> Option<hir::Function> {
         let Expr::CallExpr(call) = expr else { return None };
@@ -349,6 +390,19 @@ impl MutatingEirVisitor for Converter<'_, '_, '_> {
                 let source = self.take_receiver(&mut { receiver });
                 *expr = b.result_conv(ResultConv::ParseUnsigned, call.result.clone(), source, ty);
                 return self.visit_expr(expr);
+            }
+            // `.ok()` of a function of `r2cs_ok_variant`
+            Expr::CallExpr(_)
+                if let Some(receiver) = self.receiver_of(expr, "ok")
+                    && let Some(call) = t.throwing_call(receiver)
+                    && t.ok_variant_function(receiver, &call).is_some()
+                    && let Some(ty) = t.eir_sem.type_of_expr_opt(expr) =>
+            {
+                let ty = ty.original;
+                let receiver = self.take_receiver(expr);
+                let b = self.builder(&receiver);
+                *expr = b.result_conv(ResultConv::OkVariant, call.result.clone(), receiver, ty);
+                return ControlFlow::Continue(());
             }
             // `f().ok()`
             Expr::CallExpr(_)
@@ -1367,8 +1421,7 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
         let db = self.t.db;
         matches!(f.name(db).as_str(), "parse" | "from_str")
             && (call.error.as_adt()).is_some_and(|error| error.name(db).as_str() == "ParseIntError")
-            && (call.ok.as_builtin())
-                .is_some_and(|ty| matches!(ty.name().as_str(), "u8" | "u16" | "u32" | "u64"))
+            && self.t.unsigned_parse_name(&call.ok).is_some()
     }
 
     fn take_receiver(&self, expr: &mut Expr) -> Expr {

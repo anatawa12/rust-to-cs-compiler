@@ -787,3 +787,29 @@ pub fn test_try_pattern() {
     assert!(sum == 4);
     assert!(try_pattern_digit("5").map(|x| x + 1) == Some(6));
 }
+
+struct Letter(u8);
+struct NotLetter;
+
+impl TryFrom<u8> for Letter {
+    type Error = NotLetter;
+
+    #[cfg_attr(r2cs, r2cs_ok_variant)]
+    fn try_from(value: u8) -> Result<Self, NotLetter> {
+        match value {
+            b'a' => Ok(Letter(1)),
+            _ => Err(NotLetter),
+        }
+    }
+}
+
+#[cfg_attr(test, test)]
+pub fn test_ok_variant() {
+    assert!(Letter::try_from(b'a').ok().map(|x| x.0) == Some(1));
+    assert!(Letter::try_from(b'z').ok().is_none());
+    assert!(Letter::try_from(b'z').is_err());
+    let parse = |s: &str| s.parse::<std::num::NonZeroU8>().ok().map(|x| x.get());
+    assert!(parse("3") == Some(3));
+    assert!(parse("0").is_none());
+    assert!(parse("256").is_none());
+}

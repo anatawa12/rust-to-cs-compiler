@@ -395,6 +395,12 @@ pub fn is_try_pattern(f: hir::Function, db: &dyn HirDatabase) -> bool {
     has_attr(f, "r2cs_try_pattern", db)
 }
 
+/// `r2cs_ok_variant` of a function that returns `Result<T, E>`: `m_OkF`, which returns `Option<T>`,
+/// is also made, and `.ok()` of a call of the function calls it instead of catching.
+pub fn is_ok_variant(f: hir::Function, db: &dyn HirDatabase) -> bool {
+    has_attr(f, "r2cs_ok_variant", db)
+}
+
 /// `r2cs_impl_cs_type = "Type"` of a function: the `impl Trait` of its return type (other than a
 /// `Future`) is that C# type (see `ty.rs`)
 pub fn r2cs_impl_cs_type(f: hir::Function, db: &dyn HirDatabase) -> Option<String> {

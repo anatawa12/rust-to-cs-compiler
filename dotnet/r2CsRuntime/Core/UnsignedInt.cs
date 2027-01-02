@@ -73,6 +73,11 @@ public static partial class crt_Core
                 ? crt_Core.mod_Option.s_Option<ulong>.Some((ulong)value)
                 : crt_Core.mod_Option.s_Option<ulong>.None;
 
+        public static crt_Core.mod_Option.s_Option<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>> m_OkParseNonZeroU8(string source) =>
+            m_ParseUnsigned(source, byte.MaxValue) is { has: true, f_0: var value } && value != 0
+                ? crt_Core.mod_Option.s_Option<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>>.Some(new crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner> { inner = new crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner { inner = (byte)value } })
+                : crt_Core.mod_Option.s_Option<crt_Core.mod_Num.mod_Nonzero.s_NonZero<byte, crt_Core.mod_Num.mod_NicheTypes.s_NonZeroU8Inner>>.None;
+
         // an optional leading `+` followed by one or more ASCII digits, up to `max`
         public static partial crt_Core.mod_Option.s_Option<ulong> m_ParseUnsigned(string l_src_0, ulong l_max_0)
         {

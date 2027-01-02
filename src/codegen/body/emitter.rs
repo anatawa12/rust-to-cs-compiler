@@ -65,6 +65,9 @@ pub struct EirEmitter<'g, 'db> {
     ctx: RefCell<CodeContext<'db>>,
     /// The function being emitted is the `bool F(.., out T)` of `r2cs_try_pattern`.
     pub try_pattern: bool,
+    /// The C# type of the `Option` of the `m_Ok..` being emitted (`r2cs_ok_variant`): a `return`
+    /// makes `Some`, and a `throw` of the error is `None`.
+    pub ok_variant_option: Option<String>,
 
     // internals
     match_index: AtomicUsize,
@@ -149,6 +152,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             deferred: RefCell::new(Vec::new()),
             cs_type,
             try_pattern: false,
+            ok_variant_option: None,
         }
     }
 
@@ -544,6 +548,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 out.wln("}");
                 info
             }
+            eir::Expr::PanicExpr(panic)
+                if panic.kind() == eir::PanicKind::Thrown
+                    && let Some(option) = &self.ok_variant_option =>
+            {
+                out.w("return ").w(option.as_str()).wln(".None;");
+                EmittedExprInfo::diverging()
+            }
             eir::Expr::ReturnExpr(ret_expr) => {
                 // a unit value (`i.hash(h)` of a match arm at the tail) is a statement: the C#
                 // function returns void
@@ -554,6 +565,16 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if !info.diverging {
                         self.emit_return_void(out);
                     }
+                    EmittedExprInfo::diverging()
+                } else if let Some(value_expr) = ret_expr.expr()
+                    && let Some(option) = &self.ok_variant_option
+                {
+                    let value = self.emit_adjusted(
+                        self.emit_expr_str_ast(value_expr),
+                        self.eir_sem.type_of_expr(value_expr),
+                        || "return".to_string(),
+                    );
+                    out.w("return ").w(option.as_str()).w(".Some(").w(value).wln(");");
                     EmittedExprInfo::diverging()
                 } else if let Some(value_expr) = ret_expr.expr()
                     && self.ctx.borrow().try_pattern
@@ -2391,11 +2412,24 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let (ok, _) = self.cg.result_args(&result).unwrap();
                 code!(
                     "VrcGetVpm.crt_Core.mod_Num.m_OkParse",
-                    ok.as_builtin().unwrap().name().as_str().to_uppercase(),
+                    self.cg.unsigned_parse_name(&ok).unwrap(),
                     "(",
                     self.emit_expr_str_ast(conv.expr()),
                     ")"
                 )
+            }
+            eir::Expr::ResultConvExpr(conv) if conv.kind() == eir::ResultConv::OkVariant => {
+                // `W.m_TryFrom(x)` to `W.m_OkTryFrom(x)`: the callee is the first of that name
+                let call = self.emit_expr_str_ast(conv.expr());
+                let eir::Expr::CallExpr(call_expr) = conv.expr() else { unreachable!() };
+                let eir::Expr::PathExpr(path) = call_expr.expr() else { unreachable!() };
+                let Some(PathResolution::Def(ModuleDef::Function(f))) = self.eir_sem.resolve_path(path.path())
+                else {
+                    unreachable!()
+                };
+                let name = self.cg.function_name(f);
+                let ok_name = name.replacen("m_", "m_Ok", 1);
+                code!(call.as_str().replacen(&format!(".{name}"), &format!(".{ok_name}"), 1))
             }
             eir::Expr::ResultConvExpr(conv) => {
                 let result = self.eir_sem.synthetic(conv.result()).ty.unwrap();
@@ -2404,7 +2438,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     eir::ResultConv::Unwrap => "OrThrow",
                     eir::ResultConv::CatchTask => "CatchTask",
                     eir::ResultConv::UnwrapTask => "UnwrapTask",
-                    eir::ResultConv::ParseUnsigned => unreachable!(),
+                    eir::ResultConv::ParseUnsigned | eir::ResultConv::OkVariant => unreachable!(),
                 };
                 code!(
                     "r2CsRuntime.TryHelper.",
