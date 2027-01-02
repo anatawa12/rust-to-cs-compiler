@@ -3,13 +3,10 @@ using s_Guid = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_TraverseAssets.s_Guid;
 
 namespace VrcGetVpm;
 
-// vrc-get-vpm src/unity_project/find_legacy_assets.rs find_legacy_assets_by_guid.
+// vrc-get-vpm src/unity_project/find_legacy_assets.rs find_legacy_assets_by_guid and check_guid.
 // The GUIDs are looked up in Unity's AssetDatabase, as the C# port of vrc-get in VPAI did, instead
-// of reading every .meta under Assets. Like vrc-get, only the assets under Assets are taken, and the
-// kind (file or folder) must match the one the package defines.
-// TODO: the rest of the search for legacy assets was to be written by hand with Unity's API too:
-// check_guid still reads the .meta of the asset found by its path (TraverseAssets::try_parse_meta);
-// AssetDatabase.AssetPathToGUID does that.
+// of reading the .meta files. Like vrc-get, only the assets under Assets are taken, and the kind
+// (file or folder) must match the one the package defines.
 public partial class crt_VrcGetVpm
 {
     public static partial class mod_UnityProject
@@ -34,6 +31,22 @@ public partial class crt_VrcGetVpm
                     (isFile ? l_found_files_0 : l_found_folders_0).InsertPath(path, packageName);
                 }
                 return crt_Core.mod_Future.mod_Ready.m_Ready(default(ValueTuple));
+            }
+
+            // for paths other than UdonSharp, the GUID is not checked. Unity returns an empty string
+            // for an asset it doesn't know, which is accepted like a .meta without a GUID.
+            public static partial RustTask<bool> m_CheckGuid(
+                mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0,
+                string l_path_0,
+                crt_Core.mod_Option.s_Option<s_Guid> l_guid_0)
+            {
+                var matches = true;
+                if (l_path_0 == "Assets/UdonSharp" && l_guid_0 is { has: true, f_0: var guid })
+                {
+                    var actual = UnityEditor.AssetDatabase.AssetPathToGUID(l_path_0);
+                    matches = string.IsNullOrEmpty(actual) || actual == GuidString(guid);
+                }
+                return crt_Core.mod_Future.mod_Ready.m_Ready(matches);
             }
 
             // the GUID of Unity: the 16 bytes in lowercase hex, as in the .meta files

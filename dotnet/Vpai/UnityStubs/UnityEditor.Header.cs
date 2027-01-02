@@ -37,6 +37,7 @@ namespace UnityEditor
     {
         public static void Refresh() => throw null;
         public static string GUIDToAssetPath(string guid) => throw null;
+        public static string AssetPathToGUID(string path) => throw null;
         public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object => throw null;
         public static string GetAssetPath(UnityEngine.Object asset) => throw null;
     }

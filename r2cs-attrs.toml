@@ -285,6 +285,9 @@
 # The walk of the directories it used (async_stream::stream!) has no other use.
 "unity_project::find_legacy_assets::find_legacy_assets_by_guid" = ["r2cs_native"]
 "utils::traverse_assets::find_assets" = ["r2cs_skip"]
+# the GUID of the found asset is checked with AssetDatabase too, so nothing reads the .meta files
+"unity_project::find_legacy_assets::check_guid" = ["r2cs_native"]
+"utils::traverse_assets::try_parse_meta" = ["r2cs_skip"]
 # the migrations of a project to a newer Unity or to VPM, which VPAI does not use (the first is the
 # other use of find_assets)
 "unity_project::migrate_unity" = ["r2cs_skip"]
