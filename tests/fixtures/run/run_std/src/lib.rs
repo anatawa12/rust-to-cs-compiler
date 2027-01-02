@@ -752,3 +752,38 @@ pub fn test_ok_try() {
     assert!("256".parse::<u8>().ok().is_none() && "-0".parse::<u32>().ok().is_none());
     assert!("18446744073709551615".parse::<u64>().ok() == Some(u64::MAX));
 }
+
+#[cfg_attr(r2cs, r2cs_try_pattern)]
+fn try_pattern_digit(s: &str) -> Option<u8> {
+    if s == "one" {
+        return Some(1);
+    }
+    let n = s.parse::<u8>().ok()?;
+    if n > 9 {
+        return None;
+    }
+    Some(n)
+}
+
+fn try_pattern_let_else(s: &str) -> u8 {
+    let Some(n) = try_pattern_digit(s) else {
+        return 100;
+    };
+    n
+}
+
+#[cfg_attr(test, test)]
+pub fn test_try_pattern() {
+    assert!(try_pattern_let_else("3") == 3);
+    assert!(try_pattern_let_else("one") == 1);
+    assert!(try_pattern_let_else("10") == 100);
+    let mut sum = 0;
+    if let Some(n) = try_pattern_digit("4") {
+        sum += n;
+    }
+    if let Some(n) = try_pattern_digit("x") {
+        sum += n;
+    }
+    assert!(sum == 4);
+    assert!(try_pattern_digit("5").map(|x| x + 1) == Some(6));
+}

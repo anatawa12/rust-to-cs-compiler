@@ -389,6 +389,12 @@ pub fn is_cs_enum(adt: hir::Adt, db: &dyn HirDatabase) -> bool {
         && r2cs_cs_type(adt, db).is_none()
 }
 
+/// `r2cs_try_pattern` of a function that returns `Option<T>`: in C# it is `bool F(.., out T)`, and
+/// an overload returning the `Option` is made for the uses of the value.
+pub fn is_try_pattern(f: hir::Function, db: &dyn HirDatabase) -> bool {
+    has_attr(f, "r2cs_try_pattern", db)
+}
+
 /// `r2cs_impl_cs_type = "Type"` of a function: the `impl Trait` of its return type (other than a
 /// `Future`) is that C# type (see `ty.rs`)
 pub fn r2cs_impl_cs_type(f: hir::Function, db: &dyn HirDatabase) -> Option<String> {

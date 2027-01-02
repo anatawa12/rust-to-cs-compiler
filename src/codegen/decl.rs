@@ -737,6 +737,9 @@ impl<'db> CodeGenerator<'db> {
 
             self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         } else {
+            let try_pattern = crate::codegen::item_exclusion::is_try_pattern(f, db)
+                && self.emit_try_pattern_overload(out, f, cs_type);
+            self.next_signature_try_pattern.set(try_pattern);
             self.emit_function_signature(
                 out,
                 f,
@@ -750,12 +753,45 @@ impl<'db> CodeGenerator<'db> {
             // Try to generate a real body using BodyGen
             let eir_fn = self.eir_sem.eir_node(f).unwrap();
             let mut emitter = EirEmitter::new(self, is_async, cs_type);
+            emitter.try_pattern = try_pattern;
             emitter.emit_function_body(eir_fn, out);
             out.close_brace();
 
             self.deferred_of_function(out, emitter.deferred(), f.module(self.db));
         }
         out.blank_line();
+    }
+
+    /// The overload returning the `Option` of a function of `r2cs_try_pattern`. False if the
+    /// function cannot be one.
+    fn emit_try_pattern_overload(&self, out: &mut Code, f: hir::Function, cs_type: CsFunctionType) -> bool {
+        let db = self.db;
+        let ret_ty = f.ret_ty(db);
+        let option = (ret_ty.as_adt_with_args())
+            .filter(|(adt, _)| self.lang_items.Option().map(Into::into) == Some(*adt))
+            .is_some();
+        if !option || f.has_self_param(db) || f.is_async(db) || !self.generic_def_params_cs(f.into()).0.is_empty() {
+            crate::codegen::diagnostics::error(
+                "r2cs_unsupported_try_pattern",
+                "`r2cs_try_pattern` is for a function without `self` and generics that returns an `Option`",
+                f.name(db).as_str(),
+            );
+            return false;
+        }
+        self.emit_function_signature(out, f, "", cs_type, None);
+        let option_cs = self.rust_type_to_cs(&ret_ty);
+        let mut args = self.param_names_cs(f);
+        args.push("out var r2cs_value".to_string());
+        out.wln("");
+        out.indent();
+        out.wln(format!(
+            "=> {}({}) ? {option_cs}.Some(r2cs_value) : {option_cs}.None;",
+            self.function_name(f),
+            args.join(", "),
+        ));
+        out.dedent();
+        out.blank_line();
+        true
     }
 
     /// `deserialize` of an identifier enum of serde_derive, which is a `uint`: it calls
@@ -907,7 +943,15 @@ impl<'db> CodeGenerator<'db> {
         let ret_ty = ret_ty
             .try_instantiate(db, instanciate.map(|x| x.0))
             .try_with_owner(instanciate.map(|x| x.1));
-        let cs_ret = self.cs_ret_type(f, &ret_ty);
+        let mut cs_ret = self.cs_ret_type(f, &ret_ty);
+        let mut out_param = None;
+        if self.next_signature_try_pattern.replace(false)
+            && let Some((_, args)) = ret_ty.as_adt_with_args()
+            && let Some(Some(value)) = args.into_iter().next()
+        {
+            cs_ret = "bool".to_string();
+            out_param = Some(format!("out {} r2cs_value", self.rust_type_to_cs(&value)));
+        }
         let m_name = delegate_impl.as_ref().map_or_else(|| self.function_name(f), |d| d.name.clone());
         let has_self = f.has_self_param(db);
         let is_static = match function_type {
@@ -923,6 +967,12 @@ impl<'db> CodeGenerator<'db> {
                 params.push_str(", ");
             }
             params.push_str(delegate);
+        }
+        if let Some(out_param) = out_param {
+            if !params.is_empty() {
+                params.push_str(", ");
+            }
+            params.push_str(&out_param);
         }
 
         write!(

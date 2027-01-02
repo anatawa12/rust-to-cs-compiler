@@ -256,6 +256,12 @@
 # removes them. VPAI is only asked to add packages: the previous C# port never removed a package for
 # this, and the VPM CLI (vrchat.vpm.cli 0.1.28) does not either when it adds or updates one. The
 # kept packages stay in the locked list, so their requirements can still conflict.
+# `bool F(input, out T)` in C# (and an overload returning the `Option`)
+"version::unity_version::{impl UnityVersion}::parse" = ["r2cs_try_pattern"]
+"version::unity_version::{impl UnityVersion}::parse_no_type_increment" = ["r2cs_try_pattern"]
+"utils::traverse_assets::{impl Guid}::parse" = ["r2cs_try_pattern"]
+"unity_project::{impl UnityProject}::find_attribute" = ["r2cs_try_pattern"]
+"unity_project::{impl UnityProject}::parse_version_with_revision" = ["r2cs_try_pattern"]
 "unity_project::package_resolution::{impl ResolutionContext}::remove_unused_packages" = ['r2cs_cs = "{{ }}"']
 # the error enums are an exception with the message (dotnet/r2CsNative/VrcGetException.cs), as the
 # errors of the C# port of vrc-get in VPAI were; the io errors in them are thrown as they are

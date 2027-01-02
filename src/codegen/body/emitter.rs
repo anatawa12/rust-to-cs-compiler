@@ -63,6 +63,8 @@ pub struct EirEmitter<'g, 'db> {
     name_counts: RefCell<HashMap<String, usize>>,
     cs_type: CsFunctionType,
     ctx: RefCell<CodeContext<'db>>,
+    /// The function being emitted is the `bool F(.., out T)` of `r2cs_try_pattern`.
+    pub try_pattern: bool,
 
     // internals
     match_index: AtomicUsize,
@@ -125,6 +127,8 @@ struct CodeContext<'db> {
     returns_by_exception: bool,
     /// Whether the body, not async, returns the `()` as a value (see `returns_unit_value`).
     returns_unit_value: bool,
+    /// Whether a `return` returns from a function of `r2cs_try_pattern` (not from a closure in it).
+    try_pattern: bool,
 }
 
 impl<'g, 'db> EirEmitter<'g, 'db> {
@@ -138,11 +142,13 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 returning: hir::Type::error(cg.db, cg.krate),
                 returns_by_exception: false,
                 returns_unit_value: false,
+                            try_pattern: false,
             }),
             match_index: AtomicUsize::new(0),
             block_labels: Default::default(),
             deferred: RefCell::new(Vec::new()),
             cs_type,
+            try_pattern: false,
         }
     }
 
@@ -371,6 +377,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             },
             returns_by_exception: false,
             returns_unit_value,
+            try_pattern: self.try_pattern,
         });
         if let Some(self_param) = params.self_param() {
             match self.cs_type {
@@ -547,6 +554,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     if !info.diverging {
                         self.emit_return_void(out);
                     }
+                    EmittedExprInfo::diverging()
+                } else if let Some(value_expr) = ret_expr.expr()
+                    && self.ctx.borrow().try_pattern
+                {
+                    self.emit_try_pattern_return(out, value_expr);
                     EmittedExprInfo::diverging()
                 } else if let Some(value_expr) = ret_expr.expr() {
                     out.w("return ")
@@ -976,7 +988,15 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     let initializer = let_stmt.initializer();
                     let else_branch = let_stmt.let_else().map(|x| x.block_expr());
 
-                    if let Some(init) = initializer {
+                    if let Some(init) = initializer
+                        && let Some(else_branch) = else_branch
+                        && let Some(call) = self.try_pattern_condition(&init, &pat)
+                    {
+                        out.w("if (!").w(call).wln(") {").indent();
+                        self.emit_simple_block_as_stmt(out, else_branch, option.non_last());
+                        out.dedent();
+                        out.wln("}");
+                    } else if let Some(init) = initializer {
                         let init_str = self.emit_coerced_expr(init, "let");
                         if else_branch.is_none()
                             && let Some((binding, cs_type)) = self.callable_binding(pat)
@@ -1789,6 +1809,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             returning: return_type,
                             returns_by_exception: false,
                             returns_unit_value: false,
+                            try_pattern: false,
                         });
                         self.emit_returning_block(&mut body_code, block_expr);
                     }
@@ -2148,6 +2169,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             returning: inner,
                             returns_by_exception: false,
                             returns_unit_value: false,
+                            try_pattern: false,
                         });
                         if let eir::Expr::BlockExpr(block) = closure.body()
                             && block.modifier().is_none()
@@ -2176,6 +2198,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     returning: output,
                     returns_by_exception: false,
                     returns_unit_value: false,
+                            try_pattern: false,
                 });
 
                 let mut expression_body = None;
@@ -2242,6 +2265,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     val,
                     ")"
                 )
+            }
+            eir::Expr::LetExpr(let_expr)
+                if let Some(call) = self.try_pattern_condition(&let_expr.expr(), &let_expr.pat()) =>
+            {
+                call
             }
             eir::Expr::LetExpr(let_expr) => {
                 let val = self.emit_expr_str_ast(let_expr.expr());
@@ -3079,6 +3107,65 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         )
     }
 
+    /// `return value;` of the `bool F(.., out T)` of `r2cs_try_pattern`.
+    fn emit_try_pattern_return(&self, out: &mut Code, value: &eir::Expr) {
+        let variant_of = |expr: &eir::Expr| {
+            let eir::Expr::PathExpr(path) = expr else { return None };
+            match self.eir_sem.resolve_path(path.path())? {
+                PathResolution::Def(ModuleDef::EnumVariant(variant)) => Some(variant),
+                _ => None,
+            }
+        };
+        let lang = self.cg.lang_items;
+        if variant_of(value).is_some_and(|v| Some(v) == lang.OptionNone()) {
+            out.wln("r2cs_value = default!;").wln("return false;");
+        } else if let eir::Expr::CallExpr(call) = value
+            && variant_of(&call.expr()).is_some_and(|v| Some(v) == lang.OptionSome())
+            && let [field] = call.arg_list().args().collect::<Vec<_>>()[..]
+        {
+            let field = self.emit_adjusted(
+                self.emit_expr_str_ast(field),
+                self.eir_sem.type_of_expr(field),
+                || "return".to_string(),
+            );
+            out.w("r2cs_value = ").w(field).wln(";").wln("return true;");
+        } else {
+            let value = self.emit_expr_str_ast(value);
+            out.w("return r2CsRuntime.TryHelper.Unwrap(").w(value).wln(", out r2cs_value);");
+        }
+    }
+
+    /// `x is Some(name)` of a call of a function of `r2cs_try_pattern`: `F(.., out var name)`.
+    fn try_pattern_condition(&self, expr: &eir::Expr, pat: &eir::Pat) -> Option<Code> {
+        let eir::Pat::TupleStructPat(some) = pat else { return None };
+        let PathResolution::Def(ModuleDef::EnumVariant(variant)) = self.eir_sem.resolve_pattern_path(some.path())? else {
+            return None;
+        };
+        let [field] = some.fields().collect::<Vec<_>>()[..] else { return None };
+        if Some(variant) != self.cg.lang_items.OptionSome()
+            || !matches!(field, eir::Pat::IdentPat(_) | eir::Pat::WildcardPat(_))
+        {
+            return None;
+        }
+        // a callee of `r2cs_try_pattern` is checked before the bindings are allocated
+        self.try_pattern_call(expr, "r2cs_out").is_some().then(|| {
+            let binding = self.emit_pattern_ast(field);
+            let binding = binding.as_str();
+            self.try_pattern_call(expr, &format!("out {binding}")).unwrap()
+        })
+    }
+
+    /// The call of a function of `r2cs_try_pattern` with `out` as its `out` argument.
+    fn try_pattern_call(&self, expr: &eir::Expr, out: &str) -> Option<Code> {
+        let eir::Expr::CallExpr(call) = expr else { return None };
+        let eir::Expr::PathExpr(path) = call.expr() else { return None };
+        let PathResolution::Def(ModuleDef::Function(f)) = self.eir_sem.resolve_path(path.path())? else {
+            return None;
+        };
+        crate::codegen::item_exclusion::is_try_pattern(f, self.db)
+            .then(|| self.emit_expr_str_ast(expr).append_argument(out))
+    }
+
     /// Emit a pattern as a condition check against a scrutinee expression.
     /// A match of `Ok(a)` / `Err(b)` or `Some(a)` / `None` (in either order) whose sub-patterns are
     /// plain bindings or `_`, as `?` is lowered: `if (r2CsRuntime.TryHelper.Unwrap(x, out var a, out
@@ -3169,19 +3256,24 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         // `tmp = match e { Ok(v) => tmp = v, .. }` (made by `ExpandBlockExpr`, often from `?`):
         // `Unwrap(e, out tmp, ..)` writes the value to the variable, without `v` and the copy
         let direct_target = self.unwrap_match_direct_target(ok_arm, &ok_field);
-        let scrutinee = self.emit_expr_str_ast(match_expr.expr());
         let ok_out = match &direct_target {
             Some(target) => code!("out ", target.clone()),
             None => out_arg(&ok_field),
         };
-        let mut args = vec![scrutinee, ok_out];
+        let mut args = vec![ok_out];
         if has_err_field {
             args.push(out_arg(&err_field));
         }
+        let args = args.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", ");
+        let condition = match self.try_pattern_call(&match_expr.expr(), &args) {
+            Some(call) if !has_err_field => call,
+            _ => {
+                let scrutinee = self.emit_expr_str_ast(match_expr.expr());
+                code!("r2CsRuntime.TryHelper.Unwrap(", scrutinee, ", ", args, ")")
+            }
+        };
         if direct_target.is_some() {
-            out.w("if (!r2CsRuntime.TryHelper.Unwrap(")
-                .w(code!(join(args, ", ")))
-                .wln(")) {");
+            out.w("if (!").w(condition).wln(") {");
             out.indent();
             let result = match err_arm.expr() {
                 eir::Expr::BlockExpr(block) if block.modifier().is_none() => {
@@ -3194,9 +3286,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             // the value is assigned when the error arm does not leave
             return Some(EmittedExprInfo::non_diverging() & result);
         }
-        out.w("if (r2CsRuntime.TryHelper.Unwrap(")
-            .w(code!(join(args, ", ")))
-            .wln(")) {");
+        out.w("if (").w(condition).wln(") {");
         let mut arm_body = |out: &mut Code, arm: &eir::MatchArm| {
             out.indent();
             let result = match arm.expr() {

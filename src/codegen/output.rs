@@ -15,6 +15,18 @@ impl Code {
         *c == Self::INC_INDENT as char || *c == Self::DEC_INDENT as char
     }
 
+    pub fn as_str(&self) -> &str {
+        &self.buf
+    }
+
+    /// Adds an argument to the code of a call (`f(a)` to `f(a, arg)`).
+    pub fn append_argument(mut self, argument: &str) -> Self {
+        let call = self.buf.strip_suffix(')').expect("a call");
+        let separator = if call.ends_with('(') { "" } else { ", " };
+        self.buf = format!("{call}{separator}{argument})");
+        self
+    }
+
     pub fn new() -> Self {
         Self {
             buf: String::new(),

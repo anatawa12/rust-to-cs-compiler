@@ -102,6 +102,8 @@ pub struct CodeGenerator<'db> {
     /// first: `W_Self` of a default method of a trait with `r2cs_split_defaults` (see
     /// `split_default_methods`).
     next_signature_generic: RefCell<Option<(String, String)>>,
+    /// The next signature is the `bool F(.., out T)` of `r2cs_try_pattern`.
+    next_signature_try_pattern: std::cell::Cell<bool>,
     /// The signature of the next function, of an impl of a delegate trait (see `delegate`).
     delegate_impl: RefCell<Option<delegate::DelegateImpl>>,
     /// The impls of delegate traits whose functions go to the classes of their types.
@@ -219,6 +221,7 @@ impl<'db> CodeGenerator<'db> {
             witness_env: RefCell::new(Vec::new()),
             witness_env_goals: RefCell::new(Vec::new()),
             next_signature_generic: RefCell::new(None),
+            next_signature_try_pattern: Default::default(),
             delegate_impl: RefCell::new(None),
             delegate_class_methods: Default::default(),
             delegate_lambdas: Default::default(),
