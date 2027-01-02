@@ -2842,6 +2842,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// (hand-written).
     fn is_replaceable_in_place(&self, ty: &hir::Type<'db>) -> bool {
         let lang_items = &self.cg.lang_items;
+        // an `r2cs_immutable` value is shared by its clones
+        if ty.as_adt().is_some_and(|adt| crate::codegen::item_exclusion::is_immutable(adt, self.db)) {
+            return false;
+        }
         // a C# enum is a value type: its reference is not the place
         matches!(ty.as_adt(), Some(adt @ hir::Adt::Enum(_)) if !crate::codegen::item_exclusion::is_cs_enum(adt, self.db))
             || ty.as_adt().is_some_and(|adt| lang_items.Vec().map(hir::Adt::from) == Some(adt))
@@ -2864,7 +2868,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// object, not a place: replacing through it is not supported.
     fn emit_mem_place_arg(&self, arg: &eir::Expr) -> Code {
         if let eir::Expr::RefExpr(ref_expr) = arg {
-            code!("ref ", self.emit_expr_str_ast(ref_expr.expr()))
+            let code = code!("ref ", self.emit_expr_str_ast(ref_expr.expr()));
+            self.check_immutable_borrow(ref_expr.expr(), arg, code)
         } else {
             diagnostics::error(
                 "r2cs_unsupported_replace_through_reference",

@@ -754,6 +754,54 @@ impl<'db> CodeGenerator<'db> {
         self.hoist_locals(out, adt.module(self.db), |out| self.emit_adt_with_impls_inner(out, adt, impls))
     }
 
+    /// The fields of an `r2cs_immutable` type are of types that cannot be changed either, so that
+    /// nothing moved out of a shared value changes it.
+    fn check_immutable_fields(&self, out: &mut Code, adt: Adt) {
+        let db = self.db;
+        if !item_exclusion::is_immutable(adt, db) {
+            return;
+        }
+        let fields = match adt {
+            Adt::Struct(s) => ConstructableDef::Struct(s).fields(db),
+            Adt::Enum(e) => (e.variants(db).into_iter()).flat_map(|v| v.fields(db)).collect(),
+            Adt::Union(_) => vec![],
+        };
+        for field in fields {
+            if !self.is_immutable_field_type(&field.ty(db)) {
+                let id = "r2cs_unsupported_immutable_field";
+                diagnostics::error(
+                    id,
+                    format!(
+                        "the field `{}` of the `r2cs_immutable` type `{}` is not of an immutable type",
+                        field.name(db).as_str(),
+                        adt.name(db).as_str()
+                    ),
+                    self.eir_sem.location_of_field(field),
+                );
+                out.wln(format!("{id} {};", names::field_name(field.name(db).as_str())));
+            }
+        }
+    }
+
+    /// Integers, `bool`, `char`, floats, strings, shared references, `r2cs_immutable` types, and
+    /// tuples, `Box` and `Option` of them.
+    fn is_immutable_field_type(&self, ty: &hir::Type<'db>) -> bool {
+        let db = self.db;
+        if ty.as_builtin().is_some() || ty.is_unit() || matches!(ty.as_reference(), Some((_, hir::Mutability::Shared))) {
+            return true;
+        }
+        if ty.is_tuple() {
+            return ty.tuple_fields(db).iter().all(|ty| self.is_immutable_field_type(ty));
+        }
+        let Some((adt, args)) = ty.as_adt_with_args() else { return false };
+        if item_exclusion::is_immutable(adt, db) || self.is_string_adt(adt) {
+            return true;
+        }
+        let items = &self.lang_items;
+        [items.OwnedBox().map(Adt::from), items.Option().map(Into::into)].contains(&Some(adt))
+            && args.iter().flatten().next().is_some_and(|arg| self.is_immutable_field_type(arg))
+    }
+
     fn emit_adt_with_impls_inner(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
         let db = self.db;
         // the impls of the comparison traits without type parameters: the C# operators and
@@ -769,6 +817,8 @@ impl<'db> CodeGenerator<'db> {
             out.wln(format!("// Omit {}", adt.name(db).as_str()));
             return;
         }
+
+        self.check_immutable_fields(out, adt);
 
         if is_r2cs_native(adt, db) {
             let cs_name = match adt {

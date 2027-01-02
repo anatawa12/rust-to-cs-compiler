@@ -54,7 +54,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let is_place = matches!(place, eir::Expr::PathExpr(_) | eir::Expr::FieldExpr(_))
             && (self.eir_sem.type_of_expr_opt(place))
                 .is_some_and(|ty| self.is_string(&ty.original) || is_ref_self());
-        if is_place { code } else { self.report_string_mutation(arg, code) }
+        if is_place { self.check_immutable_borrow(place, arg, code) } else { self.report_string_mutation(arg, code) }
     }
 
     /// A call of a method that changes a `String`, as an assignment, and `to_string` of a string,
@@ -107,6 +107,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             && matches!(receiver, eir::Expr::PathExpr(_) | eir::Expr::FieldExpr(_));
         let code = code!(self.emit_expr_str_ast(receiver), " ", op, " ", value());
         let code = if statement { code } else { code!("(", code, ")") };
-        Some(if place { code } else { self.report_string_mutation(expr, code) })
+        Some(if place {
+            self.check_immutable_borrow(receiver, expr, code)
+        } else {
+            self.report_string_mutation(expr, code)
+        })
     }
 }

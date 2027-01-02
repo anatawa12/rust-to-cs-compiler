@@ -159,6 +159,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let unreachable = "throw new System.InvalidOperationException(\"unreachable\");";
 
         match kind {
+            // shared: nothing changes it
+            DeriveKind::Clone if crate::codegen::item_exclusion::is_immutable(adt, db) => {
+                out.wln(code!("return ", this, ";"));
+            }
             DeriveKind::Clone => {
                 for v in &variants {
                     let values = v

@@ -328,6 +328,21 @@ pub fn test_erased_in_impl() {
 
 // items that r2cs-attrs.toml (of this fixture, next to Cargo.toml) gives r2cs attributes to
 pub mod injected_attrs {
+    // the clone of an `r2cs_immutable` value is the value itself
+    #[cfg_attr(r2cs, r2cs_immutable)]
+    #[derive(Clone, PartialEq)]
+    pub struct Frozen {
+        name: String,
+        number: Option<u32>,
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_immutable() {
+        let value = Frozen { name: String::from("a"), number: Some(1) };
+        let values = vec![value.clone(), value];
+        assert!(values.clone()[0] == values[1]);
+    }
+
     // `unused` has `r2cs_skip`: the class does not have it, and the derives do not use it
     #[derive(Clone, Default, PartialEq)]
     pub struct Fields {

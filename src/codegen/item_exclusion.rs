@@ -383,6 +383,13 @@ where
     attr_value(f, "r2cs_cs_type", db)
 }
 
+/// A struct or enum with `r2cs_immutable`: nothing changes the contents of its values (the
+/// writes are reported by `value_semantics`, and the types of the fields are checked), so its
+/// derived `Clone` is the value itself.
+pub fn is_immutable(adt: hir::Adt, db: &dyn HirDatabase) -> bool {
+    has_attr(adt, "r2cs_immutable", db)
+}
+
 /// A named field of a struct with `r2cs_skip`: the class does not have it, the derived impls
 /// (the builtin ones, and those of serde) do not read or write it, and so a `flatten` field keeps
 /// its value of the input. Other code that uses it fails in C#.

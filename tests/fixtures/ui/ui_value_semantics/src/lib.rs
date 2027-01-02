@@ -131,3 +131,43 @@ pub fn path_references(mut path: std::path::PathBuf, mut names: Vec<std::ffi::Os
     path.push("a");
     path.pop();
 }
+
+// B: a value of an `r2cs_immutable` type is shared by its clones
+
+#[cfg_attr(r2cs, r2cs_immutable)]
+#[derive(Clone)]
+pub struct Frozen {
+    pub number: u32,
+    pub name: String,
+    pub nickname: Option<String>,
+}
+
+#[cfg_attr(r2cs, r2cs_immutable)]
+#[derive(Clone)]
+pub enum FrozenKind {
+    Number(u32),
+    Frozen(Frozen),
+}
+
+#[cfg_attr(r2cs, r2cs_immutable)]
+pub struct NotFrozen {
+    pub items: Vec<u32>, //~ ERROR r2cs_unsupported_immutable_field
+}
+
+pub fn write_immutable(mut frozen: Frozen) -> Frozen {
+    frozen.number = 1; //~ ERROR r2cs_unsupported_write_into_immutable
+    frozen.name.push('a'); //~ ERROR r2cs_unsupported_write_into_immutable
+    frozen.nickname.take(); //~ ERROR r2cs_unsupported_write_into_immutable
+    std::mem::take(&mut frozen.nickname); //~ ERROR r2cs_unsupported_write_into_immutable
+    // shared borrows are reads
+    let _: (&u32, &String) = (&frozen.number, &frozen.name);
+    // a variable takes another value
+    let other = frozen.clone();
+    frozen = other;
+    frozen
+}
+
+pub fn replace_immutable(kind: &mut FrozenKind, frozen: &mut Frozen) {
+    frozen.number += 1; //~ ERROR r2cs_unsupported_write_into_immutable
+    *kind = FrozenKind::Number(1); //~ ERROR r2cs_unsupported_assignment_through_reference
+}

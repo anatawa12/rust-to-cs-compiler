@@ -170,6 +170,15 @@ impl<'db> EirSemantics<'db> {
         self.hir.scope(node).map(|scope| scope.krate())
     }
 
+    /// The location of the declaration of the field.
+    pub fn location_of_field(&self, field: hir::Field) -> String {
+        match self.hir.source(field).map(|s| (s.file_id, s.value)) {
+            Some((_, hir::FieldSource::Named(field))) => self.location(&field),
+            Some((_, hir::FieldSource::Pos(field))) => self.location(&field),
+            None => "unknown location".to_string(),
+        }
+    }
+
     pub fn location<M>(&self, node: &impl NodeWithLocation<M>) -> String {
         if let Some(loc) = node.text_range(self) {
             let loc = self.hir.diagnostics_display_range_for_range(loc);

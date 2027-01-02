@@ -7,6 +7,8 @@
 //!   `mem::replace` / `take` / `swap` are fine: their places are passed by C# `ref`.
 //! - A `Copy` struct or enum is a C# class, so a copy of it shares the object with the original,
 //!   and a write into one changes the other.
+//! - The same for an `r2cs_immutable` type, whose `Clone` shares the object: its fields are not
+//!   written, borrowed `&mut` or replaced, and its values are not replaced through a reference.
 //!
 //! Each case is reported by `diagnostics::error` with the `r2cs_unsupported_*` name that is also
 //! written into the output, which makes the C# build fail at the place.
@@ -22,6 +24,8 @@ enum Violation {
     WriteThroughValueTypeRef,
     /// a write into a `Copy` value represented by a C# class
     SharedCopyMutation,
+    /// a write into a value of an `r2cs_immutable` type
+    ImmutableMutation,
 }
 
 impl Violation {
@@ -30,6 +34,7 @@ impl Violation {
             Violation::MutRefToValueType => "r2cs_unsupported_mut_ref_to_value_type",
             Violation::WriteThroughValueTypeRef => "r2cs_unsupported_write_through_value_type_ref",
             Violation::SharedCopyMutation => "r2cs_unsupported_write_into_shared_copy",
+            Violation::ImmutableMutation => "r2cs_unsupported_write_into_immutable",
         }
     }
 
@@ -43,6 +48,9 @@ impl Violation {
             }
             Violation::SharedCopyMutation => {
                 "a write into a Copy struct / enum changes its copies, which share the C# object"
+            }
+            Violation::ImmutableMutation => {
+                "a write into an `r2cs_immutable` value changes its clones, which share the C# object"
             }
         }
     }
@@ -63,6 +71,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         ty.as_adt().is_some()
             && !self.is_cs_value_type(ty)
             && (self.cg.lang_items.Copy()).is_some_and(|copy| ty.impls_trait(self.db, copy, &[]))
+    }
+
+    fn is_immutable_type(&self, ty: &Type<'db>) -> bool {
+        ty.as_adt().is_some_and(|adt| item_exclusion::is_immutable(adt, self.db))
     }
 
     /// The pointee of a `&mut` type.
@@ -111,6 +123,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             && self.is_place_expr(place)
         {
             self.report(Violation::MutRefToValueType, expr, code)
+        } else if self.eir_sem.type_of_expr_opt(expr).is_some_and(|ty| Self::mut_ref_pointee(&ty.original).is_some()) {
+            self.check_immutable_borrow(place, expr, code)
         } else {
             code
         }
@@ -126,6 +140,11 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             && self.is_place_expr(arg)
         {
             self.report(Violation::MutRefToValueType, arg, code)
+        } else if self.eir_sem.type_of_expr_opt(arg)
+            .and_then(|ty| ty.adjusted)
+            .is_some_and(|adjusted| Self::mut_ref_pointee(&adjusted).is_some())
+        {
+            self.check_immutable_borrow(arg, arg, code)
         } else {
             code
         }
@@ -138,10 +157,12 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             Some(pointee) if self.is_cs_value_type(&pointee) => {
                 Some(Violation::WriteThroughValueTypeRef)
             }
+            Some(pointee) if self.is_immutable_type(&pointee) => Some(Violation::ImmutableMutation),
             Some(pointee) if self.is_shared_copy_type(&pointee) => {
                 Some(Violation::SharedCopyMutation)
             }
             Some(_) => None,
+            None if self.is_immutable_type(&ty) => Some(Violation::ImmutableMutation),
             None if self.is_shared_copy_type(&ty) => Some(Violation::SharedCopyMutation),
             None => None,
         };
@@ -156,6 +177,8 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let pointee = Self::mut_ref_pointee(&ty)?;
                 if self.is_cs_value_type(&pointee) {
                     Some(Violation::WriteThroughValueTypeRef)
+                } else if self.is_immutable_type(&pointee) {
+                    Some(Violation::ImmutableMutation)
                 } else if self.is_shared_copy_type(&pointee) {
                     Some(Violation::SharedCopyMutation)
                 } else {
@@ -163,6 +186,18 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 }
             }
             _ => None,
+        }
+    }
+
+    /// Reports a `&mut` to a place in an `r2cs_immutable` value (a field of it, or in one):
+    /// `&mut x.f`, the `&mut self` of a method of it, `mem::replace(&mut x.f, ..)`, and the
+    /// changes of a `String` field.
+    pub(super) fn check_immutable_borrow(&self, place: &eir::Expr, node: &eir::Expr, code: Code) -> Code {
+        match self.place_write_violation(place) {
+            Some(violation @ Violation::ImmutableMutation) if matches!(place, eir::Expr::FieldExpr(_)) => {
+                self.report(violation, node, code)
+            }
+            _ => code,
         }
     }
 

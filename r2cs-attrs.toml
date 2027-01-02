@@ -244,6 +244,14 @@
 # vrc-get-vpm: the source has no r2cs attributes (vrc-get is changed only in the ways that could go
 # to its master)
 [vrc_get_vpm]
+# the values of versions and ranges, which nothing changes: their clones share them
+"version::range::Comparator" = ["r2cs_immutable"]
+"version::range::PartialVersion" = ["r2cs_immutable"]
+"version::version::Version" = ["r2cs_immutable"]
+"version::actual_identifier::Prerelease" = ["r2cs_immutable"]
+"version::actual_identifier::BuildMetadata" = ["r2cs_immutable"]
+"version::identifier::Identifier" = ["r2cs_immutable"]
+"version::segment::Segment" = ["r2cs_immutable"]
 # the body of an HTTP response is not an AsyncRead in C#: its reads wait on the network, where
 # those of an AsyncRead (the files) run in place (dotnet/r2CsRuntime/FuturesUtil/NetworkBody.cs)
 "traits::HttpClient::get" = ['r2cs_impl_cs_type = "r2CsRuntime.NetworkBody"']
