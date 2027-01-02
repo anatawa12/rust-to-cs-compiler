@@ -211,7 +211,12 @@ pub async fn install<H: HttpClient, U: InstallerUi>(
     };
 
     ui.show_progress("Downloading package information...", 3.0 / STEPS);
-    let mut collection = load_collection(&mut settings, env_io, http).await?;
+    // unlike vrc-get, the ids in settings.json are not updated and repositories with the same id
+    // are not removed: nothing of the user's settings is written before the confirmation
+    let mut collection = match PackageCollection::load(&settings, env_io, Some(http)).await {
+        Ok(collection) => collection,
+        Err(e) => return Err(e.to_string()),
+    };
 
     ui.show_progress("Downloading new repositories...", 4.0 / STEPS);
     let mut pending_repos: Vec<PendingRemoteRepo> = Vec::new();
@@ -393,30 +398,6 @@ pub async fn install<H: HttpClient, U: InstallerUi>(
     }
 
     Ok(true)
-}
-
-/// vrc-get's load_collection: load with updating the caches, and remove repositories with the same
-/// id.
-async fn load_collection<H: HttpClient>(
-    settings: &mut Settings,
-    io: &DefaultEnvironmentIo,
-    http: &H,
-) -> Result<PackageCollection, String> {
-    let mut collection = match PackageCollection::load(settings, io, Some(http)).await {
-        Ok(collection) => collection,
-        Err(e) => return Err(e.to_string()),
-    };
-    let updated = settings.update_id(&collection);
-    let removed = settings.remove_id_duplication();
-    if !removed.is_empty() {
-        collection.remove_repositories(&removed, io).await;
-    }
-    if updated || !removed.is_empty() {
-        if let Err(e) = settings.save(io).await {
-            return Err(e.to_string());
-        }
-    }
-    Ok(collection)
 }
 
 /// VPAI does not change a dependency that is listed in the dependencies and locked at a version
