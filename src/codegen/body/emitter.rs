@@ -162,17 +162,22 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
 
     /// Emit the full function body block.
     pub fn emit_function_body(&self, mut f: eir::Fn, out: &mut Code) {
+        if let Some(marker) = crate::codegen::body::immutable_moves::check(self.cg, &mut f) {
+            out.wln(format!("{marker}();"));
+        }
         crate::codegen::body::transformer::transform(self.cg, &mut f);
         self.emit_function_body_impl(f, out)
     }
 
     pub fn emit_expr(&self, mut expr: eir::Expr) -> Code {
+        crate::codegen::body::immutable_moves::check(self.cg, &mut expr);
         crate::codegen::body::transformer::transform(self.cg, &mut expr);
         self.emit_expr_str_ast(&expr)
     }
 
     /// Emits the expression as statements, for the items in it (collected in `deferred`).
     pub fn emit_expr_as_stmt(&self, out: &mut Code, mut expr: eir::Expr) {
+        crate::codegen::body::immutable_moves::check(self.cg, &mut expr);
         crate::codegen::body::transformer::transform(self.cg, &mut expr);
         self.emit_expr_as_stmt_ast(out, &expr, ExprGenOption::default());
     }

@@ -151,7 +151,82 @@ pub enum FrozenKind {
 
 #[cfg_attr(r2cs, r2cs_immutable)]
 pub struct NotFrozen {
-    pub items: Vec<u32>, //~ ERROR r2cs_unsupported_immutable_field
+    pub cell: Option<std::cell::Cell<u32>>, //~ ERROR r2cs_unsupported_immutable_field
+}
+
+#[cfg_attr(r2cs, r2cs_immutable)]
+#[derive(Clone, PartialEq)]
+pub struct Items {
+    pub items: Vec<String>,
+    pub name: Option<u32>,
+}
+
+fn take_vec(_: Vec<String>) {}
+
+pub fn reads(value: &Items, other: Items) -> usize {
+    let n = value.items.len();
+    let first: &String = &value.items[0];
+    let copy = value.items.clone();
+    take_vec(copy);
+    for item in &other.items {
+        let _ = (item, first, other.items == value.items);
+    }
+    match other.name {
+        Some(_) => {}
+        None => {}
+    }
+    let Items { items, .. } = value;
+    match &other.items[..] {
+        [] => {}
+        _ => {}
+    }
+    let _ = format!("{:?}", other.items);
+    n + items.len()
+}
+
+// values that cannot be changed are used by value
+pub fn move_immutable(value: Frozen) -> (String, Items, String) {
+    let owner = ItemsOwner { items: Items { items: Vec::new(), name: None }, text: String::new() };
+    (value.name, owner.items.clone(), owner.text)
+}
+
+#[cfg_attr(r2cs, r2cs_immutable)]
+pub struct ItemsOwner {
+    pub items: Items,
+    pub text: String,
+}
+
+pub fn move_field(value: Items) {
+    let items = value.items; //~ ERROR r2cs_unsupported_move_out_of_immutable
+    take_vec(items);
+}
+
+pub fn move_argument(value: Items) {
+    take_vec(value.items); //~ ERROR r2cs_unsupported_move_out_of_immutable
+}
+
+pub fn move_return(value: Items) -> Option<u32> {
+    value.name //~ ERROR r2cs_unsupported_move_out_of_immutable
+}
+
+pub fn move_iterate(value: Items) {
+    for item in value.items {} //~ ERROR r2cs_unsupported_move_out_of_immutable
+}
+
+pub fn move_pattern(value: Items) {
+    let Items { mut items, .. } = value; //~ ERROR r2cs_unsupported_move_out_of_immutable
+    items.push(String::new());
+}
+
+pub fn ref_mut_pattern(value: &mut Items) {
+    let Items { items, .. } = value; //~ ERROR r2cs_unsupported_move_out_of_immutable
+    items.push(String::new());
+}
+
+pub fn write_element(mut value: Items) {
+    value.items[0].push('a'); //~ ERROR r2cs_unsupported_write_through_value_type_ref
+    value.items.push(String::new()); //~ ERROR r2cs_unsupported_write_into_immutable
+    value.items[0] = String::new(); //~ ERROR r2cs_unsupported_write_into_immutable
 }
 
 pub fn write_immutable(mut frozen: Frozen) -> Frozen {

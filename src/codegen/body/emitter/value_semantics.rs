@@ -172,6 +172,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let base_ty = self.eir_sem.type_of_expr_opt(base)?.original;
                 container(base_ty).or_else(|| self.place_write_violation(base))
             }
+            // an element of a `Vec` in an immutable value
+            eir::Expr::IndexExpr(index) => self
+                .place_write_violation(index.base())
+                .filter(|v| matches!(v, Violation::ImmutableMutation)),
             eir::Expr::PrefixExpr(deref) if deref.op_kind() == UnaryOp::Deref => {
                 let ty = self.eir_sem.type_of_expr_opt(deref.expr())?.original;
                 let pointee = Self::mut_ref_pointee(&ty)?;
@@ -194,7 +198,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
     /// changes of a `String` field.
     pub(super) fn check_immutable_borrow(&self, place: &eir::Expr, node: &eir::Expr, code: Code) -> Code {
         match self.place_write_violation(place) {
-            Some(violation @ Violation::ImmutableMutation) if matches!(place, eir::Expr::FieldExpr(_)) => {
+            Some(violation @ Violation::ImmutableMutation) if matches!(place, eir::Expr::FieldExpr(_) | eir::Expr::IndexExpr(_)) => {
                 self.report(violation, node, code)
             }
             _ => code,

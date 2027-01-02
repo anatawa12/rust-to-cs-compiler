@@ -1,5 +1,6 @@
 pub mod eir;
 mod emitter;
+mod immutable_moves;
 mod semantics;
 mod transformer;
 

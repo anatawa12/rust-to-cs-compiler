@@ -245,6 +245,10 @@
 # to its master)
 [vrc_get_vpm]
 # the values of versions and ranges, which nothing changes: their clones share them
+"package_manifest::PackageManifest" = ["r2cs_immutable"]
+"version::range::VersionRange" = ["r2cs_immutable"]
+"version::range::ComparatorSet" = ["r2cs_immutable"]
+"version::range::DependencyRange" = ["r2cs_immutable"]
 "version::range::Comparator" = ["r2cs_immutable"]
 "version::range::PartialVersion" = ["r2cs_immutable"]
 "version::version::Version" = ["r2cs_immutable"]

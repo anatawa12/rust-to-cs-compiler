@@ -754,25 +754,20 @@ impl<'db> CodeGenerator<'db> {
         self.hoist_locals(out, adt.module(self.db), |out| self.emit_adt_with_impls_inner(out, adt, impls))
     }
 
-    /// The fields of an `r2cs_immutable` type are of types that cannot be changed either, so that
-    /// nothing moved out of a shared value changes it.
+    /// The fields of an `r2cs_immutable` type cannot be changed through a `&`: no type with
+    /// interior mutability, and no `&mut`.
     fn check_immutable_fields(&self, out: &mut Code, adt: Adt) {
         let db = self.db;
         if !item_exclusion::is_immutable(adt, db) {
             return;
         }
-        let fields = match adt {
-            Adt::Struct(s) => ConstructableDef::Struct(s).fields(db),
-            Adt::Enum(e) => (e.variants(db).into_iter()).flat_map(|v| v.fields(db)).collect(),
-            Adt::Union(_) => vec![],
-        };
-        for field in fields {
-            if !self.is_immutable_field_type(&field.ty(db)) {
+        for field in self.adt_fields(adt) {
+            if self.has_interior_mutability(&field.ty(db), &mut Default::default()) {
                 let id = "r2cs_unsupported_immutable_field";
                 diagnostics::error(
                     id,
                     format!(
-                        "the field `{}` of the `r2cs_immutable` type `{}` is not of an immutable type",
+                        "the field `{}` of the `r2cs_immutable` type `{}` can be changed through a `&`",
                         field.name(db).as_str(),
                         adt.name(db).as_str()
                     ),
@@ -783,23 +778,42 @@ impl<'db> CodeGenerator<'db> {
         }
     }
 
-    /// Integers, `bool`, `char`, floats, strings, shared references, `r2cs_immutable` types, and
-    /// tuples, `Box` and `Option` of them.
-    fn is_immutable_field_type(&self, ty: &hir::Type<'db>) -> bool {
+    fn adt_fields(&self, adt: Adt) -> Vec<hir::Field> {
         let db = self.db;
-        if ty.as_builtin().is_some() || ty.is_unit() || matches!(ty.as_reference(), Some((_, hir::Mutability::Shared))) {
-            return true;
+        match adt {
+            Adt::Struct(s) => ConstructableDef::Struct(s).fields(db),
+            Adt::Enum(e) => (e.variants(db).into_iter()).flat_map(|v| v.fields(db)).collect(),
+            Adt::Union(_) => vec![],
+        }
+    }
+
+    /// Whether a value of the type can be changed through a `&`: a cell, a lock, an atomic or a
+    /// `&mut` in it. The fields of other ADTs are looked into.
+    fn has_interior_mutability(&self, ty: &hir::Type<'db>, visited: &mut ide_db::FxHashSet<Adt>) -> bool {
+        let db = self.db;
+        if let Some((inner, mutability)) = ty.as_reference() {
+            return mutability == hir::Mutability::Mut || self.has_interior_mutability(&inner, visited);
         }
         if ty.is_tuple() {
-            return ty.tuple_fields(db).iter().all(|ty| self.is_immutable_field_type(ty));
+            return ty.tuple_fields(db).iter().any(|ty| self.has_interior_mutability(ty, visited));
         }
         let Some((adt, args)) = ty.as_adt_with_args() else { return false };
-        if item_exclusion::is_immutable(adt, db) || self.is_string_adt(adt) {
+        let name = adt.name(db);
+        let name = name.as_str();
+        if ["Cell", "RefCell", "UnsafeCell", "OnceCell", "OnceLock", "LazyCell", "LazyLock", "Mutex", "RwLock"].contains(&name)
+            || name.starts_with("Atomic")
+        {
             return true;
         }
-        let items = &self.lang_items;
-        [items.OwnedBox().map(Adt::from), items.Option().map(Into::into)].contains(&Some(adt))
-            && args.iter().flatten().next().is_some_and(|arg| self.is_immutable_field_type(arg))
+        if args.iter().flatten().any(|ty| self.has_interior_mutability(ty, visited)) {
+            return true;
+        }
+        // std's collections and the types replaced by C# types are made of unsafe code
+        let krate = adt.module(db).krate(db);
+        if !visited.insert(adt) || krate.origin(db).is_lang() || self.is_string_adt(adt) {
+            return false;
+        }
+        (self.adt_fields(adt).into_iter()).any(|field| self.has_interior_mutability(&field.ty(db), visited))
     }
 
     fn emit_adt_with_impls_inner(&self, out: &mut Code, adt: Adt, impls: &[Impl]) {
