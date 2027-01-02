@@ -365,6 +365,12 @@ where
     attr_value(f, "r2cs_cs_type", db)
 }
 
+/// A variant with `r2cs_skip`: it has no class (no member of a C# `enum`), and the `match` arms
+/// that only match it are removed (`transformer::skipped_variants`).
+pub fn is_skipped_variant(v: hir::EnumVariant, db: &dyn HirDatabase) -> bool {
+    has_attr(v, "r2cs_skip", db)
+}
+
 /// Unset by `--no-cs-enums`. Not a cfg: the real crates of the sysroot, whose enums the transpiled
 /// code names, do not have the cfgs.
 pub static CS_ENUMS: AtomicBool = AtomicBool::new(true);
@@ -373,7 +379,7 @@ pub static CS_ENUMS: AtomicBool = AtomicBool::new(true);
 /// class, so the methods of its inherent impls are extension members.
 pub fn is_cs_enum(adt: hir::Adt, db: &dyn HirDatabase) -> bool {
     let hir::Adt::Enum(e) = adt else { return false };
-    let variants = e.variants(db);
+    let variants: Vec<_> = e.variants(db).into_iter().filter(|&v| !is_skipped_variant(v, db)).collect();
     CS_ENUMS.load(Ordering::Relaxed)
         && !variants.is_empty()
         && variants.iter().all(|v| v.kind(db) == hir::StructKind::Unit)

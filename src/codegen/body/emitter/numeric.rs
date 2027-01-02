@@ -75,6 +75,9 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
             let ty_cs = self.rust_type_to_cs(ty);
             let mut out = code!("((", code, ") switch { ");
             for variant in e.variants(self.db) {
+                if crate::codegen::item_exclusion::is_skipped_variant(variant, self.db) {
+                    continue;
+                }
                 let discriminant = variant.eval(self.db).unwrap_or_else(|e| {
                     panic!("the discriminant of {}: {e:?}", variant.name(self.db).as_str())
                 });

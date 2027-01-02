@@ -281,6 +281,12 @@
 # other use of find_assets)
 "unity_project::migrate_unity" = ["r2cs_skip"]
 "unity_project::migrate_vpm" = ["r2cs_skip"]
+# the operations only the migrations ask for, or nothing does: VPAI asks for
+# InstallToDependenciesWithExact
+"unity_project::add_package::AddPackageOperation::InstallToDependencies" = ["r2cs_skip"]
+"unity_project::add_package::AddPackageOperation::UpgradeLocked" = ["r2cs_skip"]
+"unity_project::add_package::AddPackageOperation::Downgrade" = ["r2cs_skip"]
+"unity_project::add_package::AddPackageOperation::AutoDetected" = ["r2cs_skip"]
 "utils::walk_dir_relative" = ["r2cs_skip"]
 # on System.IO.Compression: dotnet/r2CsNative/ExtractZip.cs, and the impl only it uses
 "utils::extract_zip::extract_zip" = ["r2cs_native"]

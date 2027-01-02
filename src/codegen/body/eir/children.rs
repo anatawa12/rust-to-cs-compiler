@@ -25,6 +25,13 @@ impl<T> ChildrenContainer<T> {
         self.0.into_vec()
     }
 
+    pub fn retain(&mut self, f: impl FnMut(&mut T) -> bool) {
+        let mut items = std::mem::take(&mut self.0).into_vec();
+        let mut f = f;
+        items.retain_mut(|item| f(item));
+        self.0 = items.into_boxed_slice();
+    }
+
     pub fn as_mut(&mut self) -> &mut [T] {
         self.0.as_mut()
     }

@@ -379,15 +379,9 @@ public sealed class InstallFlowTest : IDisposable
 
     private void InstallWithExact(string name, string version, params string[] exact)
     {
-        var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<string>.m_New();
-#if R2CS_DEFAULT_KEYS
-        foreach (var package in exact) exactPackages.m_Insert(package);
-#else
-        foreach (var package in exact) exactPackages.m_Insert<StrEq, StrHash>(package);
-#endif
         var collection = _flow.LoadCollection();
         var project = _flow.LoadProject();
-        var operation = new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });
+        var operation = VpmFlow.InstallOperation(exact);
         var changes = Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, new[] { Find(collection, name, version) }, operation, false));
         Run(() => project.m_ApplyPendingChanges<VrcGetVpm.crt_VrcGetVpm.mod_Environment.mod_PackageInstaller.s_PackageInstaller<IHttpClient>, InstallerWitness>(_flow.Installer(), changes));
     }

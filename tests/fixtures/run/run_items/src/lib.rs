@@ -328,6 +328,55 @@ pub fn test_erased_in_impl() {
 
 // items that r2cs-attrs.toml (of this fixture, next to Cargo.toml) gives r2cs attributes to
 pub mod injected_attrs {
+    // variants with `r2cs_skip`: they have no class, and the arms that only match them are removed
+    #[derive(Clone, PartialEq, Debug)]
+    pub enum Operation {
+        Keep,
+        Gone,
+        With(u32),
+        GoneWith { n: u32 },
+    }
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub enum Level {
+        Low = 1,
+        Gone = 2,
+        High = 3,
+    }
+
+    fn weight(op: &Operation) -> u32 {
+        match op {
+            Operation::Gone => 100,
+            Operation::Keep | Operation::Gone => 1,
+            Operation::With(n) => *n,
+            Operation::GoneWith { n } => *n,
+        }
+    }
+
+    fn nested(op: Option<Operation>) -> u32 {
+        match op {
+            Some(Operation::Gone) => 100,
+            Some(op) => weight(&op),
+            None => 0,
+        }
+    }
+
+    pub fn check_skipped_variants() {
+        assert!(weight(&Operation::Keep) == 1 && weight(&Operation::With(2)) == 2);
+        assert!(nested(Some(Operation::With(3))) == 3 && nested(None) == 0);
+        assert!(Operation::With(4).clone() == Operation::With(4));
+        assert!(Operation::With(4) != Operation::Keep);
+        let level = Level::High;
+        assert!(matches!(level, Level::High | Level::Gone) && level as u32 == 3);
+        assert!(
+            match Level::Low {
+                Level::Gone => 0,
+                Level::Low => 1,
+                Level::High => 2,
+            } == 1
+        );
+    }
+
     pub struct Skipped;
 
     // `r2cs_skip`: a cfg on the OS is not reported in an item that is not transpiled
@@ -370,6 +419,7 @@ pub mod injected_attrs {
 
 #[cfg_attr(test, test)]
 pub fn test_injected_attrs() {
+    injected_attrs::check_skipped_variants();
     let _ = injected_attrs::Skipped;
     assert!(injected_attrs::renamed() == 42);
     assert!(injected_attrs::with_nested() == 2);

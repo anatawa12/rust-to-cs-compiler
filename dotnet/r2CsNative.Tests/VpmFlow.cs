@@ -113,7 +113,19 @@ public sealed class VpmFlow : IDisposable
 
     public static PendingProjectChanges AddRequest(
         UnityProject project, PackageCollection collection, params PackageInfo[] packages) =>
-        Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, packages, AddPackageOperation.v_InstallToDependencies.instance, false));
+        Run(() => project.m_AddPackageRequest<PackageCollection, CollectionWitness>(collection, packages, InstallOperation(), false));
+
+    // InstallToDependenciesWithExact without exact packages: the other operations are not transpiled
+    public static AddPackageOperation InstallOperation(params string[] exact)
+    {
+        var exactPackages = crt_Std.mod_Collections.mod_Hash.mod_Set.s_HashSet<string>.m_New();
+#if R2CS_DEFAULT_KEYS
+        foreach (var package in exact) exactPackages.m_Insert(package);
+#else
+        foreach (var package in exact) exactPackages.m_Insert<StrEq, StrHash>(package);
+#endif
+        return new AddPackageOperation(new AddPackageOperation.v_InstallToDependenciesWithExact { f_exactPackages = exactPackages });
+    }
 
     // Install
     public void Install(string name, string? version = null)

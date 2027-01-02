@@ -9,3 +9,7 @@
 
 "exception_enum::SaveError" = ['r2cs_exception = "r2CsRuntime.RustException"']
 "exception_enum::SaveError::Io" = ["r2cs_exception_transparent"]
+
+"injected_attrs::Operation::Gone" = ["r2cs_skip"]
+"injected_attrs::Operation::GoneWith" = ["r2cs_skip"]
+"injected_attrs::Level::Gone" = ["r2cs_skip"]

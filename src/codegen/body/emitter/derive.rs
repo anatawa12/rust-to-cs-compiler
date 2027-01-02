@@ -67,7 +67,10 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
         let ty_args = self_ty.expect_adt_of(adt);
         let defs: Vec<ConstructableDef> = match adt {
             hir::Adt::Struct(s) => vec![s.into()],
-            hir::Adt::Enum(e) => e.variants(db).into_iter().map(Into::into).collect(),
+            hir::Adt::Enum(e) => (e.variants(db).into_iter())
+                .filter(|&v| !crate::codegen::item_exclusion::is_skipped_variant(v, db))
+                .map(Into::into)
+                .collect(),
             hir::Adt::Union(_) => return false,
         };
         let is_enum = matches!(adt, hir::Adt::Enum(_));

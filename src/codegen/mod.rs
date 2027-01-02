@@ -955,6 +955,9 @@ impl<'db> CodeGenerator<'db> {
 
                 // Variants
                 for variant in e.variants(db) {
+                    if crate::codegen::item_exclusion::is_skipped_variant(variant, db) {
+                        continue;
+                    }
                     let v_name = names::variant_name(variant.name(db).as_str());
                     out.wln(format!(
                         "public {}({v_name} value) => inner = value;",
@@ -997,6 +1000,9 @@ impl<'db> CodeGenerator<'db> {
         out.wln(format!("public enum {}", names::struct_name(e.name(db).as_str())));
         out.open_brace();
         for (index, variant) in e.variants(db).into_iter().enumerate() {
+            if crate::codegen::item_exclusion::is_skipped_variant(variant, db) {
+                continue;
+            }
             let value = variant.eval(db).unwrap_or(index as i128);
             out.wln(format!("{} = {value},", names::variant_name(variant.name(db).as_str())));
         }
