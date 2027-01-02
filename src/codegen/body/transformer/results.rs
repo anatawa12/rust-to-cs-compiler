@@ -336,6 +336,20 @@ impl MutatingEirVisitor for Converter<'_, '_, '_> {
                     return self.visit_expr(expr);
                 }
             }
+            // `s.parse::<u8>().ok()`, `u8::from_str(s).ok()`: no exception for the error
+            Expr::CallExpr(_)
+                if let Some(receiver) = self.receiver_of(expr, "ok")
+                    && let Some(call) = t.throwing_call(receiver)
+                    && self.is_unsigned_parse(receiver, &call)
+                    && let Some(ty) = t.eir_sem.type_of_expr_opt(expr) =>
+            {
+                let ty = ty.original;
+                let receiver = self.take_receiver(expr);
+                let b = self.builder(&receiver);
+                let source = self.take_receiver(&mut { receiver });
+                *expr = b.result_conv(ResultConv::ParseUnsigned, call.result.clone(), source, ty);
+                return self.visit_expr(expr);
+            }
             // `f().ok()`
             Expr::CallExpr(_)
                 if let Some(receiver) = self.receiver_of(expr, "ok")
@@ -1341,6 +1355,20 @@ impl<'a, 'db> Converter<'a, '_, 'db> {
             return None;
         }
         call.arg_list().args().next()
+    }
+
+    /// `str::parse` or `FromStr::from_str` of `u8`, `u16`, `u32` or `u64`.
+    fn is_unsigned_parse(&self, expr: &Expr, call: &ThrowingCall<'db>) -> bool {
+        let Expr::CallExpr(call_expr) = expr else { return false };
+        let Expr::PathExpr(path) = call_expr.expr() else { return false };
+        let Some(hir::PathResolution::Def(hir::ModuleDef::Function(f))) = self.t.eir_sem.resolve_path(path.path()) else {
+            return false;
+        };
+        let db = self.t.db;
+        matches!(f.name(db).as_str(), "parse" | "from_str")
+            && (call.error.as_adt()).is_some_and(|error| error.name(db).as_str() == "ParseIntError")
+            && (call.ok.as_builtin())
+                .is_some_and(|ty| matches!(ty.name().as_str(), "u8" | "u16" | "u32" | "u64"))
     }
 
     fn take_receiver(&self, expr: &mut Expr) -> Expr {

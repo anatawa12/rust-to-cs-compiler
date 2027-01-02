@@ -51,6 +51,28 @@ public static partial class crt_Core
                 ? crt_Core.mod_Option.s_Option<U128>.Some(new U128(value))
                 : crt_Core.mod_Option.s_Option<U128>.None;
 
+        // `s.parse::<u8>().ok()` and the others, without the exception of the error (the transpiler
+        // calls these)
+        public static crt_Core.mod_Option.s_Option<byte> m_OkParseU8(string source) =>
+            m_ParseUnsigned(source, byte.MaxValue) is { has: true, f_0: var value }
+                ? crt_Core.mod_Option.s_Option<byte>.Some((byte)value)
+                : crt_Core.mod_Option.s_Option<byte>.None;
+
+        public static crt_Core.mod_Option.s_Option<ushort> m_OkParseU16(string source) =>
+            m_ParseUnsigned(source, ushort.MaxValue) is { has: true, f_0: var value }
+                ? crt_Core.mod_Option.s_Option<ushort>.Some((ushort)value)
+                : crt_Core.mod_Option.s_Option<ushort>.None;
+
+        public static crt_Core.mod_Option.s_Option<uint> m_OkParseU32(string source) =>
+            m_ParseUnsigned(source, uint.MaxValue) is { has: true, f_0: var value }
+                ? crt_Core.mod_Option.s_Option<uint>.Some((uint)value)
+                : crt_Core.mod_Option.s_Option<uint>.None;
+
+        public static crt_Core.mod_Option.s_Option<ulong> m_OkParseU64(string source) =>
+            m_ParseUnsigned(source, ulong.MaxValue) is { has: true, f_0: var value }
+                ? crt_Core.mod_Option.s_Option<ulong>.Some((ulong)value)
+                : crt_Core.mod_Option.s_Option<ulong>.None;
+
         // an optional leading `+` followed by one or more ASCII digits, up to `max`
         public static partial crt_Core.mod_Option.s_Option<ulong> m_ParseUnsigned(string l_src_0, ulong l_max_0)
         {

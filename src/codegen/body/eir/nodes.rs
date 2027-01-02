@@ -512,6 +512,9 @@ pub enum ResultConv {
     CatchTask,
     /// The task of `T` that throws, of a task of `Result<T, E>`.
     UnwrapTask,
+    /// The `Option` of parsing the string as the unsigned integer of the `Result`, without the
+    /// exception of its error.
+    ParseUnsigned,
 }
 
 /// A disposal declared by [`DropDeclExpr`].

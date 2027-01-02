@@ -736,6 +736,7 @@ pub fn test_vec_deque() {
 // `.ok()?` of a function that throws returns `None`, also inside `Some(..)`
 #[cfg_attr(test, test)]
 pub fn test_ok_try() {
+    use std::str::FromStr;
     fn pair(a: &str, b: &str) -> Option<(u8, Option<u16>)> {
         let first = a.parse::<u8>().ok()?;
         let second = Some(b.parse::<u16>().ok()?);
@@ -746,4 +747,8 @@ pub fn test_ok_try() {
     assert!(pair("1", "x").is_none());
     let closure = |a: &str| -> Option<u8> { Some(a.parse().ok()?) };
     assert!(closure("3") == Some(3) && closure("") == None);
+    // unsigned integers are parsed without an exception
+    assert!(u8::from_str("+7").ok() == Some(7));
+    assert!("256".parse::<u8>().ok().is_none() && "-0".parse::<u32>().ok().is_none());
+    assert!("18446744073709551615".parse::<u64>().ok() == Some(u64::MAX));
 }

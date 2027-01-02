@@ -2358,6 +2358,17 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                 let (before, after) = self.cg.thrown_cs(&error);
                 code!("throw ", before, value, after)
             }
+            eir::Expr::ResultConvExpr(conv) if conv.kind() == eir::ResultConv::ParseUnsigned => {
+                let result = self.eir_sem.synthetic(conv.result()).ty.unwrap();
+                let (ok, _) = self.cg.result_args(&result).unwrap();
+                code!(
+                    "VrcGetVpm.crt_Core.mod_Num.m_OkParse",
+                    ok.as_builtin().unwrap().name().as_str().to_uppercase(),
+                    "(",
+                    self.emit_expr_str_ast(conv.expr()),
+                    ")"
+                )
+            }
             eir::Expr::ResultConvExpr(conv) => {
                 let result = self.eir_sem.synthetic(conv.result()).ty.unwrap();
                 let (ok, error) = self.cg.result_args(&result).unwrap();
@@ -2365,6 +2376,7 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                     eir::ResultConv::Unwrap => "OrThrow",
                     eir::ResultConv::CatchTask => "CatchTask",
                     eir::ResultConv::UnwrapTask => "UnwrapTask",
+                    eir::ResultConv::ParseUnsigned => unreachable!(),
                 };
                 code!(
                     "r2CsRuntime.TryHelper.",
