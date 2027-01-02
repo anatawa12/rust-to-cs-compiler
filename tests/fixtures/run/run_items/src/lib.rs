@@ -1702,3 +1702,38 @@ mod exception_enum {
         assert!(error.to_string() == "no file");
     }
 }
+
+// the methods of `Option` with a closure literal are written as `match`
+pub mod option_closures {
+    fn check(value: Option<u32>) -> (Option<u32>, u32, bool, bool, Option<u32>, u32) {
+        let mut count = 0;
+        let mut next = || {
+            count += 1;
+            count
+        };
+        let x = 100;
+        let result = (
+            value.map(|x| x + 1),
+            value.map(|y| y * 2).unwrap_or(x),
+            value.is_some_and(|x| x > 1),
+            value.is_none_or(|x| x > 1),
+            value.and_then(|x| if x > 1 { Some(x - 1) } else { None }),
+            // the default is evaluated even for `Some`
+            value.map_or(next(), |x| x),
+        );
+        assert!(count == 1);
+        result
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_option_closures() {
+        assert!(check(Some(5)) == (Some(6), 10, true, true, Some(4), 5));
+        assert!(check(Some(1)) == (Some(2), 2, false, false, None, 1));
+        assert!(check(None) == (None, 100, false, true, None, 1));
+        let pair = Some((1, String::from("a")));
+        assert!(pair.as_ref().map(|(n, s)| (*n, s.clone())).unwrap_or((0, String::new())).0 == 1);
+        assert!(pair.as_ref().is_some_and(|(_, s)| s == "a"));
+        let nested = Some(Some(1));
+        assert!(nested.and_then(|inner| inner.map(|n| n + 1)) == Some(2));
+    }
+}
