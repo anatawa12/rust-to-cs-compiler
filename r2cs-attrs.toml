@@ -261,7 +261,16 @@
 # `bool F(input, out T)` in C# (and an overload returning the `Option`)
 "version::unity_version::{impl UnityVersion}::parse" = ["r2cs_try_pattern"]
 "version::unity_version::{impl UnityVersion}::parse_no_type_increment" = ["r2cs_try_pattern"]
-"utils::traverse_assets::{impl Guid}::parse" = ["r2cs_try_pattern"]
+# the GUIDs of Unity are only compared and passed to AssetDatabase, which takes the 32 hex digits
+# ("N") that System.Guid writes
+"utils::traverse_assets::Guid" = ['r2cs_cs_type = "System.Guid"']
+"utils::traverse_assets::{impl Guid}::parse" = ['r2cs_cs = "System.Guid.TryParseExact({guid}, \"N\", out var parsed) ? crt_Core.mod_Option.s_Option<System.Guid>.Some(parsed) : crt_Core.mod_Option.s_Option<System.Guid>.None"']
+"utils::traverse_assets::{impl Serialize for Guid}" = ["r2cs_skip"]
+# the derived impls read the field; System.Guid has its own equality and hash
+"utils::traverse_assets::{impl Clone for Guid}" = ["r2cs_skip"]
+"utils::traverse_assets::{impl Hash for Guid}" = ["r2cs_skip"]
+"utils::traverse_assets::{impl PartialEq<Guid> for Guid}" = ["r2cs_skip"]
+"utils::traverse_assets::{impl Eq for Guid}" = ["r2cs_skip"]
 "unity_project::{impl UnityProject}::find_attribute" = ["r2cs_try_pattern"]
 "unity_project::{impl UnityProject}::parse_version_with_revision" = ["r2cs_try_pattern"]
 "unity_project::package_resolution::{impl ResolutionContext}::remove_unused_packages" = ['r2cs_cs = "{{ }}"']

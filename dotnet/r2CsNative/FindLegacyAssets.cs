@@ -1,5 +1,4 @@
 using r2CsRuntime;
-using s_Guid = VrcGetVpm.crt_VrcGetVpm.mod_Utils.mod_TraverseAssets.s_Guid;
 
 namespace VrcGetVpm;
 
@@ -15,13 +14,13 @@ public partial class crt_VrcGetVpm
         {
             public static partial RustTask<ValueTuple> m_FindLegacyAssetsByGuid(
                 mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0,
-                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<s_Guid, (string, bool)> l_find_guids_0,
+                crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<System.Guid, (string, bool)> l_find_guids_0,
                 crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<string, string> l_found_files_0,
                 crt_Std.mod_Collections.mod_Hash.mod_Map.s_HashMap<string, string> l_found_folders_0)
             {
                 foreach (var (guid, (packageName, isFile)) in l_find_guids_0)
                 {
-                    var assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(GuidString(guid));
+                    var assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(guid.ToString("N"));
                     if (string.IsNullOrEmpty(assetPath) || !assetPath.StartsWith("Assets/")) continue;
 
                     var path = assetPath;
@@ -38,23 +37,15 @@ public partial class crt_VrcGetVpm
             public static partial RustTask<bool> m_CheckGuid(
                 mod_Io.mod_Tokio.s_DefaultProjectIo l_io_0,
                 string l_path_0,
-                crt_Core.mod_Option.s_Option<s_Guid> l_guid_0)
+                crt_Core.mod_Option.s_Option<System.Guid> l_guid_0)
             {
                 var matches = true;
                 if (l_path_0 == "Assets/UdonSharp" && l_guid_0 is { has: true, f_0: var guid })
                 {
                     var actual = UnityEditor.AssetDatabase.AssetPathToGUID(l_path_0);
-                    matches = string.IsNullOrEmpty(actual) || actual == GuidString(guid);
+                    matches = string.IsNullOrEmpty(actual) || actual == guid.ToString("N");
                 }
                 return crt_Core.mod_Future.mod_Ready.m_Ready(matches);
-            }
-
-            // the GUID of Unity: the 16 bytes in lowercase hex, as in the .meta files
-            private static string GuidString(s_Guid guid)
-            {
-                var builder = new System.Text.StringBuilder(32);
-                foreach (var b in guid.f_0) builder.Append(b.ToString("x2"));
-                return builder.ToString();
             }
         }
     }
