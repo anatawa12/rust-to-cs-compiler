@@ -7,6 +7,9 @@ namespace VrcGetVpm;
 // The GUIDs are looked up in Unity's AssetDatabase, as the C# port of vrc-get in VPAI did, instead
 // of reading every .meta under Assets. Like vrc-get, only the assets under Assets are taken, and the
 // kind (file or folder) must match the one the package defines.
+// TODO: the rest of the search for legacy assets was to be written by hand with Unity's API too:
+// check_guid still reads the .meta of the asset found by its path (TraverseAssets::try_parse_meta);
+// AssetDatabase.AssetPathToGUID does that.
 public partial class crt_VrcGetVpm
 {
     public static partial class mod_UnityProject
