@@ -328,6 +328,10 @@ impl<'db> CodeGenerator<'db> {
         }
         let mut plans = Vec::new();
         for field in fields {
+            // not read: a `flatten` field gets the value
+            if crate::codegen::item_exclusion::is_skipped_field(field, db) {
+                continue;
+            }
             let source = sema.source(field).ok_or("a field without source")?;
             let hir::FieldSource::Named(field_source) = source.value else { return Err("a named field".to_string()) };
             let field_name = field.name(db).as_str().to_string();

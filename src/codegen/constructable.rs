@@ -38,7 +38,9 @@ impl ConstructableDef {
 
     pub fn fields(self, db: &dyn HirDatabase) -> Vec<hir::Field> {
         match self {
-            Self::Struct(it) => it.fields(db),
+            Self::Struct(it) => (it.fields(db).into_iter())
+                .filter(|&field| !crate::codegen::item_exclusion::is_skipped_field(field, db))
+                .collect(),
             Self::EnumVariant(it) => it.fields(db),
         }
     }

@@ -381,3 +381,35 @@ fn identifiers_through_serde_value() {
     let parsed = Variant::deserialize(value(1)).unwrap();
     assert!(parsed == Variant::Second(7));
 }
+
+/// Fields with `r2cs_skip`: the derived impls do not use them, and the `flatten` field keeps
+/// their values. Only with `--serde-json`: serde_derive's expansion reads every field.
+pub mod skipped_fields {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+    #[serde(rename_all = "camelCase")]
+    pub struct WithSkipped {
+        used: String,
+        #[cfg_attr(all(r2cs, r2cs_serde_json), r2cs_skip)]
+        unused: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(all(r2cs, r2cs_serde_json), r2cs_skip)]
+        unused_option: Option<u32>,
+        #[serde(flatten)]
+        rest: serde_json::Map<String, serde_json::Value>,
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_skipped_fields() {
+        let json = r#"{"used":"a","unused":1,"unusedOption":2,"other":3}"#;
+        let parsed: WithSkipped = serde_json::from_str(json).unwrap();
+        assert!(parsed.used == "a");
+        assert!(parsed.clone() == parsed);
+        let written = serde_json::to_string(&parsed).unwrap();
+        let reread: serde_json::Value = serde_json::from_str(&written).unwrap();
+        let original: serde_json::Value = serde_json::from_str(json).unwrap();
+        assert!(reread == original);
+        assert!(WithSkipped::default().used.is_empty());
+    }
+}

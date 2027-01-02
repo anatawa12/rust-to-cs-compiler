@@ -19,7 +19,8 @@
 //! header (inherent impls with different bounds), the one that has the item is taken. A function
 //! declared in the body of a function follows it (`..::{impl UnityProject}::load::fix`).
 //!
-//! The variants of an enum follow it (`value::Value::Null`). A path that ends with `*` is the items
+//! The variants of an enum follow it (`value::Value::Null`), and the named fields of a struct
+//! (`vpm_settings::AsJson::path_to_unity_exe`, for `r2cs_skip`; see `item_exclusion::is_skipped_field`). A path that ends with `*` is the items
 //! in the module, the impl or the trait (of the crate for `"*"`) that the table does not name, for
 //! `r2cs_skip`: only the others are transpiled.
 //!
@@ -45,6 +46,7 @@ pub enum ItemKey {
     Macro(hir::Macro),
     Impl(hir::Impl),
     Variant(hir::EnumVariant),
+    Field(hir::Field),
 }
 
 #[derive(Default)]
@@ -259,6 +261,13 @@ fn source_of(db: &dyn HirDatabase, key: ItemKey) -> Option<(HirFileId, TextRange
         ItemKey::Macro(m) => of(m.source(db)?),
         ItemKey::Impl(i) => of(i.source(db)?),
         ItemKey::Variant(v) => of(v.source(db)?),
+        ItemKey::Field(f) => {
+            let source = f.source(db)?;
+            match source.value {
+                hir::FieldSource::Named(n) => (source.file_id, n.syntax().text_range()),
+                hir::FieldSource::Pos(p) => (source.file_id, p.syntax().text_range()),
+            }
+        }
     })
 }
 
@@ -293,6 +302,7 @@ enum Scope {
     Trait(hir::Trait),
     Function(hir::Function),
     Enum(hir::Enum),
+    Struct(hir::Struct),
 }
 
 fn resolve(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<ItemKey, String> {
@@ -322,6 +332,10 @@ fn resolve_chain(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<
                 .find(|v| v.name(db).as_str() == segment)
                 .map(ItemKey::Variant)
                 .ok_or_else(|| format!("no variant `{segment}` in `{}`", e.name(db).as_str()))?,
+            Scope::Struct(s) => (s.fields(db).into_iter())
+                .find(|f| s.kind(db) == hir::StructKind::Record && f.name(db).as_str() == segment)
+                .map(ItemKey::Field)
+                .ok_or_else(|| format!("no named field `{segment}` in `{}`", s.name(db).as_str()))?,
         };
         scope = match key {
             ItemKey::Module(m) => Scope::Module(m),
@@ -329,6 +343,7 @@ fn resolve_chain(db: &dyn HirDatabase, root: hir::Module, path: &str) -> Result<
             ItemKey::Trait(t) => Scope::Trait(t),
             ItemKey::Function(f) => Scope::Function(f),
             ItemKey::Adt(hir::Adt::Enum(e)) => Scope::Enum(e),
+            ItemKey::Adt(hir::Adt::Struct(s)) => Scope::Struct(s),
             _ => Scope::Module(root), // nothing is in the others: the next segment is not found
         };
         chain.push(key);

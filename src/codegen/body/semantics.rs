@@ -472,6 +472,17 @@ impl<'db> EirSemantics<'db> {
         }
     }
 
+    /// Whether the block is in the expansion of a derive.
+    pub fn is_in_derive(&self, block: &eir::BlockExpr) -> bool {
+        match block.node_info() {
+            eir::NodeInfo::Ast(ast) => {
+                let file = self.hir.hir_file_for(syntax::AstNode::syntax(&ast));
+                ra_internal::is_derive_macro_file(self.db, file)
+            }
+            eir::NodeInfo::Synthetic(_) | eir::NodeInfo::None => false,
+        }
+    }
+
     pub fn resolve_variant(&self, record_expr: &eir::RecordExpr) -> Option<hir::Variant> {
         match record_expr.node_info() {
             eir::NodeInfo::Ast(ast) => self.hir.resolve_variant(ast.clone()),

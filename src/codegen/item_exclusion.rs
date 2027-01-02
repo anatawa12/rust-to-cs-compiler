@@ -253,6 +253,24 @@ impl R2csHasAttr for hir::Module {
     }
 }
 
+impl R2csHasAttr for hir::Field {
+    fn krate0(self, db: &dyn HirDatabase) -> hir::Crate {
+        self.parent_def(db).module(db).krate(db)
+    }
+
+    fn item_key(self, _: &dyn HirDatabase) -> ItemKey {
+        ItemKey::Field(self)
+    }
+
+    fn attrs(self, db: &dyn HirDatabase) -> Option<impl Iterator<Item = syntax::ast::Attr>> {
+        use syntax::ast::HasAttrs;
+        match hir::HasSource::source(self, db)?.value {
+            hir::FieldSource::Named(field) => Some(field.attrs()),
+            hir::FieldSource::Pos(_) => None,
+        }
+    }
+}
+
 impl R2csHasAttr for hir::Crate {
     fn krate0(self, _: &dyn HirDatabase) -> hir::Crate {
         self
@@ -363,6 +381,13 @@ where
     T: R2csHasAttr,
 {
     attr_value(f, "r2cs_cs_type", db)
+}
+
+/// A named field of a struct with `r2cs_skip`: the class does not have it, the derived impls
+/// (the builtin ones, and those of serde) do not read or write it, and so a `flatten` field keeps
+/// its value of the input. Other code that uses it fails in C#.
+pub fn is_skipped_field(field: hir::Field, db: &dyn HirDatabase) -> bool {
+    has_attr(field, "r2cs_skip", db)
 }
 
 /// A variant with `r2cs_skip`: it has no class (no member of a C# `enum`), and the `match` arms

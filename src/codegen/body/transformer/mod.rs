@@ -153,6 +153,7 @@ pub(crate) mod implicit_returns;
 mod label_breaks;
 mod match_or_pattern_definition;
 mod serde_visit_map;
+mod skipped_fields;
 mod skipped_variants;
 mod try_to_match;
 mod results;
@@ -165,6 +166,7 @@ pub fn transform(cg: &CodeGenerator, node: &mut impl EirNode) {
     }
 
     accept!(skipped_variants::SkippedVariants);
+    accept!(skipped_fields::SkippedFields);
     accept!(serde_visit_map::SerdeVisitMap);
     accept!(results::Results);
     accept!(drop_scopes::DropScopes);

@@ -99,7 +99,9 @@ impl<'db> CodeGenerator<'db> {
             hir::Adt::Struct(s) => s.fields(self.db),
             _ => Vec::new(),
         };
-        (fields.into_iter()).filter(|field| self.needs_dispose(&field.ty(self.db)))
+        (fields.into_iter()).filter(|&field| {
+            !super::item_exclusion::is_skipped_field(field, self.db) && self.needs_dispose(&field.ty(self.db))
+        })
     }
 
     /// The `Dispose` of the class. It runs once: `drop(x)` disposes early, and the end of the scope

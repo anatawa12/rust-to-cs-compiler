@@ -328,6 +328,20 @@ pub fn test_erased_in_impl() {
 
 // items that r2cs-attrs.toml (of this fixture, next to Cargo.toml) gives r2cs attributes to
 pub mod injected_attrs {
+    // `unused` has `r2cs_skip`: the class does not have it, and the derives do not use it
+    #[derive(Clone, Default, PartialEq)]
+    pub struct Fields {
+        used: u32,
+        unused: u32,
+    }
+
+    #[cfg_attr(test, test)]
+    pub fn test_skipped_field() {
+        let fields = Fields::default();
+        assert!(fields.clone() == fields);
+        assert!(fields.used == 0);
+    }
+
     // variants with `r2cs_skip`: they have no class, and the arms that only match them are removed
     #[derive(Clone, PartialEq, Debug)]
     pub enum Operation {
