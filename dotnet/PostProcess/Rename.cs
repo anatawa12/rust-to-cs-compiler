@@ -15,7 +15,7 @@ namespace PostProcess;
 //   name, and `m_MoveNext` must not become `IEnumerator.MoveNext`. An explicit implementation (`Ns.t_Trait<..>.m_F`) is the bare name, with a
 //   number if taken. The names of the methods outside (ToString, MoveNext, ...) have no prefix.
 // - fields and generic parameters: short ids per type or method (a, b, ...). Fields of enums
-//   (Enum.ToString uses them) and `value__` keep their names.
+//   (Enum.ToString uses them) and `value__` keep their names, but without the `v_` prefix.
 // - parameters: no name, so that most need no Param row.
 // - lambdas and local functions (`<m_F>b__3_0`, `<m_F>g__G|3_0`): the name of the method they are in
 //   (`F`, `F_G`), with a number if taken in the type.
@@ -85,7 +85,18 @@ sealed class Rename(IReadOnlyCollection<string> keepNamespaces, string namesPath
             }
             if (kept) continue;
 
-            if (!type.IsEnum)
+            if (type.IsEnum)
+            {
+                // the members of the C# enums of the transpiled code (`v_X`) are `X`
+                foreach (var field in type.Fields)
+                {
+                    if (!field.IsLiteral || !field.Name.StartsWith("v_")) continue;
+                    renamedMembers.Add((field, field.Name));
+                    field.Name = field.Name[2..];
+                    fields++;
+                }
+            }
+            else
             {
                 var id = 0;
                 foreach (var field in type.Fields)
