@@ -1548,6 +1548,20 @@ impl<'g, 'db> EirEmitter<'g, 'db> {
                             let receiver = args_codes.next().unwrap();
                             return code!(receiver, ".", method, "()");
                         }
+                        // `s.split_once('.')`: a literal pattern calls the method for `&str`, which
+                        // the one for `char` calls, without making a `Rune`
+                        Some((PathResolution::Def(ModuleDef::Function(f)), subst))
+                            if self.cg.is_str_pattern_method(f)
+                                && let [_, eir::Expr::Literal(literal)] =
+                                    call_expr.arg_list().args().collect::<Vec<_>>()[..]
+                                && let eir::LiteralKind::Char(c) = literal.kind()
+                                && let Some(c) = c.value().ok().filter(|&c| c <= '\u{ffff}') =>
+                        {
+                            let receiver = args_codes.into_iter().next().unwrap();
+                            let pattern = code!("\"", escape_cs(&c.to_string()), "\"");
+                            let resolved = self.resolve_function(f, subst.unwrap_or_default());
+                            return self.emit_call_expr(resolved, [receiver, pattern].into_iter());
+                        }
                         Some((PathResolution::Def(ModuleDef::Function(f)), _))
                             if let Some(what) = self.cg.str_offset_function(f) =>
                         {

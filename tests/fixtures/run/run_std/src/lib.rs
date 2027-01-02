@@ -813,3 +813,12 @@ pub fn test_ok_variant() {
     assert!(parse("0").is_none());
     assert!(parse("256").is_none());
 }
+
+#[cfg_attr(test, test)]
+pub fn test_char_literal_pattern() {
+    let s = "a.b\\c\"d";
+    assert!(s.contains('.') && s.contains('\\') && s.contains('"') && !s.contains('x'));
+    assert!(s.starts_with('a') && s.ends_with('d'));
+    assert!(s.split_once('\\') == Some(("a.b", "c\"d")));
+    assert!(s.split('.').count() == 2);
+}

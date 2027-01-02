@@ -65,6 +65,20 @@ impl<'db> CodeGenerator<'db> {
             .then(|| format!("`{ty}::{}`", name.as_str()))
     }
 
+    /// A method of `str` that has C# overloads for a `char` and a `&str` pattern.
+    pub fn is_str_pattern_method(&self, f: hir::Function) -> bool {
+        let db = self.db;
+        let hir::ItemContainer::Impl(impl_) = f.container(db) else {
+            return false;
+        };
+        impl_.trait_(db).is_none()
+            && impl_.self_ty(db).is_str()
+            && matches!(
+                f.name(db).as_str(),
+                "starts_with" | "ends_with" | "split_once" | "split" | "contains"
+            )
+    }
+
     /// The same for `base[index]`. `s[..]` is the whole string.
     pub fn str_offset_index(&self, base: &hir::Type<'db>, index: &hir::Type<'db>) -> Option<String> {
         let mut base = base.clone();
